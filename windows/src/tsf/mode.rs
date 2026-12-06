@@ -51,6 +51,31 @@ pub fn refresh(button: &ITfLangBarItemButton) {
         }
     }
 }
+// Windows can change keyboard open/close independently of the TIP's own shortcuts.
+#[implement(ITfCompartmentEventSink, Agile = false)]
+struct KeyboardModeObserver(ITfLangBarItemButton);
+
+impl ITfCompartmentEventSink_Impl for KeyboardModeObserver_Impl {
+    fn OnChange(&self, id: *const GUID) -> Result<()> {
+        if unsafe { id.as_ref() } == Some(&GUID_COMPARTMENT_KEYBOARD_OPENCLOSE) {
+            refresh(&self.0);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn observe_keyboard_mode(
+    thread: &ITfThreadMgr,
+    button: &ITfLangBarItemButton,
+) -> Result<(ITfSource, u32)> {
+    let manager: ITfCompartmentMgr = thread.cast()?;
+    let compartment = unsafe { manager.GetCompartment(&GUID_COMPARTMENT_KEYBOARD_OPENCLOSE)? };
+    let source: ITfSource = compartment.cast()?;
+    let observer: ITfCompartmentEventSink = KeyboardModeObserver(button.clone()).into();
+    let cookie = unsafe { source.AdviseSink(&ITfCompartmentEventSink::IID, &observer)? };
+    Ok((source, cookie))
+}
+
 impl ITfLangBarItem_Impl for Button_Impl {
     fn GetInfo(&self, out: *mut TF_LANGBARITEMINFO) -> Result<()> {
         unsafe {
@@ -154,7 +179,7 @@ impl ITfSource_Impl for Button_Impl {
 mod tests {
     use super::*;
     use std::sync::{atomic::{AtomicU32, Ordering}, Arc};
-    use windows::Win32::System::{Com::*, Threading::GetCurrentThreadId};
+    use windows::Win32::System::{Com::*, Threading::GetCurrentThreadId, Variant::VARIANT};
 
     #[link(name = "ole32")]
     unsafe extern "system" {
@@ -184,6 +209,51 @@ mod tests {
         fn GetTextAndPropertyUpdates(&self, _: GET_TEXT_AND_PROPERTY_UPDATES_FLAGS, _: *const *const GUID, _: u32) -> Result<IEnumTfRanges> {
             Err(E_NOTIMPL.into())
         }
+    }
+
+    #[test]
+    fn external_keyboard_mode_changes_refresh_the_language_bar_until_detached() {
+        std::thread::spawn(|| unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            {
+                let thread: ITfThreadMgrEx = CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER).unwrap();
+                let mut client = 0;
+                thread.ActivateEx(&mut client, TF_TMAE_NOACTIVATETIP | TF_TMAE_NOACTIVATEKEYBOARDLAYOUT).unwrap();
+                let thread_manager: ITfThreadMgr = thread.cast().unwrap();
+                let manager: ITfCompartmentMgr = thread.cast().unwrap();
+                let compartment = manager.GetCompartment(&GUID_COMPARTMENT_KEYBOARD_OPENCLOSE).unwrap();
+                let service = super::super::service::new();
+                let owner: &super::super::service::Service = service.as_impl();
+                owner.data.state.borrow_mut().thread = Some(thread_manager.clone());
+                let button = new(std::rc::Rc::downgrade(&owner.data));
+                let button_source: ITfSource = button.cast().unwrap();
+                let flags = Arc::new(AtomicU32::new(0));
+                let observer: ITfLangBarItemSink =
+                    ButtonObserver(Arc::new(AtomicU32::new(0)), flags.clone()).into();
+                let button_cookie = button_source.AdviseSink(&ITfLangBarItemSink::IID, &observer).unwrap();
+
+                compartment.SetValue(client, &VARIANT::from(1i32)).unwrap();
+                assert_eq!(button.GetText().unwrap().to_string(), "中");
+                assert_eq!(flags.load(Ordering::SeqCst), 0, "a compartment write alone does not invalidate the button");
+
+                let (mode_source, cookie) = observe_keyboard_mode(&thread_manager, &button).unwrap();
+                for (value, expected) in [(0i32, "英"), (1, "中")] {
+                    flags.store(0, Ordering::SeqCst);
+                    compartment.SetValue(client, &VARIANT::from(value)).unwrap();
+                    assert_eq!(button.GetText().unwrap().to_string(), expected);
+                    assert_eq!(flags.load(Ordering::SeqCst) & (TF_LBI_ICON | TF_LBI_TEXT), TF_LBI_ICON | TF_LBI_TEXT);
+                }
+
+                mode_source.UnadviseSink(cookie).unwrap();
+                flags.store(0, Ordering::SeqCst);
+                compartment.SetValue(client, &VARIANT::from(0i32)).unwrap();
+                assert_eq!(flags.load(Ordering::SeqCst), 0, "deactivation detaches the notification");
+                button_source.UnadviseSink(button_cookie).unwrap();
+                owner.data.state.borrow_mut().thread.take();
+                thread.Deactivate().unwrap();
+            }
+            CoUninitialize();
+        }).join().unwrap();
     }
 
     #[test]

@@ -63,6 +63,7 @@ pub struct State {
     pub candidates: Option<candidates::Handle>,
     button: Option<ITfLangBarItemButton>,
     bar: Option<ITfLangBarItemMgr>,
+    mode_sink: Option<(ITfSource, u32)>,
     pub(super) watcher: Option<Box<ControlChannel>>,
     pub engine: Engine,
     preload: Option<resident::Pending>,
@@ -101,6 +102,7 @@ impl Default for State {
             candidates: None,
             button: None,
             bar: None,
+            mode_sink: None,
             watcher: None,
             engine: Engine::default(),
             preload: None,
@@ -344,7 +346,7 @@ impl Data {
                 s.thread.clone().ok_or(E_FAIL)?,
                 s.client,
                 s.full_width,
-                s.button.clone(),
+                if s.mode_sink.is_none() { s.button.clone() } else { None },
             )
         };
         unsafe {
@@ -450,17 +452,20 @@ impl Data {
         self.retire_before_deactivate();
         // Unadvising TSF and destroying the last native window can synchronously
         // call OnPopContext. Detach ownership before any external cleanup.
-        let (thread,client,sinks,bar,button,candidates,watcher,observer)={
+        let (thread,client,sinks,bar,button,mode_sink,candidates,watcher,observer)={
             let mut s=self.state.borrow_mut();
             let sinks=[s.thread_sink,s.focus_sink];s.thread_sink=TF_INVALID_COOKIE;s.focus_sink=TF_INVALID_COOKIE;
             let client=std::mem::replace(&mut s.client,0);
             s.park_engine();
-            (s.thread.take(),client,sinks,s.bar.take(),s.button.take(),s.candidates.take(),s.watcher.take(),s.observer.take())
+            (s.thread.take(),client,sinks,s.bar.take(),s.button.take(),s.mode_sink.take(),s.candidates.take(),s.watcher.take(),s.observer.take())
         };
         if let Some(thread)=thread {unsafe{
             if let Ok(keys)=thread.cast::<ITfKeystrokeMgr>(){let _=keys.UnadviseKeyEventSink(client);}
             if let Ok(source)=thread.cast::<ITfSource>(){for cookie in sinks{if cookie!=TF_INVALID_COOKIE{let _=source.UnadviseSink(cookie);}}}
         }}
+        if let Some((source, cookie)) = mode_sink {
+            unsafe { let _ = source.UnadviseSink(cookie); }
+        }
         if let (Some(bar),Some(button))=(&bar,&button){unsafe{let _=bar.RemoveItem(button);}}
         if let Some(c)=candidates{c.data.release();}
         drop((watcher,observer,button,bar));
@@ -1314,9 +1319,11 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 let button = mode::new(Rc::downgrade(&self.data));
                 // TSF may host text input without exposing a language bar (including the unregistered harness).
                 if bar.AddItem(&button).is_ok() {
+                    let mode_sink = mode::observe_keyboard_mode(&thread, &button).ok();
                     let mut s = self.data.state.borrow_mut();
                     s.bar = Some(bar);
                     s.button = Some(button);
+                    s.mode_sink = mode_sink;
                 }
             }
             self.data.prepare_engine()?;
