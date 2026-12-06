@@ -91,7 +91,7 @@ mod windows_selection_learning_tests {
         let mut e = Engine::with_lexicon(lex.clone(), Layout::Standard);
         e.set_lm(lm.clone(), capped.clone());
         e.set_windows_input_options(1 << 21);
-        e.set_candidate_anchor(true);
+        e.set_key_scheme(1).unwrap();
         e.set_prediction(false).unwrap();
         e.set_learning(true);
         e.set_today(Some(20_000));
@@ -121,7 +121,7 @@ mod windows_selection_learning_tests {
             let mut e = Engine::with_lexicon(lex.clone(), Layout::Standard);
             e.set_lm(lm.clone(), capped.clone());
             e.set_windows_input_options(1 << 23);
-            e.set_candidate_anchor(right);
+            e.set_key_scheme(right as u32).unwrap();
             e.set_learning(true);
             e.set_today(Some(20_000));
             e.set_fuzzy(32).unwrap();
@@ -239,6 +239,8 @@ mod windows_selection_learning_tests {
         assert_eq!(e.reset(ResetMode::Commit).commit, "楓之谷");
         other.learning_open(&dir).unwrap();
         assert_eq!(weight(&other), Some(1.0));
+        // The learning store keeps its file open while an engine has it.
+        drop((e, other));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -74,9 +74,7 @@ public sealed partial class MainWindow : UserControl
     internal void SetCapsLockForVerification(bool value) => CapsLockToggle.SetToggleForVerification(value);
     internal void SetMixedModeForVerification(int mode) => MixedModeSelector.SelectedIndex = mode;
     internal int MixedModeCountForVerification => MixedModeSelector.Items.Count;
-    internal void SetSpaceCommitsForVerification(bool value) => SpaceCommitsToggle.SetToggleForVerification(value);
     internal void SetSpaceInputsZhuyinForVerification(bool value) => SpaceInputsZhuyinToggle.SetToggleForVerification(value);
-    internal void SetSpaceOperatesForVerification(bool value) => SpaceOperatesToggle.SetToggleForVerification(value);
     internal void ShowSpaceOptions() { ShowSection(Pages.Composition); Root.UpdateLayout(); SpaceInputsZhuyinToggle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal static class Pages { public const int General = 0, English = 1, Keys = 2, Punctuation = 3, Composition = 4, Candidates = 5, Appearance = 6, Dictionary = 7, About = 8, Count = 9; }
     private readonly Controls.SlidingHighlight navHighlight;
@@ -103,7 +101,6 @@ public sealed partial class MainWindow : UserControl
     private static string AutomationName(UIElement element) => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element);
     private void NavTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args) => ShowSection(Nav.Children.IndexOf((UIElement)sender));
     internal void ShowModelOptions() { ShowSection(0); Root.UpdateLayout(); ModelSelector.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
-    internal void ShowAdvancedKeys() { ShowSection(Pages.Punctuation); Root.UpdateLayout(); AdvancedKeys.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void ShowCandidateKeys() { ShowSection(Pages.Candidates); Root.UpdateLayout(); CandidateKeyOptions.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void ShowAppearance() { ShowSection(Pages.Appearance); Root.UpdateLayout(); AppearanceOptions.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void ShowDictionary() { ShowSection(Pages.Dictionary); Root.UpdateLayout(); PersonalDictionaryEditor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
@@ -114,10 +111,6 @@ public sealed partial class MainWindow : UserControl
     internal void ShowFeedbackForVerification(InfoBarSeverity severity, string text) { Vm.Status = text; StatusBar.Severity = severity; StatusBar.IsOpen = true; }
     internal void SetInstalledForVerification(uint mask) { Vm.ApplyInstalledKeyboards(mask); ShowLoadFeedback(); }
     private void ShowLoadFeedback() { StatusBar.Severity = InfoBarSeverity.Informational; StatusBar.IsOpen = !string.IsNullOrWhiteSpace(Vm.Status); }
-    private void ShiftAllOn(object sender, RoutedEventArgs args) => Vm.SetAllPunctuation(true, true);
-    private void ShiftAllOff(object sender, RoutedEventArgs args) => Vm.SetAllPunctuation(true, false);
-    private void PlainAllOn(object sender, RoutedEventArgs args) => Vm.SetAllPunctuation(false, true);
-    private void PlainAllOff(object sender, RoutedEventArgs args) => Vm.SetAllPunctuation(false, false);
     private void ResetHalfPunctuation(object sender, RoutedEventArgs args) => Vm.ResetHalfPunctuation();
     private List<(string Name, string File)> savedPresets = [];
     private bool refreshingPresets;

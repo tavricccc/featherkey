@@ -2,7 +2,7 @@
 
 對照 [Microsoft Support 繁體中文 IME](https://support.microsoft.com/en-us/windows/hardware/input-devices/microsoft-traditional-chinese-ime) 與 [Microsoft Learn 繁體中文輸入指南](https://learn.microsoft.com/en-us/globalization/input/traditional-chinese-ime)（核對於 2026-11-06），列出兩份操作範本的鍵位與每個設定。
 
-Windows 範本採微軟公開的常用鍵位，候選中 Tab 與 → 預設展開表格（候選窗在所有範本都是直式）。即時讀音預測、選字後聯想與上游額外的標點／聲調操作預設關閉；Caps Lock、學習、空白提交、拼音空白與反引號標點用專案自訂的值；候選中 Esc 只關候選不刪字；讀音候選預設不列出，開啟時排在第一項而非最後；語意校正、ACG／IT 詞包、依 App 排名、雙 Ctrl 加詞與混打（預設上游判斷）預設開啟，明顯改變體驗。這些是本專案的選擇，不是微軟的出廠值。候選排序、整句解碼與學習仍是輕羽注音的，沒有重製微軟的私有引擎。
+Windows 範本使用上游的按鍵方案 1（微軟注音的按鍵習慣，依 Win11 微軟注音實測）加直欄三欄展開，上游範本使用方案 0。兩者的按鍵規則都照上游 `docs/spec/keys-and-composition.md` §4.1／§4.1.1，本專案不另設按鍵開關。即時讀音預測與選字後聯想預設關閉；Caps Lock、學習、拼音空白與反引號標點用專案自訂的值；注音讀音項排在候選最後一項；語意校正、ACG／IT 詞包、依 App 排名、雙 Ctrl 加詞與混打（預設上游判斷）預設開啟，明顯改變體驗。這些是本專案的選擇，不是微軟的出廠值。候選排序、整句解碼與學習仍是輕羽注音的，沒有重製微軟的私有引擎。
 
 ## 模型
 
@@ -10,44 +10,42 @@ Windows 範本採微軟公開的常用鍵位，候選中 Tab 與 → 預設展�
 
 ## 按鍵與狀態
 
-| 狀態／按鍵 | Windows 操作預設 | 上游操作預設／可調整處 |
+| 狀態／按鍵 | Windows 範本（方案 1） | 上游範本（方案 0） |
 | --- | --- | --- |
-| 未完成注音＋空白 | 完成第一聲，不開候選 | 相同；不受開候選鍵／提交後空白選項影響 |
-| 完整組字＋↓ | 開轉換候選 | 同樣可開；`candidates.open` 可只選空白 |
-| 完整組字＋空白 | 插入可編輯空格，組字繼續 | 相同；可開 `space_commits` 或 `space_operates` 改為提交／候選操作 |
-| 未開候選＋↑ | 在目前字詞的候選中循環，保持游標，不開窗 | 預設不換字；`up_cycles` 可獨立開啟 |
-| 候選中 ↑／↓／← | 收合時逐項選字；展開時 ↑↓ 沿同一直排移動，頂列 ↑ 收回 | 相同 |
-| 候選中 → | 展開三欄候選；`right_action` 可改無（下一項）或下一頁 | 預設下一項；`right_action` 同樣可調 |
-| 候選中 Tab | 與 → 同一個動作（`right_action`），預設展開三欄；已展開時下一候選 | 與上游相同：不跟 `right_action`，關閉候選，提交組字並把 Tab 交給 App；兩者的預測列都保留 Tab 進入／Shift＋Tab 退出 |
-| 未開候選、組字中的 Tab | 提交組字並把 Tab 交給 App | 相同 |
-| 候選中 PageUp／PageDown | 整頁翻（九項），收合選該頁第一項、展開保留頁內位置；`wrap_pages` 開時兩端循環（第一頁 PageUp 到最後一頁）。聯想與符號表同樣翻頁 | 相同 |
-| 未開候選、預測列或帶修飾鍵的 PageUp／PageDown | 交給 App | 相同 |
+| 未完成注音＋空白 | 完成第一聲，不開候選 | 相同 |
+| 未完成注音＋Enter | 不動作 | 照上游規則表 |
+| 完整組字＋↓ | 開候選：游標在句首／句中時從游標往右列詞，在句尾時只列最後一字；目前顯示的詞排第一 | 開候選，範圍是游標左邊連續的音節 |
+| 完整組字＋空白 | 插入半形空白單位，組字繼續 | 開候選 |
+| 完整組字＋↑ | 換游標前那個字，第三次開單字候選窗 | 不動作 |
+| 完整組字＋Tab | 不動作 | 照上游規則表 |
+| 一般 Enter | 提交；`enter_to_cursor` 開時只提交游標前，固定多字詞不拆開 | 相同 |
+| 組字中 Shift＋Enter | 提交整句，不換行 | 照上游規則表 |
+| 候選中 ↑／↓ | 逐項選字，兩端循環 | 逐項選字，兩端停住 |
+| 候選中空白、PageUp／PageDown | 整頁翻（九項，展開時 27 項），兩端循環 | 空白下一頁並從末頁回首頁 |
+| 候選中 Tab／→ | 超過九項時展開三欄；展開後 →／← 換欄 | 照上游規則表 |
+| 候選中 1–9 | 選目前頁（展開時目前欄）的候選 | 選目前頁的候選 |
+| 候選中 Enter | 選字並關窗，組字留著 | 相同 |
+| 候選中 Shift＋Enter／Esc | 關窗，組字不變 | Esc 關窗 |
+| 候選中 Backspace、←、Home、Delete、注音鍵 | 不動作，窗開著 | 照上游規則表 |
+| Shift＋符號鍵、單按 `` ` = [ ] \ ' `` | 半形 ASCII；組字中插入半形單位 | 中文標點，照標點排列與部分符號半形設定 |
+| Ctrl／Ctrl＋Shift＋標點 | 插入組字（`ctrl_punctuation`，預設開） | 預設關 |
+| 組字中 Shift＋字母 | 插入一個大寫字母單位；未完成注音時丟掉注音直接送出大寫 | 開英文段 |
+| 組字達 128 個單元 | 逐段送出最前面的詞，留下的組字繼續編輯（上游方案 1 是 31 個單元） | 一次送出整句 |
+| 未完成注音 Backspace | 刪畫面最後的注音，韻母→介音→聲母 | 相同 |
 | 數字鍵盤 | 輸入字面字元；候選開啟時 1–9 仍選字 | 相同 |
 | 雙按 Ctrl | 反白字詞後加詞（`add_word`） | 相同 |
-| 候選中空白 | 下一頁，末頁回第一頁 | `space_pages`、`wrap_pages` 分別控制換頁／循環 |
-| 候選中 1–9 | 選目前頁／列的候選，保留組字 | 相同；不以普通數字選被動預測或聯想 |
-| 候選中 Enter | 確認候選再提交；範圍依 `enter_to_cursor` | 原有確認後繼續組字；`enter_commits` 可獨立調整 |
-| 一般 Enter | 新設定提交游標前，固定多字詞不拆開 | 預設整句；`enter_to_cursor` 可另開。舊設定缺值保留整句 |
-| 組字中 Shift＋Enter | 提交整句組字，不換行 | 上游提交後把 Enter 交給 App（換行） |
-| 組字中 Shift＋字母 | 插入一個大寫字母，接著打的注音照常轉中文；只有未完成注音時丟掉注音、直接送出大寫。組字區空白時開英文段 | 上游操作預設照上游；原鍵混打不變 |
-| 組字達 128 個單元 | 逐段送出最前面的詞，留下的組字繼續編輯 | 一次送出整句（與上游 0.9.1 相同） |
-| 候選中 Backspace | 只收回候選 | `backspace_deletes` 開啟時再刪游標前一個字／音節 |
-| 未完成注音 Backspace | 刪畫面最後的注音，韻母→介音→聲母 | 保留上游 v0.2.1 修正，沒有再加一套順序選單 |
-| Delete／←→／Home／End | 刪游標右側音節或移動組字游標 | 未開候選時共用核心；候選／預測依自身狀態處理 |
-| 候選／已進入預測 Esc | 先取消候選或退出預測列 | 不因整句 Esc 設定一次刪掉整句 |
-| 其他組字 Esc | 先清未完成讀音，再清完整句 | `input.escape` 可選逐階段、全部清除、保留組字 |
-| Win 快捷鍵 | 交給 Windows，不把 Win 當上游 Command | 兩 profile 共用；Win＋Backspace 不會忘記學習 |
-| App 的 Ctrl／Alt 快捷鍵 | 通過；只攔截已啟用的明確 IME 快捷鍵 | 字碼模式也不讓 Ctrl 標點破壞未完成的碼 |
+| Win 快捷鍵 | 交給 Windows | 相同；Win＋Backspace 不會忘記學習 |
+| App 的 Ctrl／Alt 快捷鍵 | 通過；只攔截已啟用的明確 IME 快捷鍵 | 相同 |
 
-微軟文件的候選窗按鍵只列出 ↓、↑、Space、Tab、→、數字、Enter 與聯想的 Shift＋數字，沒有 Esc、Backspace、整句提交與翻頁末端的完整行為（Support 另有 Shift、Shift＋Space、Ctrl＋符號、反引號、Ctrl＋Alt＋逗號的快捷鍵表）；Learn 對 Esc 的描述也和這裡的逐階段取消不同，所以這些都做成可調整的選項。是否與微軟注音完全一致，仍需在真實 App 中對照。
+原鍵混打、純注音輸出與讀音項在兩種方案下都由 Windows 覆蓋處理，見 [UPSTREAM-CHANGES.md](../UPSTREAM-CHANGES.md)。是否與微軟注音完全一致，仍需在真實 App 中對照。
 
 ## 逐項開關
 
-W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只改操作、候選與預測；標「保留」的項目不會被覆寫。目前 schema 9；升級舊 Windows 設定時一次開啟反引號標點，之後保留使用者關閉的值。
+W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只改操作、候選與預測；標「保留」的項目不會被覆寫。目前 schema 11。
 
 | 設定分類與 INI key | 設定頁／作用 | W／S |
 | --- | --- | --- |
-| `profile.interaction` | 選字與外觀：↑↓ 或 ←→ 政策 | windows／shanjie |
+| `profile.interaction` | 按鍵習慣：微軟注音（上游方案 1）／空白選字（方案 0） | windows／shanjie |
 | `engine.model_id` | 一般：內建或已下載的模型 | 內建；保留 |
 | `engine.ranking` | 一般：依 App 自動／聊天／正式權重 | auto／auto；保留 |
 | `engine.chat_apps` | 自動時算聊天的程式；未設定用內建清單 | 未設定；保留 |
@@ -69,29 +67,17 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `input.alphanumeric` | 拼音鍵盤無法轉換的序列輸出實際英數；注音鍵盤只用在引擎失敗的後備，注音的英文判斷靠混打 | 1／0 |
 | `input.cjk_spacing` | 中英文之間自動加空格 | 0／0；保留 |
 | `input.punctuation_keeps_reading` | 標點保留未完成的注音 | 0／0 |
-| `input.escape` | 未開轉換候選時 staged／clear／ignore | staged／staged |
-| `input.space_after_commit` | 提交完整組字後是否再交給 App 輸入空白 | 0／1 |
-| `input.space_commits` | 空白提交組字；關閉時插入可編輯空格 | 0／0 |
 | `input.space_inputs_zhuyin` | 空白鍵把無法轉換的按鍵當注音符號；關閉時照原樣輸出，並固定提供注音讀音項 | 1／1 |
 | `input.pinyin_space_converts` | 拼音按一次空白轉換；關閉為分隔／雙空白 | 0／0 |
 | `input.standalone_tones` | 沒有組字時，聲調鍵輸入聲調符號 | 0／1 |
-| `punctuation.shift_*`（13 個） | 上游式 Shift＋符號直接中文標點，逐鍵開關 | 全 0／全 1 |
-| `punctuation.plain_*`（6 個） | 非注音的括號等鍵直接中文標點，逐鍵開關 | 全 0／全 1 |
+| `punctuation.style` | 標點排列：apple／mcbopomofo（只在上游範本作用） | apple／apple |
+| `punctuation.half_punct`／`half_punct_mask` | 部分符號使用半形與 27 鍵遮罩（只在上游範本作用） | 0、上游 14 鍵／相同 |
 | `input.context` | 使用少量游標前文作為本機選字及學習前文 | 1／1；保留 |
 | `input.associations` | 數字／滑鼠選字後的後續詞聯想 | 0／0 |
 | `input.learning` | 學習明確選字並在提交時記錄 | 1／1；保留 |
 | `input.dictionary` | 設定頁編輯、原子保存的個人詞庫 | 保留內容／路徑 |
-| `candidates.open` | 完整組字後 down／space／both | down／both |
-| `candidates.anchor` | 游標右側／左側候選範圍 | right／left |
-| `candidates.enter_commits` | 候選 Enter 是否同時提交 | 1／0 |
 | `candidates.enter_to_cursor` | Enter 只提交游標前；固定詞不拆開 | 1／0；舊設定缺值為 0 |
-| `candidates.up_cycles` | 未開候選的 ↑ 循環換字 | 1／0 |
-| `candidates.backspace_deletes` | 收回候選後再刪前一音節 | 0／0 |
-| `candidates.space_pages` | 空白換候選／聯想下一頁 | 1／1 |
-| `candidates.space_operates` | 空白是否操作候選 | 0／1 |
 | `candidates.reading_item` | 候選清單最後一項提供打出的注音本身 | 1／0 |
-| `candidates.wrap_pages` | 末頁換頁（空白／→ 下一頁）是否循環到首頁 | 1／1 |
-| `candidates.right_action` | 候選中 →（Windows 操作預設連 Tab）：none／page／expand（無／下一頁／展開） | expand／none；舊 right_pages=0/1 與沒有這個 key 的舊檔遷移為 none/page |
 | `shortcuts.shift_toggle` | 單按 Shift 中英切換 | 1／1 |
 | `shortcuts.shift_side` | 左右／左／右 Shift | 0／0 |
 | `shortcuts.ctrl_space_toggle` | 額外 Ctrl＋空白中英切換 | 0／0；保留 App 補全 |
@@ -116,18 +102,18 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 - 聯想是選字後尚未輸入的後續詞，使用 Shift＋數字／滑鼠；Enter 提交並關閉。不是即時讀音預測，也不是一般 Enter／空白提交就要開的視窗。
 - 關閉即時預測會清除目前列與反白；關閉聯想也會清除目前聯想。兩者保留既有組字。即時預測關閉時不建立預測索引。
 - 開啟學習後，普通候選與新預測的明確選取沿用上游規則；Windows 以 mutex／重讀／epoch 協調保存與清除，不提供帳號／雲端同步。
-- 變更鍵盤、排名、聊天程式清單、模型、詞包、語意校正、模糊音、詞庫、學習、候選範圍、前文、混打方式與英文判斷，或 `space_inputs_zhuyin` 時，先提交目前組字再換引擎（清單在 `shared/src/profile.rs` 的 `REBUILD`）；尚未轉換的拼音與字碼也保留其可見輸入。外觀、按鍵與預測開關透過通知套用。
+- 變更鍵盤、排名、聊天程式清單、模型、詞包、語意校正、模糊音、詞庫、學習、按鍵習慣、前文、混打方式與英文判斷，或 `space_inputs_zhuyin` 時，先提交目前組字再換引擎（清單在 `shared/src/profile.rs` 的 `REBUILD`）；尚未轉換的拼音與字碼也保留其可見輸入。外觀、按鍵與預測開關透過通知套用。
 - key／document／thread focus、layout destroy 都關閉候選；舊滑鼠 frame 不可選取新內容。這是生命週期與資料正確性，沒有提供「保留失焦候選」開關。
 
 ## 不做成虛假選項的功能
 
-候選每頁最多九個，以及 128 個單元的組字上限仍是核心契約，不放沒有實作後端的頁數／無限組字選單。表格由 `right_action=expand` 進入，顯示三欄；上游是九欄。Backspace 順序採既有上游修正；「可省略韻母」沒有正式 API，因此沒有開關。
+候選每頁最多九個，以及 128 個單元的組字上限仍是核心契約，不放沒有實作後端的頁數／無限組字選單。Windows 範本的表格由 Tab／→ 進入，顯示三欄。Backspace 順序採既有上游修正；「可省略韻母」沒有正式 API，因此沒有開關。
 
 微軟私有候選排序、聯想模型、舊版相容引擎、私有詞庫匯入、IME Pad 手寫／筆畫／部首辨識、IME 工具列、字元集選項、學習資料匯入匯出、組字顯示屬性、雲端與搜尋都沒有實作，設定中也不提供。無聲調拼音分段是本專案自己的做法，不是微軟的。模式圖示右鍵直接開設定，沒有微軟的選單，全半形也沒有滑鼠入口。注音原文以候選清單最後一項提供（`reading_item`），沒有另外的按鈕。
 
 ## 遷移與通知
 
-設定讀取只在記憶體中遷移舊 schema；明確儲存時才備份舊檔並寫回，遇到未知的新版 schema 不覆寫。遷移保留個人偏好、詞庫與學習，即時預測不會自己打開；退役的舊 key（如免聲調／簡拼、`layout`、`tab_expands`、`right_expands`）會移除或改寫；表格本身由 `right_action=expand` 提供。命令列與設定程式共用 `profiles/` 範本與同一套 Rust 邏輯。
+設定讀取只在記憶體中遷移舊 schema；明確儲存時才備份舊檔並寫回，遇到未知的新版 schema 不覆寫。遷移保留個人偏好、詞庫與學習，即時預測不會自己打開；退役的舊 key（如免聲調／簡拼、`tab_expands`、`right_expands`，以及 schema 11 移除的候選錨點、開候選鍵、空白／Right／Up／Enter／Backspace／Esc 開關與逐鍵標點開關）會移除或改寫。上游範本關掉的逐鍵標點併入半形遮罩。命令列與設定程式共用 `profiles/` 範本與同一套 Rust 邏輯。
 
 儲存時以 v2 非同步通知新版實例，舊版 DLL 保留原本設定，避免共存時互相改寫。沒有 INI 監控或逐鍵查檔：直接改 INI 後，按「重新啟動輸入法」或重新啟用輕羽注音才會讀取。這個按鈕不終止 App，也換不掉 App 已載入的舊版 DLL。
 

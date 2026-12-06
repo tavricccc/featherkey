@@ -26,7 +26,7 @@ fn school_word_boost_reaches_windows_models_without_changing_general_phrases() {
             let mut off = Engine::new_with_packs(&data, layout, Some((&packs, 29))).unwrap();
             let mut on = Engine::new_with_personal(&data, layout, None, 29).unwrap();
             for engine in [&mut off, &mut on] {
-                engine.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+                engine.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
                 engine.load_tinylm(&data.join("models/builtin/tinylm.sjtl")).unwrap();
                 engine.load_colloquial(&data.join("models/builtin/colloquial.sjlm")).unwrap();
                 engine.set_profile(profile).unwrap();
@@ -165,7 +165,7 @@ fn expanded_names_are_available_at_their_readings() {
     for layout in [Layout::Standard, Layout::Eten] {
         for profile in [Profile::Chat, Profile::Formal] {
             let mut engine = Engine::new_with_personal(&test_data_root(), layout, None, 0).unwrap();
-            engine.load_lm(&test_data_root().join("models/builtin/bigram.winmap")).unwrap();
+            engine.load_lm(&test_data_root().join("models/builtin/bigram.sjlm")).unwrap();
             engine.set_profile(profile).unwrap();
             engine.set_prediction(false).unwrap();
             let mut decoded = String::new();
@@ -190,7 +190,7 @@ fn raw_decimal_fuzzy_and_standalone_tone_combinations_keep_literal_input() {
         for fuzzy in [0, 32] {
             for standalone in [false, true] {
                 let mut e = Engine::new_with_personal(&data, layout, None, 0).unwrap();
-                e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+                e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
                 e.set_prediction(false).unwrap();
                 e.set_windows_input_options((1 << 20) | (1 << 21) | (1 << 23) | (1 << 24) | u32::from(standalone));
                 e.set_upstream_english(false, true, true, true).unwrap();
@@ -281,7 +281,7 @@ fn raw_decimal_prefix_can_complete_a_han_syllable() {
                 let lex = Arc::new(Lexicon::parse("ㄉㄡˇ 抖 -1\nㄉㄡˋ 豆 -1\nㄓㄡˇ 肘 -1\nㄧㄣ 音 -1\nㄉㄨㄥˋ 動 -1\n").unwrap());
                 let mut e = Engine::with_lexicon(lex, Layout::Standard);
                 e.set_mixed_input(true);
-                e.set_candidate_anchor(right);
+                e.set_key_scheme(right as u32).unwrap();
                 e.set_windows_input_options((1 << 20) | (1 << 23) | (1 << 24) | u32::from(standalone));
                 e.set_fuzzy(fuzzy).unwrap();
                 let press = |e: &mut Engine, keys: &str| keys.chars().map(|ch| e.key(if ch == ' ' { Key::new(KeyKind::Space) } else { Key::ch(ch, 0) }).unwrap()).last().unwrap();
@@ -291,7 +291,7 @@ fn raw_decimal_prefix_can_complete_a_han_syllable() {
                 }
                 press(&mut e, "2.3");
                 let row = e.key(Key::new(KeyKind::Down)).unwrap();
-                let number = row.candidates.iter().position(|s| s == "2.3").expect("the numeric interpretation remains selectable");
+                let number = row.candidates.iter().position(|s| s == "2.3").unwrap_or_else(|| panic!("the numeric interpretation remains selectable right={right} {:?}", row.candidates));
                 assert_eq!(e.pick(number).unwrap().unwrap().preedit, "2.3");
                 assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "2.3");
                 assert_eq!(press(&mut e, "3.14").preedit, "3.14");
@@ -384,7 +384,7 @@ fn zhuyin_only_never_opens_predictions_with_builtin_data() {
     let data = test_data_root();
     for mixed in [false, true] {
         let mut e = Engine::new(&data, Layout::Standard).unwrap();
-        e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+        e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
         e.set_prediction(true).unwrap();
         e.set_upstream_english(!mixed, true, true, true).unwrap();
         e.set_mixed_input(mixed);
@@ -511,7 +511,7 @@ fn unshifted_reordered_first_tones_beat_english_words_and_keep_literal_candidate
         e.set_mixed_input(true);
         e.set_mixed_tolerance(true);
         e.set_upstream_english(false, true, true, true).unwrap();
-        e.set_candidate_anchor(right_anchor);
+        e.set_key_scheme(right_anchor as u32).unwrap();
 
         for perm in ["gji ", "gij ", "jgi ", "jig ", "igj ", "ijg "] {
             let out = press_latin(&mut e, perm, false, false, false);
@@ -521,7 +521,7 @@ fn unshifted_reordered_first_tones_beat_english_words_and_keep_literal_candidate
                 .candidates
                 .iter()
                 .position(|c| c == perm)
-                .unwrap_or_else(|| panic!("missing literal {perm:?} in {:?}", down.candidates));
+                .unwrap_or_else(|| panic!("missing literal {perm:?} right={right_anchor} in {:?}", down.candidates));
             assert_eq!(e.pick(idx).unwrap().unwrap().preedit, perm);
             e.reset(ResetMode::Discard);
         }
@@ -587,7 +587,7 @@ fn unshifted_reordered_first_tones_beat_english_words_and_keep_literal_candidate
     for right_anchor in [false, true] {
         let mut e = Engine::with_lexicon(eten_lex.clone(), Layout::Eten);
         e.set_mixed_input(true);
-        e.set_candidate_anchor(right_anchor);
+        e.set_key_scheme(right_anchor as u32).unwrap();
         for (keys, want) in [("age ", "家"), ("tox ", "脫")] {
             let out = press_latin(&mut e, keys, false, false, false);
             assert_eq!(out.preedit, want, "eten right={right_anchor} {keys}");
@@ -625,7 +625,7 @@ fn shifted_english_stays_literal_at_space_and_does_not_leak_to_next_reading() {
 fn digit_runs_hand_back_complete_readings_to_windows_mixing() {
     let data=test_data_root();
     let mut e=Engine::new(&data,Layout::Standard).unwrap();
-    e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+    e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
     e.set_windows_input_options((1<<20)|(1<<21)|(1<<22)|(1<<23));
     // The mixing mode is one choice: upstream English, raw-key mixing or off.
     for (mixed,english) in [(false,true),(true,false),(false,false)] {
@@ -735,7 +735,7 @@ fn digit_runs_hand_back_complete_readings_to_windows_mixing() {
 #[ignore = "Reads the built data and model in dist/data; scripts/verify.ps1 and the release job run it after the build"]
 fn sessions_on_one_model_share_the_digit_tables() {
     let data=test_data_root();
-    let model=data.join("models/builtin/bigram.winmap");
+    let model=data.join("models/builtin/bigram.sjlm");
     let open=|packs:u32|{
         let mut e=Engine::new_with_personal(&data,Layout::Standard,None,packs).unwrap();
         e.load_lm(&model).unwrap();
@@ -756,7 +756,7 @@ fn sessions_on_one_model_share_the_digit_tables() {
 fn shifted_caps_tail_refreshes_predictions_in_upstream_english_mode() {
     let data = test_data_root();
     let mut e = Engine::new(&data, Layout::Standard).unwrap();
-    e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+    e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
     e.set_windows_input_options(0);
     e.set_upstream_english(true, true, true, true).unwrap();
     e.set_prediction(true).unwrap();
@@ -777,7 +777,7 @@ fn shifted_caps_tail_refreshes_predictions_in_upstream_english_mode() {
 fn mixed_sentences_recover_reordered_syllables() {
     let data = test_data_root();
     let mut e = Engine::new(&data, Layout::Standard).unwrap();
-    e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+    e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
     let colloquial = data.join("models/builtin/colloquial.sjlm");
     if colloquial.exists() {
         e.load_colloquial(&colloquial).unwrap();
@@ -881,11 +881,11 @@ fn selected_unlisted_phrase_is_remembered_across_partial_enters() {
     assert!(lexicon.entries(&reading).iter().all(|(entry, _)| *entry != word), "learning fixture {word} must be absent from the shipped lexicon");
     for profile in [shanjie_core::lm::Profile::Chat, shanjie_core::lm::Profile::Formal] {
         let mut e = Engine::new_with_personal(&data, Layout::Standard, None, shanjie_core::engine::PACK_ALL).unwrap();
-        e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+        e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
         e.set_profile(profile).unwrap();
         e.set_prediction(false).unwrap();
         e.set_windows_input_options(1 << 21);
-        e.set_candidate_anchor(true);
+        e.set_key_scheme(1).unwrap();
         e.set_learning(true);
         let type_word = |e: &mut Engine| {
             let mut text = String::new();
@@ -913,115 +913,29 @@ fn selected_unlisted_phrase_is_remembered_across_partial_enters() {
     }
 }
 
-fn check_upstream_english_digit_candidates(right: bool, prediction: bool) {
+fn check_upstream_english_digit_candidates(prediction: bool) {
     let data = test_data_root();
-    let model = data.join("models/builtin/bigram.winmap");
+    let model = data.join("models/builtin/bigram.sjlm");
     let mut e = Engine::new(&data, Layout::Standard).unwrap();
     e.load_lm(&model).unwrap();
     e.set_windows_input_options(1 << 23);
-    e.set_candidate_anchor(right);
+    e.set_key_scheme(0).unwrap();
     e.set_prediction(prediction).unwrap();
     e.set_mixed_input(false);
     e.set_upstream_english(true, true, true, true).unwrap();
 
-    // A lone digit key (1 -> ㄅ, 5 -> ㄓ) opens digit candidates via Down, chooses the Zhuyin
-    // symbol as a real reading, and keeps later kanji reselection and composition working.
+    // A lone digit key shows the digit; Down lists upstream's digit items (the digit and its full-width form)
+    // after any prediction row, without the key's Zhuyin symbol.
     assert_eq!(e.key(Key::ch('1', 0)).unwrap().preedit, "1");
     let mut out = e.key(Key::new(KeyKind::Down)).unwrap();
-    while !out.candidates.iter().any(|w| w == "ㄅ") {
-        assert!((out.first as usize + out.candidates.len()) < out.total as usize, "ㄅ must appear in digit list");
+    let mut listed = out.candidates.clone();
+    while (out.first as usize + out.candidates.len()) < out.total as usize {
         out = e.key(Key::new(KeyKind::Space)).unwrap();
+        listed.extend(out.candidates.iter().cloned());
     }
-    let full = out.candidates.iter().position(|w| w == "１").unwrap();
-    let zhuyin = out.candidates.iter().position(|w| w == "ㄅ").unwrap();
-    assert_eq!(zhuyin, full + 1, "right={right} prediction={prediction} cands={:?}", out.candidates);
-    let picked = e.pick(zhuyin).unwrap().unwrap();
-    assert_eq!(picked.preedit, "ㄅ");
-    for ch in "cl3".chars() { e.key(Key::ch(ch, 0)).unwrap(); }
-    assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "ㄅ好");
-
-    // Reselecting ㄅ opens its reading window and allows picking a homophone kanji after ㄓ.
-    assert_eq!(e.key(Key::ch('1', 0)).unwrap().preedit, "1");
-    let mut out = e.key(Key::new(KeyKind::Down)).unwrap();
-    while !out.candidates.iter().any(|w| w == "ㄅ") {
-        out = e.key(Key::new(KeyKind::Space)).unwrap();
-    }
-    let zhuyin = out.candidates.iter().position(|w| w == "ㄅ").unwrap();
-    e.pick(zhuyin).unwrap().unwrap();
-    let down_reading = e.key(Key::new(KeyKind::Down)).unwrap();
-    assert!(down_reading.candidates.iter().any(|w| w == "ㄅ"));
-    assert_eq!(e.candidate_reading(), "ㄅ");
-    e.reset(ResetMode::Discard);
-
-    assert_eq!(e.key(Key::ch('5', 0)).unwrap().preedit, "5");
-    let mut out = e.key(Key::new(KeyKind::Down)).unwrap();
-    while !out.candidates.iter().any(|w| w == "ㄓ") {
-        assert!((out.first as usize + out.candidates.len()) < out.total as usize, "ㄓ must appear in digit list");
-        out = e.key(Key::new(KeyKind::Space)).unwrap();
-    }
-    let zhi = out.candidates.iter().position(|w| w == "ㄓ").unwrap();
-    assert_eq!(e.pick(zhi).unwrap().unwrap().preedit, "ㄓ");
-    let mut kanji = e.key(Key::new(KeyKind::Down)).unwrap();
-    while !kanji.candidates.iter().any(|w| w == "之") {
-        assert!((kanji.first as usize + kanji.candidates.len()) < kanji.total as usize, "之 must be selectable from ㄓ");
-        kanji = e.key(Key::new(KeyKind::Space)).unwrap();
-    }
-    let zhi_han = kanji.candidates.iter().position(|w| w == "之").unwrap();
-    assert_eq!(e.pick(zhi_han).unwrap().unwrap().preedit, "之");
-    for ch in "cl3".chars() { e.key(Key::ch(ch, 0)).unwrap(); }
-    assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "之好");
-
-    // Every key of digits::ALPHABET exposes its Standard layout Zhuyin symbol in both anchors.
-    let cases: [(&str, usize, &str, &str); 13] = [
-        ("1", 0, "1", "ㄅ"),
-        ("2", 0, "2", "ㄉ"),
-        ("5", 0, "5", "ㄓ"),
-        ("8", 0, "8", "ㄚ"),
-        ("9", 0, "9", "ㄞ"),
-        ("0", 0, "0", "ㄢ"),
-        ("13", 1, "3", "ˇ"),
-        ("14", 1, "4", "ˋ"),
-        ("16", 1, "6", "ˊ"),
-        ("17", 1, "7", "˙"),
-        ("3.14", 1, ".", "ㄡ"),
-        ("2026-10", 4, "-", "ㄦ"),
-        ("2026/10", 4, "/", "ㄥ"),
-    ];
-    for (keys, pos, raw, sym) in cases {
-        e.reset(ResetMode::Discard);
-        let mut last_out = None;
-        for ch in keys.chars() {
-            last_out = Some(e.key(Key::ch(ch, 0)).unwrap());
-        }
-        let mut out = last_out.unwrap();
-        assert_eq!(out.preedit, keys, "digit sequence stayed literal: {keys}");
-        let target_cursor = if right { pos } else { pos + 1 };
-        while out.cursor_utf16 as usize > target_cursor {
-            out = e.key(Key::new(KeyKind::Left)).unwrap();
-        }
-        let mut out = e.key(Key::new(KeyKind::Down)).unwrap();
-        while !out.candidates.iter().any(|w| w == sym) {
-            assert!((out.first as usize + out.candidates.len()) < out.total as usize, "{keys} missing {sym}");
-            out = e.key(Key::new(KeyKind::Space)).unwrap();
-        }
-        let raw_pos = out.candidates.iter().position(|w| w == raw).unwrap();
-        let sym_pos = out.candidates.iter().position(|w| w == sym).unwrap();
-        assert_eq!(sym_pos, raw_pos + 2, "{keys} order around {raw}/{sym}: {:?}", out.candidates);
-        let chosen = e.pick(sym_pos).unwrap().unwrap().preedit;
-        let expected: String = keys.chars().enumerate().map(|(i, ch)| if i == pos { sym.chars().next().unwrap() } else { ch }).collect();
-        assert_eq!(chosen, expected, "right={right} prediction={prediction} keys={keys}");
-    }
-
-    // Up-cycling on a materialized digit steps 1 -> １ -> ㄅ without moving the cursor.
-    if !prediction {
-        e.reset(ResetMode::Discard);
-        for ch in "12".chars() { e.key(Key::ch(ch, 0)).unwrap(); }
-        e.key(Key::new(KeyKind::Home)).unwrap();
-        let first_cycle = e.cycle_windows_candidate().unwrap();
-        assert_eq!((first_cycle.preedit.as_str(), first_cycle.cursor_utf16), ("１2", 0));
-        let second_cycle = e.cycle_windows_candidate().unwrap();
-        assert_eq!((second_cycle.preedit.as_str(), second_cycle.cursor_utf16), ("ㄅ2", 0));
-    }
+    let digit = listed.iter().position(|w| w == "1").expect("the digit is listed");
+    assert_eq!(listed.get(digit + 1).map(String::as_str), Some("１"), "prediction={prediction} cands={listed:?}");
+    assert!(!listed.iter().any(|w| w == "ㄅ"), "prediction={prediction} cands={listed:?}");
 
     // 1 + Space, 1 + Enter and 184 keep their existing upstream-English behavior.
     e.reset(ResetMode::Discard);
@@ -1038,7 +952,7 @@ fn check_upstream_english_digit_candidates(right: bool, prediction: bool) {
 #[test]
 #[ignore = "Reads the built data and model in dist/data; scripts/verify.ps1 runs it after the build"]
 fn upstream_english_digits_left_anchor_prediction_on() {
-    check_upstream_english_digit_candidates(false, true);
+    check_upstream_english_digit_candidates(true);
 }
 
 #[test]
@@ -1046,7 +960,7 @@ fn upstream_english_digits_left_anchor_prediction_on() {
 fn fast_typing_digits_recover_reordered_syllables_in_upstream_english_mode() {
     let data = test_data_root();
     let mut e = Engine::new_with_personal(&data, Layout::Standard, None, shanjie_core::engine::PACK_ALL).unwrap();
-    e.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+    e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
     e.set_profile(shanjie_core::lm::Profile::Chat).unwrap();
     e.set_prediction(true).unwrap();
     e.set_windows_input_options(1 << 21);
@@ -1133,7 +1047,7 @@ fn fast_typing_digits_recover_reordered_syllables_in_upstream_english_mode() {
 #[ignore = "Reads the built data and model in dist/data; scripts/verify.ps1 and the release job run it after the build"]
 fn tone3_sandhi_and_auto_english_coexist_with_windows_modes() {
     let data = test_data_root();
-    let model = data.join("models/builtin/bigram.winmap");
+    let model = data.join("models/builtin/bigram.sjlm");
     let press = |e: &mut Engine, keys: &str| {
         let mut out = None;
         for ch in keys.chars() {
@@ -1164,7 +1078,7 @@ fn tone3_sandhi_and_auto_english_coexist_with_windows_modes() {
             let mut e = Engine::new_with_personal(&data, Layout::Standard, None, shanjie_core::engine::PACK_ALL).unwrap();
             e.load_lm(&model).unwrap();
             e.set_windows_input_options((1 << 21) | (1 << 23));
-            e.set_candidate_anchor(right);
+            e.set_key_scheme(right as u32).unwrap();
             e.set_mixed_input(mixed);
             e.set_upstream_english(!mixed, false, true, true).unwrap();
             assert!(e.tone3());
@@ -1262,10 +1176,10 @@ fn check_one_symbol_typo(layout: Layout, mixed: bool, right: bool) {
     let data = test_data_root();
     for profile in [Profile::Chat, Profile::Formal] {
         let mut engine = Engine::new_with_personal(&data, layout, None, 0).unwrap();
-        engine.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+        engine.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
         engine.set_profile(profile).unwrap();
         engine.set_windows_input_options(1 << 23);
-        engine.set_candidate_anchor(right);
+        engine.set_key_scheme(right as u32).unwrap();
         engine.set_upstream_english(!mixed, true, true, true).unwrap();
         engine.set_mixed_input(mixed);
         engine.set_fuzzy(32).unwrap();
@@ -1328,7 +1242,7 @@ fn abbreviation_uses_r3_predictions_without_raw_key_mixing() {
         let mut engine = Engine::new_with_personal(&data, layout, None,
             shanjie_core::engine::PACK_ACG | shanjie_core::engine::PACK_IT
                 | shanjie_core::engine::PACK_MEME | shanjie_core::engine::PACK_BEAUTY).unwrap();
-        engine.load_lm(&data.join("models/builtin/bigram.winmap")).unwrap();
+        engine.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
         engine.set_prediction(true).unwrap();
         for mixed in [false, true] {
             engine.set_abbreviation(true).unwrap();

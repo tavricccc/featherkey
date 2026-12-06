@@ -36,7 +36,7 @@ internal static class QuickSetupDemos
     static List<DemoFrame> TypeShi() => [Stroke("ㄕ", "ㄕ"), Stroke("ˋ", "是")];
     static string[] Fit(string[] items) => items[..5];
 
-    /// Upstream: Space opens, → steps, Enter keeps composing. 微軟注音風格: ↓ opens and steps, Enter sends.
+    /// Upstream's schemes: Space (0) or ↓ (1) opens, Enter picks and keeps composing, a second Enter sends.
     internal static DemoScript Template(bool windows)
     {
         var frames = TypeNihao(); int key = frames.Count;
@@ -44,57 +44,14 @@ internal static class QuickSetupDemos
         if (windows) frames.AddRange(new DemoFrame[] {
             new("↓", "按 ↓ 打開選字") { Composing = "你好", List = List(0) },
             new("↓", "往下選") { Composing = "你好", List = List(1) },
-            new("Enter", "選好就直接送出", 1800) { Done = "妳好" } });
+            new("Enter", "選好了，還能繼續打") { Composing = "妳好" },
+            new("Enter", "再按一次才送出", 1800) { Done = "妳好" } });
         else frames.AddRange(new DemoFrame[] {
             new("空白", "按空白打開選字") { Composing = "你好", List = List(0) },
             new("→", "移到想要的字") { Composing = "你好", List = List(1) },
             new("Enter", "選好了，還能繼續打") { Composing = "妳好" },
             new("Enter", "再按一次才送出", 1800) { Done = "妳好" } });
         return new(frames, key);
-    }
-    internal static DemoScript Space(SpaceChoice choice, bool spaceAfterCommit)
-    {
-        switch (choice)
-        {
-            case SpaceChoice.OpenList:
-            {
-                var frames = TypeShi(); int key = frames.Count;
-                frames.Add(new("空白", "按空白打開選字") { Composing = "是", List = new(Fit(Shi1), 0, DemoLayout.Rows) });
-                frames.Add(new("空白", "再按一次換下一頁", 1800) { Composing = "是", List = new(Fit(Shi2), 0, DemoLayout.Rows) });
-                return new(frames, key);
-            }
-            case SpaceChoice.Commit:
-            {
-                var frames = TypeNihao(); int key = frames.Count;
-                frames.Add(new("空白", spaceAfterCommit ? "字送出去，再補一個空格" : "字直接送出去", 2200) { Done = "你好" + (spaceAfterCommit ? " " : "") });
-                return new(frames, key);
-            }
-            case SpaceChoice.Custom: return new(new DemoFrame[] { new("", "維持你現在的空白鍵設定", 2000) }, 0);
-            default:
-            {
-                var frames = TypeNihao(); int key = frames.Count;
-                frames.Add(new("空白", "多一個空格，還能繼續打", 2200) { Composing = "你好 " });
-                return new(frames, key);
-            }
-        }
-    }
-    /// The action's key: Tab shares it in the Windows interaction only (`input::right_action_key`).
-    internal static DemoScript Right(int action, bool windows)
-    {
-        string key = windows ? "Tab" : "→";
-        var frames = TypeShi();
-        frames.Add(new("↓", "打開選字") { Composing = "是", List = new(Fit(Shi1), 0, DemoLayout.Rows) });
-        int first = frames.Count;
-        switch (action)
-        {
-            case 1: frames.Add(new(key, "翻到下一頁", 2000) { Composing = "是", List = new(Fit(Shi2), 0, DemoLayout.Rows) }); break;
-            case 2: frames.Add(new(key, "展開三欄，一次看更多", 2200) { Composing = "是", List = new(Shi1, 0, DemoLayout.Grid) }); break;
-            default:
-                frames.Add(new(key, "移到下一個") { Composing = "是", List = new(Fit(Shi1), 1, DemoLayout.Rows) });
-                frames.Add(new(key, "再下一個", 1600) { Composing = "是", List = new(Fit(Shi1), 2, DemoLayout.Rows) });
-                break;
-        }
-        return new(frames, first);
     }
     /// The upstream judgement: `h` is still ㄘ, `e` cannot follow it, and the run turns back into its keys.
     internal static DemoScript MixAutomatic() => new(new DemoFrame[] {
@@ -129,13 +86,13 @@ internal static class QuickSetupDemos
         : new(new DemoFrame[] {
             new("Shift", "單按沒有反應，還是中文", 1600),
             new("ㄋ", "繼續打注音", 1600) { Composing = "ㄋ" } }, 0);
-    /// `enter_commits` decides whether one Enter or two send it. The word chosen before comes back under the same context (upstream S4 learning).
-    internal static DemoScript Learning(bool on, bool enterCommits)
+    /// Enter picks, a second Enter sends. The word chosen before comes back under the same context (upstream S4 learning).
+    internal static DemoScript Learning(bool on)
     {
         var frames = TypeNihao();
         frames.Add(new("↓", "打開選字") { Composing = "你好", List = new(Nihao, 0, DemoLayout.Rows) });
         frames.Add(new("↓", "改選「妳好」") { Composing = "你好", List = new(Nihao, 1, DemoLayout.Rows) });
-        if (!enterCommits) frames.Add(new("Enter", "選好了", 700) { Composing = "妳好" });
+        frames.Add(new("Enter", "選好了", 700) { Composing = "妳好" });
         frames.Add(new("Enter", "送出", 900) { Done = "妳好" });
         frames.Add(new("", "下次打同樣的字…", 800));
         int key = frames.Count;

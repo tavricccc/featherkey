@@ -23,10 +23,6 @@ pub fn numpad_literal(vk: WPARAM, key: ShanjieKey, s: &Snapshot) -> bool {
             && !s.candidates.is_empty()
             && (!s.prediction || s.selected.is_some()))
 }
-/// A Zhuyin symbol or tone mark, as an unfinished reading shows.
-fn is_reading_char(ch: char) -> bool {
-    ('\u{3105}'..='\u{312f}').contains(&ch) || ['\u{2ca}', '\u{2c7}', '\u{2cb}', '\u{2d9}'].contains(&ch)
-}
 fn translate(vk: WPARAM, flags: LPARAM) -> Option<ShanjieKey> {
     let mut key = ShanjieKey {
         kind: 0,
@@ -119,13 +115,16 @@ fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
     if key.modifiers & !1 != 0 || s.associated.active() || !s.pinyin.pending.is_empty() {
         return false;
     }
+    // Upstream scheme 1 (the Windows template) keeps Tab and Shift+Tab in a composition (rules 8m and 21m).
+    if s.prefs.get("profile", "interaction", "windows") == "windows" && !s.snapshot.preedit.is_empty() {
+        return true;
+    }
     if out.prediction && !out.reading_hint && !out.candidates.is_empty() {
         return key.modifiers == 0 || out.selected.is_some();
     }
-    let windows = s.prefs.get("profile", "interaction", "windows") == "windows";
-    input::right_action_key(&key, out, windows)
-        || (!s.prefs.zhuyin_only() && input::pending(out)
-            && out.english_run_utf16_len == 0 && !s.engine.mixed_pending())
+    // Upstream scheme 0 closes an open list on Tab, sends the composition and passes the key on, so it cannot wait.
+    !s.prefs.zhuyin_only() && out.candidates.is_empty() && input::pending(out)
+        && out.english_run_utf16_len == 0 && !s.engine.mixed_pending()
 }
 fn held(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
@@ -443,49 +442,6 @@ impl Data {
             key.modifiers &= !16;
         }
         let state = self.state.borrow().snapshot.clone();
-        let closed = state.candidates.is_empty() || (state.prediction && state.selected.is_none());
-        // Microsoft Bopomofo: Shift+Enter sends the composition as shown, and the App gets no line break.
-        if key.kind == 3
-            && key.modifiers == 1
-            && p.get("profile", "interaction", "windows") == "windows"
-            && closed
-            && !state.preedit.is_empty()
-            && !input::pending(&state)
-            && !self.state.borrow().engine.mixed_pending()
-            && self.state.borrow().special.mode == 0
-            && self.state.borrow().pinyin.pending.is_empty()
-            && !self.state.borrow().associated.active()
-        {
-            let mut out = {
-                let mut s = self.state.borrow_mut();
-                s.raw_reading.clear();
-                output(s.engine.reset(false))?
-            };
-            out.handled = true;
-            self.apply(context, cookie, out, false)?;
-            return Ok(true);
-        }
-        if key.kind == 6
-            && closed
-            && !self.state.borrow().associated.active()
-            && self.state.borrow().special.mode == 0
-        {
-            let escape = p.get("input", "escape", "staged");
-            if escape == "ignore" {
-                return Ok(true);
-            }
-            if escape == "clear" {
-                let mut out = {
-                    let mut s = self.state.borrow_mut();
-                    s.pinyin.clear();
-                    s.raw_reading.clear();
-                    output(s.engine.reset(true))?
-                };
-                out.handled = true;
-                self.apply(context, cookie, out, false)?;
-                return Ok(true);
-            }
-        }
         // During code entry a keypad digit is part of the code, handled with the special input below.
         let numpad = self.chinese() && self.state.borrow().special.mode == 0 && numpad_literal(vk, key, &state);
         if numpad || (p.flag("shortcuts", "ctrl_punctuation", true) && input::is_punctuation(key)) {
@@ -530,47 +486,7 @@ impl Data {
             self.apply(context, cookie, out, false)?;
             return Ok(true);
         }
-        let space_candidates = !p.zhuyin_only() && p.flag("candidates", "space_operates", false);
-        let trigger = if space_candidates {
-            p.get("candidates", "open", "down")
-        } else {
-            "down"
-        };
-        if key.kind == 2
-            && key.modifiers == 0
-            && self.state.borrow().special.mode == 0
-            && self.state.borrow().pinyin.pending.is_empty()
-            && !input::pending(&state)
-            && !self.state.borrow().engine.mixed_pending()
-            && !(space_candidates && (!closed || trigger != "down"))
-        {
-            let out = {
-                let mut s = self.state.borrow_mut();
-                s.associated.clear();
-                s.association_caret = None;
-                s.raw_reading.clear();
-                if !p.zhuyin_only() && p.flag("input", "space_commits", false) {
-                    let mut out = output(s.engine.reset(false))?;
-                    out.handled = true;
-                    if p.flag("input", "space_after_commit", false) {
-                        out.commit.push(' ');
-                    }
-                    out
-                } else {
-                    output(s.engine.perform(crate::broker::Op::Space))?
-                }
-            };
-            self.apply(context, cookie, out, false)?;
-            return Ok(true);
-        }
         if self.state.borrow().associated.handles(key) {
-            if key.kind == 2
-                && (!p.flag("candidates", "space_pages", true)
-                    || (!p.flag("candidates", "wrap_pages", true)
-                        && state.first + input::CANDIDATE_PAGE_SIZE as u32 >= state.total))
-            {
-                return Ok(true);
-            }
             let out = {
                 let mut s = self.state.borrow_mut();
                 if key.kind == 1 {
@@ -635,16 +551,11 @@ impl Data {
             && state.selected.is_some()
             && key.modifiers == 0
             && (key.kind == 3 || (key.kind == 1 && input::candidate_digit(key.ch).is_some()));
-        let right = input::right_action_key(&key, &state, p.get("profile", "interaction", "windows") == "windows");
-        let action = p.get("candidates", "right_action", "none");
-        let page_right = right && action == "page";
-        let expand_right = right && action == "expand" && state.columns == 0;
         key = input::candidate_key(
             key,
             &state,
             p.get("profile", "interaction", "windows") == "windows",
         );
-        if expand_right { key.kind = 10; }
         if p.flag("shortcuts", "forget_candidate", false)
             && p.flag("input", "learning", true)
             && key.kind == 4
@@ -657,32 +568,7 @@ impl Data {
             && key.modifiers & 16 != 0
             && key.modifiers & 14 == 0
             && [1, 2].contains(&key.kind);
-        // Microsoft Bopomofo (upstream rule 2n): with a composition and no open English run, Shift+letter drops an
-        // unfinished reading and inserts the capital as one unit, so Zhuyin typed next is Chinese again ("你A我").
-        // Only an empty composition opens upstream's English run.
-        let ms_letter = p.get("profile", "interaction", "windows") == "windows"
-            && !p.flag("input", "mixed_input", false)
-            && key.kind == 1
-            && key.modifiers == 1
-            && (key.ch as u8).is_ascii_alphabetic()
-            && closed
-            && !state.preedit.is_empty()
-            && state.english_run_utf16_len == 0;
-        if ms_letter && input::pending(&state) && state.preedit.chars().all(is_reading_char) {
-            // Only an unfinished reading: drop it and send the capital, leaving no composition.
-            let Some(ch) = ascii_key(vk, flags)? else { return Ok(false); };
-            let mut out = {
-                let mut s = self.state.borrow_mut();
-                s.raw_reading.clear();
-                output(s.engine.reset(true))?
-            };
-            out.commit.push(ch);
-            out.handled = true;
-            self.apply(context, cookie, out, false)?;
-            return Ok(true);
-        }
-        let mixed_letter = !ms_letter
-            && (p.flag("input", "mixed_input", false) || (p.flag("input","upstream_english",false) && crate::installation::layout(p.number("input","keyboard",0),self.state.borrow().profile_layout,crate::installation::available())==0))
+        let mixed_letter = (p.flag("input", "mixed_input", false) || (p.flag("input","upstream_english",false) && crate::installation::layout(p.number("input","keyboard",0),self.state.borrow().profile_layout,crate::installation::available())==0))
             && p.number("input", "keyboard", 0) < 3
             && key.kind == 1
             && (key.ch as u8).is_ascii_alphabetic()
@@ -709,59 +595,17 @@ impl Data {
         } else {
             None
         };
-        if page_right {
-            key.kind = 2;
-        }
-        let ascii = !mixed_letter
-            && key.kind == 1
-            && key.modifiers == 1
-            && !p.shift_punctuation(key.ch as u8 as char)
-            && shanjie_shell::half_punctuation::selected(p.half_punct_mask(), key.ch as u8 as char, true).is_none();
-        if (self.state.borrow().full_width && !self.chinese()) || english || ascii {
+        // Shift with a symbol or letter is upstream's (rules 2, 2m and 2n); only English modes send the key as typed.
+        if (self.state.borrow().full_width && !self.chinese()) || english {
             let Some(ch) = ascii_key(vk, flags)? else {
                 return Ok(false);
             };
-            let mut out = if ascii && !english && self.chinese() {
-                output(self.state.borrow_mut().engine.perform(crate::broker::Op::Punctuation(ch.to_string())))?
-            } else {
-                let mut out = output(self.state.borrow_mut().engine.reset(false))?;
-                out.commit.push(ch);
-                out
-            };
+            let mut out = output(self.state.borrow_mut().engine.reset(false))?;
+            out.commit.push(ch);
             out.handled = true;
             self.apply(context, cookie, out, false)?;
             return Ok(true);
         }
-        if !state.prediction
-            && key.kind == 2
-            && !state.candidates.is_empty()
-            && ((!page_right && !p.flag("candidates", "space_pages", true))
-                || (!p.flag("candidates", "wrap_pages", true)
-                    && state.first + (state.selected.unwrap_or(0) / input::CANDIDATE_PAGE_SIZE + 1) as u32 * input::CANDIDATE_PAGE_SIZE as u32
-                        >= state.total))
-        {
-            return Ok(true);
-        }
-        let delete = p.flag("candidates", "backspace_deletes", false)
-            && !state.prediction
-            && !state.candidates.is_empty()
-            && key.kind == 4
-            && key.modifiers == 0;
-        let mixed_pending = self.state.borrow().engine.mixed_pending();
-        let bypass = key.modifiers == 0
-            && closed
-            && !state.preedit.is_empty()
-            && !input::pending(&state)
-            && !mixed_pending
-            && key.kind == 10
-            && trigger == "space";
-        let cycle = !p.zhuyin_only() && p.flag("candidates", "up_cycles", true)
-            && key.kind == 9
-            && key.modifiers == 0
-            && closed
-            && !state.preedit.is_empty()
-            && !input::pending(&state);
-        let cycle = cycle && !mixed_pending;
         {
             let composing = !self.state.borrow().snapshot.preedit.is_empty();
             if !composing {
@@ -780,14 +624,7 @@ impl Data {
             }
             let out = {
                 let mut s = self.state.borrow_mut();
-                let mut out = if bypass {
-                    let mut out = output(s.engine.reset(false))?;
-                    out.handled =
-                        key.kind == 2 && !p.flag("input", "space_after_commit", false);
-                    out
-                } else if cycle {
-                    output(s.engine.perform(crate::broker::Op::Cycle))?
-                } else {
+                let out = {
                     let mut raw = s.raw_reading.clone();
                     if key.kind == 4 {
                         raw.pop();
@@ -834,31 +671,18 @@ impl Data {
                     };
                     out
                 };
-                if delete {
-                    out = output(s.engine.key(key))?;
-                }
-                if !p.zhuyin_only() && key.kind == 2 && key.modifiers == 0
-                    && !p.flag("input", "space_inputs_zhuyin", true)
-                    && p.flag("input", "space_commits", false)
-                    && !input::pending(&out) && out.preedit.ends_with(' ') {
-                    let committed = out.commit;
-                    out = output(s.engine.reset(false))?;
-                    out.commit = committed + &out.commit;
-                }
-                if p.flag("candidates", "enter_commits", true)
-                    && selected
-                    && key.kind == 3
-                    && key.modifiers == 0
-                    && out.candidates.is_empty()
-                    && !input::pending(&out)
-                    && !out.preedit.is_empty()
-                {
-                    let committed = out.commit;
-                    out = output(s.engine.key(key))?;
-                    out.commit = committed + &out.commit;
-                }
                 out
             };
+            let mut out = out;
+            // Upstream scheme 1 passes Shift+letters and symbols on with nothing composed (K8); full width still types them full-width.
+            if !out.handled && out.commit.is_empty() && out.preedit.is_empty() && key.kind == 1 && key.modifiers & 14 == 0
+                && self.state.borrow().full_width
+            {
+                if let Some(ch) = ascii_key(vk, flags)? {
+                    out.commit.push(ch);
+                    out.handled = true;
+                }
+            }
             let was_handled = out.handled;
             self.apply(
                 context,

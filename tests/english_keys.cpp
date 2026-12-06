@@ -96,8 +96,8 @@ int wmain(int argc,wchar_t** argv) {
         press(VK_TAB);
         for(auto i=words.begin();i!=match;++i)press(VK_RIGHT);
         press(VK_RETURN);expect(L"K書K書T字Karaoke",1000);
-        // Windows' Enter commits the picked word; Shanjie's first Enter only picks.
-        require(press(VK_RETURN,false,false,false)==(scenario==L"mixed-words-shanjie"),1001);
+        // Upstream's first Enter only picks; the second sends the composition.
+        require(press(VK_RETURN,false,false,false),1001);
         expect(L"K書K書T字Karaoke",1005);
 
         press('C',true);press('M');press('3');press(VK_DOWN);
@@ -135,6 +135,8 @@ int wmain(int argc,wchar_t** argv) {
             for(auto ch:std::wstring(L"ABC"))press(ch,true);
             require(store->text==expected+L"ABC",960);
             press(mark.first);expected+=std::wstring(L"ABC")+mark.second;
+            // Upstream English mixing ends the run on the first Space; the second types the space.
+            if(mark.first==VK_SPACE&&GetEnvironmentVariableW(L"SHANJIE_TEST_UPSTREAM_ENGLISH",nullptr,0)>0)press(VK_SPACE);
             expect(expected,961);
             press(VK_RETURN,false,false,false);require(store->text==expected,962);
         }
@@ -149,7 +151,7 @@ int wmain(int argc,wchar_t** argv) {
         require(store->text==committed+L"99.%9" && store->selection.acpStart==(LONG)committed.size()+4,966);
         press(VK_BACK);require(store->text==committed+L"99.9",967);
         press(VK_ESCAPE);require(store->text==committed,968);
-        press('1');press('5',true);require(store->text==committed+L"1%",969);
+        press('1');press('5',true);expect(committed+L"1%",969);
         press(VK_SPACE,true);require(store->text==committed+L"１％",970);
         press(VK_SPACE,true);require(store->text==committed+L"1%",971);
         press(VK_RETURN,false,false,false);expected=committed+L"1%";require(store->text==expected,972);
@@ -172,20 +174,23 @@ int wmain(int argc,wchar_t** argv) {
         MSG message{};while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);}
         require(store->text==code,943);press(VK_SPACE);require(store->text==before+L"，",944);
         auto committed=store->text;
+        // A backquote mark keeps its alternatives, where upstream key scheme 1 lists a typed mark by itself.
         press(VK_OEM_3);press(VK_OEM_4);press(VK_DOWN);press('2');
-        require(store->text==committed+L"『",955);
+        expect(committed+L"『",955);
         press(VK_RETURN);committed=store->text;
         press(VK_OEM_3);press(VK_OEM_4);press(VK_ESCAPE);
         require(store->text==committed,956); // Mapped marks remain editable; codes above commit directly.
-        press(VK_OEM_3);press(VK_OEM_5,true);press(VK_DOWN);
+        // The alternatives come from upstream's punctuation table, which lists them for the brackets.
+        press(VK_OEM_3);press(VK_OEM_6);press(VK_DOWN);
         ComPtr<ITfUIElementMgr> ui;thread.As(&ui);ComPtr<IEnumTfUIElements> items;ui->EnumUIElements(&items);
         ComPtr<ITfUIElement> item;ULONG found=0;require(items->Next(1,&item,&found)==S_OK&&found,957);
         ComPtr<ITfCandidateListUIElement> list;require(SUCCEEDED(item.As(&list)),958);
         UINT count=0,target=UINT_MAX,current=0;list->GetCount(&count);list->GetSelection(&current);
-        for(UINT i=0;i<count;i++){BSTR text=nullptr;require(SUCCEEDED(list->GetString(i,&text)),959);if(std::wstring(text)==L"↑")target=i;SysFreeString(text);}
+        for(UINT i=0;i<count;i++){BSTR text=nullptr;require(SUCCEEDED(list->GetString(i,&text)),959);if(std::wstring(text)==L"』")target=i;SysFreeString(text);}
         require(target!=UINT_MAX,960);
-        while(current<target){press(VK_RIGHT);UINT next=0;list->GetSelection(&next);require(next>current,961);current=next;}
-        press(VK_RETURN);require(store->text==committed+L"↑",962);
+        // Down steps through upstream scheme 1's vertical list; Right would expand it.
+        while(current<target){press(VK_DOWN);UINT next=0;list->GetSelection(&next);require(next>current,961);current=next;}
+        press(VK_RETURN);require(store->text==committed+L"』",962);
         press(VK_RETURN, false, false, false);
         committed = store->text;
         auto compositions = [&] {
@@ -223,14 +228,15 @@ int wmain(int argc,wchar_t** argv) {
         base=store->text;press(VK_OEM_3);press('U');press(VK_NUMPAD4);press('E');press(VK_NUMPAD0);press(VK_NUMPAD0);press(VK_SPACE);
         require(store->text==base+L"一",938);
     }else if(scenario==L"fullwidth"){
-        press('A',true);require(store->text==L"A",937);
-        press(VK_SPACE,true);require(store->text==L"Ａ",938);
-        press(VK_SPACE,true);require(store->text==L"A",939);
-        press(VK_SPACE,true);press('B',true);press(VK_SPACE);require(store->text==L"ＡＢ　",940);
-        press(VK_RETURN);require(store->text==L"ＡＢ　",941);
-        press(VK_SPACE,true);press('C',true);require(store->text==L"ＡＢ　C",942);
-        press(VK_SPACE,true);require(store->text==L"ＡＢ　Ｃ",943);
-        require(SUCCEEDED(keys->OnSetFocus(FALSE))&&store->text==L"ＡＢ　Ｃ",944);
+        // Upstream scheme 1 passes Shift+letters and symbols on with nothing composed; full width types them full-width.
+        require(!press('A',true,false,false)&&store->text.empty(),937);
+        press(VK_SPACE,true);press('A',true);press('2',true);expect(L"Ａ＠",938);
+        press('S');press('U');press('3');expect(L"Ａ＠你",939);
+        press('B',true);expect(L"Ａ＠你Ｂ",940);
+        press(VK_RETURN);expect(L"Ａ＠你Ｂ",941);
+        press(VK_SPACE,true);
+        require(!press('C',true,false,false)&&store->text==L"Ａ＠你Ｂ",942);
+        require(SUCCEEDED(keys->OnSetFocus(FALSE))&&store->text==L"Ａ＠你Ｂ",944);
     }else if(scenario==L"fullwidth-english"){
         press(VK_SPACE,true);press('A');press('2');press(VK_OEM_PERIOD);press(VK_SPACE);
         require(store->text==L"ａ２．　",945);
@@ -318,6 +324,7 @@ int wmain(int argc,wchar_t** argv) {
             require(target!=UINT_MAX,931);
             while(current<target){press(VK_RIGHT);UINT next=0;list->GetSelection(&next);require(next>current,932);current=next;}
             require(current==target,933);
+            press(VK_RETURN); // Upstream: Enter in the list only picks.
         }
         press(VK_RETURN);auto before=store->text;
         press(VK_ESCAPE,false,false,false);

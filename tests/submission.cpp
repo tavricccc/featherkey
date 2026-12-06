@@ -322,8 +322,6 @@ int wmain(int argc,wchar_t** argv) {
        const bool vertical=std::wstring_view(layout)==L"vertical";
        clear();
        require(WritePrivateProfileStringW(L"candidates",L"layout",layout,profile.c_str())
-         && WritePrivateProfileStringW(L"candidates",L"right_action",L"expand",profile.c_str())
-         && WritePrivateProfileStringW(L"candidates",L"wrap_pages",L"0",profile.c_str())
          && WritePrivateProfileStringW(L"engine",L"prediction",L"0",profile.c_str()),1343);
        localNotify(L"Shanjie.ProfileChanged.v2");
        pump();
@@ -339,34 +337,33 @@ int wmain(int argc,wchar_t** argv) {
          wheel(WHEEL_DELTA);
          wait([&]{return count()==pageSize&&word(0)==firstWord&&selection()==0;},"mouse wheel returns to the first page");
        }
-       require(press(VK_RIGHT),1345);
-       wait([&]{return count()>2*pageSize;},"expand the candidate list");
-       require(press(VK_DOWN),1346);
-       const UINT offset=vertical?1:pageSize;
-       wait([&]{return selection()==offset;},"move the expanded selection");
+       // Upstream scheme 1 expands a vertical list into three columns; a horizontal one stays a row.
        if(vertical) {
-         wheel(-WHEEL_DELTA);
-         wait([&]{return selection()!=offset;},"roll down in the expanded vertical list");
-         const auto afterDown=selection();
-         wheel(WHEEL_DELTA);
-         wait([&]{return selection()!=afterDown;},"roll up in the expanded vertical list");
-         std::printf("CANDIDATE_MOUSE vertical expanded: candidate %u -> %u -> %u\n",offset+1,afterDown+1,selection()+1);
-         require(count()>2*pageSize&&afterDown==offset+1&&selection()==offset,1350);
-         wheel(WHEEL_DELTA);
-         wait([&]{return selection()==0;},"roll up to the first candidate");
-         wheel(WHEEL_DELTA);
-         pump();
-         require(count()>2*pageSize&&selection()==0,1351);
-         for(UINT index=1;index<=pageSize;++index) {
+         require(press(VK_RIGHT),1345);
+         wait([&]{return count()>2*pageSize;},"expand the candidate list");
+         require(press(VK_DOWN),1346);
+         const UINT offset=1;
+         wait([&]{return selection()==offset;},"move the expanded selection");
+         {
            wheel(-WHEEL_DELTA);
-           wait([&]{return count()>2*pageSize&&selection()==index;},"vertical wheel follows candidate order into the next column");
+           wait([&]{return selection()!=offset;},"roll down in the expanded vertical list");
+           const auto afterDown=selection();
+           wheel(WHEEL_DELTA);
+           wait([&]{return selection()!=afterDown;},"roll up in the expanded vertical list");
+           std::printf("CANDIDATE_MOUSE vertical expanded: candidate %u -> %u -> %u\n",offset+1,afterDown+1,selection()+1);
+           require(count()>2*pageSize&&afterDown==offset+1&&selection()==offset,1350);
+           wheel(WHEEL_DELTA);
+           wait([&]{return selection()==0;},"roll up to the first candidate");
+           wheel(WHEEL_DELTA);
+           pump();
+           require(count()>2*pageSize&&selection()==0,1351);
+           for(UINT index=1;index<=pageSize;++index) {
+             wheel(-WHEEL_DELTA);
+             wait([&]{return count()>2*pageSize&&selection()==index;},"vertical wheel follows candidate order into the next column");
+           }
+           wheel(WHEEL_DELTA);
+           wait([&]{return count()>2*pageSize&&selection()==pageSize-1;},"vertical wheel returns to the previous column");
          }
-         wheel(WHEEL_DELTA);
-         wait([&]{return count()>2*pageSize&&selection()==pageSize-1;},"vertical wheel returns to the previous column");
-       } else {
-         const auto nextWord=word(pageSize+offset);
-         wheel(-WHEEL_DELTA);
-         wait([&]{return selection()==pageSize+offset&&word(selection())==nextWord;},"wheel keeps the expanded selection offset");
        }
        require(first->text==composing,1347);
 
@@ -422,33 +419,40 @@ int wmain(int argc,wchar_t** argv) {
        std::printf("CANDIDATE_MOUSE PREDICTION PASS layout=%s word=%s\n",utf8(layout).c_str(),utf8(prediction).c_str());
      }
      clear();
-   } else for(const wchar_t* layout:{L"vertical",L"horizontal"})for(const wchar_t* action:{L"none",L"page",L"expand"}) {
-     clear();std::printf("CANDIDATE_OPTIONS BEGIN layout=%s action=%s interaction=%s\n",utf8(layout).c_str(),utf8(action).c_str(),utf8(interaction).c_str());
-     require(WritePrivateProfileStringW(L"candidates",L"layout",layout,profile.c_str())&&WritePrivateProfileStringW(L"candidates",L"right_action",action,profile.c_str()),1315);localNotify(L"Shanjie.ProfileChanged.v2");pump();
+   } else for(const wchar_t* layout:{L"vertical",L"horizontal"}) {
+     clear();std::printf("CANDIDATE_OPTIONS BEGIN layout=%s interaction=%s\n",utf8(layout).c_str(),utf8(interaction).c_str());
+     const bool vertical=std::wstring_view(layout)==L"vertical";
+     require(WritePrivateProfileStringW(L"candidates",L"layout",layout,profile.c_str()),1315);localNotify(L"Shanjie.ProfileChanged.v2");pump();
      open();std::vector<std::wstring> words;for(UINT page=0;page<3;++page){require(count()==pageSize,1316);for(UINT i=0;i<pageSize;++i)words.push_back(word(i));if(page<2){require(press(VK_NEXT),1317);wait([&]{return count()==pageSize&&word(0)!=words[page*pageSize];});}}
      require(press(VK_PRIOR),1318);wait([&]{return count()==pageSize&&word(0)==words[pageSize];});require(press(VK_PRIOR),1319);wait([&]{return count()==pageSize&&word(0)==words[0];});
+     // shanjie_engine_page: a vertical scheme 1 list wraps at the ends; other lists stay on the first page.
      require(press(VK_PRIOR),1338);
-     wait([&]{return count()>0&&word(0)!=words[0];},"wrap back from first page");
-     require(press(VK_NEXT),1339);
-     wait([&]{return count()==pageSize&&word(0)==words[0];},"wrap to first page");
-     require(press(VK_SPACE),1320);wait([&]{return count()==pageSize&&word(0)==words[pageSize];});require(press(VK_PRIOR),1321);wait([&]{return count()==pageSize&&word(0)==words[0];});
-     require(press(VK_RIGHT),1322);pump();
-     if(std::wstring_view(action)==L"none") {
-       require(count()==pageSize&&selection()==1&&word(0)==words[0],1323);
-       for(UINT i=1;i<pageSize;++i)require(press(VK_RIGHT),1324);wait([&]{return count()==pageSize&&word(0)==words[pageSize]&&selection()==0;});
-       if(windows){require(press(VK_TAB),1325);wait([&]{return count()==pageSize&&word(0)==words[pageSize]&&selection()==1;});}else{require(!press(VK_TAB),1326);wait([&]{return !row();});}
-     } else if(std::wstring_view(action)==L"page") {
-       wait([&]{return count()==pageSize&&word(0)==words[pageSize]&&selection()==0;});
-       if(windows){require(press(VK_TAB),1327);wait([&]{return count()==pageSize&&word(0)==words[2*pageSize]&&selection()==0;});}else{require(!press(VK_TAB),1328);wait([&]{return !row();});}
+     if(windows&&vertical) {
+       wait([&]{return count()>0&&word(0)!=words[0];},"wrap back from first page");
+       require(press(VK_NEXT),1339);
+       wait([&]{return count()==pageSize&&word(0)==words[0];},"wrap to first page");
      } else {
+       pump();require(count()==pageSize&&word(0)==words[0],1339);
+     }
+     if(!windows&&vertical) {
+       // Upstream scheme 0 vertical list: Space selects the next candidate.
+       require(press(VK_SPACE),1320);wait([&]{return count()==pageSize&&word(0)==words[0]&&selection()==1;},"Space selects the next candidate");
+       require(press(VK_UP),1321);wait([&]{return selection()==0;});
+     } else {
+       require(press(VK_SPACE),1320);wait([&]{return count()==pageSize&&word(0)==words[pageSize];});require(press(VK_PRIOR),1321);wait([&]{return count()==pageSize&&word(0)==words[0];});
+     }
+     require(press(VK_RIGHT),1322);pump();
+     if(windows&&vertical) {
+       // Rule 8m with vertical expansion: → (and Tab) opens three columns; → then moves one column.
        wait([&]{return count()>=3*pageSize&&selection()==0;});
-       require(press(VK_RIGHT),1329);wait([&]{return selection()==(std::wstring_view(layout)==L"vertical"?pageSize:1u);});require(press(VK_DOWN),1330);wait([&]{return selection()==pageSize+1;});
-       if(windows) {
-         clear();
-         open();
-         require(press(VK_TAB),1340);
-         wait([&]{return count()>=3*pageSize&&selection()==0;},"Tab expands a Windows candidate list");
-       }
+       require(press(VK_RIGHT),1329);wait([&]{return selection()==pageSize;});require(press(VK_DOWN),1330);wait([&]{return selection()==pageSize+1;});
+       clear();
+       open();
+       require(press(VK_TAB),1340);
+       wait([&]{return count()>=3*pageSize&&selection()==0;},"Tab expands a Windows candidate list");
+     } else {
+       require(count()==pageSize&&selection()==1&&word(0)==words[0],1323);
+       if(!windows){require(!press(VK_TAB),1326);wait([&]{return !row();});}
      }
      for(UINT nine:{UINT('9'),UINT(VK_NUMPAD9)}) {
        clear();
@@ -466,7 +470,7 @@ int wmain(int argc,wchar_t** argv) {
        wait([&]{return !first->composing&&first->text==prefix+picked;},"commit selected word");
      }
      if(raw){const auto prefix=first->text;for(UINT key:{UINT('3'),UINT(VK_OEM_PERIOD),UINT('1'),UINT('4')})require(press(key),1335);require(press(VK_RETURN),1336);wait([&]{return !first->composing;});require(first->text==prefix+L"3.14",1337);}
-     std::printf("CANDIDATE_OPTIONS PASS layout=%s action=%s\n",utf8(layout).c_str(),utf8(action).c_str());
+     std::printf("CANDIDATE_OPTIONS PASS layout=%s\n",utf8(layout).c_str());
    }
  } else if(mode.starts_with(L"rebuild-")) {
    const std::wstring pack=sequence==L"SU3" ? L"QI SU6" : L"PO NE2";
@@ -599,8 +603,9 @@ int wmain(int argc,wchar_t** argv) {
    press(VK_HOME);
    require(ranges()==std::vector{std::pair{offset,1L}},243);
    for(auto i=0;i<3;++i)press(VK_RIGHT);
-   const bool right=sequence==L"SU3";
-   require(ranges()==std::vector{std::pair{offset+(right?3L:2L),1L}},244);
+   // Upstream marks the word before the caret.
+   require(ranges()==std::vector{std::pair{offset+2L,1L}},244);
+   const bool standard=sequence==L"SU3";
    press(VK_DELETE);require(first->text==prefix+expected.substr(1),245);
    type();require(first->text==prefix+expected,246);
    press(VK_DOWN);press('1');press(VK_DOWN);press('1');
@@ -615,7 +620,7 @@ int wmain(int argc,wchar_t** argv) {
    press(VK_ESCAPE);
    require(first->text==before.substr(0,boundary)&&!first->composing&&ranges().empty(),251);
    for(auto i=0;i<2;++i) {
-     type();for(wchar_t vk:std::wstring(right?L"CL3":L"HZ3"))press(vk);
+     type();for(wchar_t vk:std::wstring(standard?L"CL3":L"HZ3"))press(vk);
    }
    require(first->text.ends_with(L"你好你好"),252);
    press(VK_HOME);press(VK_RIGHT);
@@ -712,8 +717,8 @@ int wmain(int argc,wchar_t** argv) {
    writes=first->deferredWrites;
    delay();
    if(windows) {
-     // Two navigation Tabs target a confirmed Windows candidate list.
-     require(press(VK_TAB)&&press(VK_TAB),270);
+     // Two navigation keys target a confirmed Windows candidate list.
+     require(press(VK_DOWN)&&press(VK_DOWN),270);
      pump();
      require(first->deferredWrites==writes+1 && candidateSelection()==selected,271);
      grant();
@@ -734,7 +739,8 @@ int wmain(int argc,wchar_t** argv) {
      ComPtr<ITfUIElementMgr> manager;ComPtr<IEnumTfUIElements> elements;ComPtr<ITfUIElement> element;ComPtr<ITfCandidateListUIElement> list;ULONG count=0;BSTR top=nullptr;
      require(SUCCEEDED(thread.As(&manager))&&SUCCEEDED(manager->EnumUIElements(&elements))&&elements->Next(1,&element,&count)==S_OK&&count==1&&SUCCEEDED(element.As(&list))&&SUCCEEDED(list->GetString(0,&top)),298);
      const std::wstring topWord=top?top:L"";SysFreeString(top);
-     require(topWord.size()>expected.size()&&press(VK_ESCAPE)&&press(VK_ESCAPE)&&!first->composing,299);
+     // Upstream scheme 1 rule 15d: Down opens without the passive prediction row, so the shown word comes first.
+     require(!topWord.empty()&&expected.ends_with(topWord)&&press(VK_ESCAPE)&&press(VK_ESCAPE)&&!first->composing,299);
      require(WritePrivateProfileStringW(L"engine",L"prediction",L"0",profile.c_str()),300);
      localNotify(L"Shanjie.ProfileChanged.v2");pump();
    } else {

@@ -251,9 +251,11 @@ int wmain(int argc,wchar_t**argv) {
         require(SUCCEEDED(thread.As(&ui)),1114);
         auto composeAndPick = [&] {
             keyboard(0);
-            for (int key : {'S', 'U', '3'}) down(key);
+            // Three syllables: upstream learns a single character only after two Han characters, never alone at sentence start.
+            for (int i = 0; i < 3; ++i) for (int key : {'S', 'U', '3'}) down(key);
             require(compositions() == 1, 1190);
             const auto original = store->text.substr(store->privacyBoundary);
+            const auto last = original.substr(original.size() - 1);
             down(VK_DOWN);
             elements.Reset();
             require(SUCCEEDED(ui->EnumUIElements(&elements)), 1114);
@@ -265,7 +267,7 @@ int wmain(int argc,wchar_t**argv) {
             for (UINT i = 0; i < length; ++i) {
                 BSTR word = nullptr;
                 require(SUCCEEDED(list->GetString(i, &word)), 1117);
-                if (word && SysStringLen(word) == 1 && std::wstring(word) != original) choice = i;
+                if (word && SysStringLen(word) == 1 && std::wstring(word) != last) choice = i;
                 SysFreeString(word);
                 if (choice < length) break;
             }

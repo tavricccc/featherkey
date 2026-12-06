@@ -5,10 +5,10 @@ using System.Text.Json;
 namespace Shanjie_UI.ViewModels;
 public partial class SettingsViewModel : ObservableObject
 {
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp)), NotifyPropertyChangedFor(nameof(RightActionLabel))] public partial int Interaction { get; set; }
-    public string RightActionLabel => Interaction == 0 ? "Tab 與 → 右方向鍵" : "→ 右方向鍵";
-    [ObservableProperty] public partial int Trigger { get; set; }
-    [ObservableProperty] public partial int Anchor { get; set; }
+    /// 0: upstream's Microsoft key scheme (1); 1: upstream's own (0). The keys themselves are the core's.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp)), NotifyPropertyChangedFor(nameof(UpstreamKeys))] public partial int Interaction { get; set; }
+    /// Punctuation style and half-width marks only act under upstream's own scheme; the Microsoft one sends half-width marks.
+    public bool UpstreamKeys => Interaction == 1;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial int CandidateLayout { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RankingByApp))] public partial int Ranking { get; set; }
     public bool RankingByApp => Ranking == 0;
@@ -24,10 +24,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool InitialChinese { get; set; }
     [ObservableProperty] public partial bool InitialFullWidth { get; set; }
     [ObservableProperty] public partial bool CapsLockEnglish { get; set; }
-    [ObservableProperty] public partial int Escape { get; set; }
-    [ObservableProperty] public partial bool SpaceAfterCommit { get; set; }
-    [ObservableProperty] public partial bool SpaceCommits { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp)), NotifyPropertyChangedFor(nameof(CanWrapSpacePages))] public partial bool SpaceOperates { get; set; }
     [ObservableProperty] public partial bool PinyinSpaceConverts { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadingItemShown)), NotifyPropertyChangedFor(nameof(CanChooseReadingItem))] public partial bool SpaceInputsZhuyin { get; set; }
     /// Literal space output always offers the reading (`make_candidates_with`); the stored choice survives for when it is turned back on.
@@ -36,10 +32,6 @@ public partial class SettingsViewModel : ObservableObject
     public bool ReadingItemShown { get => ReadingItem || !SpaceInputsZhuyin; set { if (SpaceInputsZhuyin) ReadingItem = value; } }
     [ObservableProperty] public partial bool ZhuyinOnly { get; set; }
     partial void OnZhuyinOnlyChanged(bool value) => NotifyAbbreviation();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanWrapSpacePages))] public partial bool SpacePages { get; set; }
-    public bool CanWrapSpacePages => (SpaceOperates && SpacePages) || RightAction == 1;
-    [ObservableProperty] public partial bool WrapPages { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp)), NotifyPropertyChangedFor(nameof(CanWrapSpacePages))] public partial int RightAction { get; set; }
     [ObservableProperty] public partial bool BackquoteSymbols { get; set; }
     [ObservableProperty] public partial bool CodeInput { get; set; }
     [ObservableProperty] public partial bool Learning { get; set; }
@@ -105,10 +97,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool EnglishKeyOrder { get; set; }
     [ObservableProperty] public partial bool PunctuationKeepsReading { get; set; }
     [ObservableProperty] public partial int PunctuationLayout { get; set; }
-    partial void OnPunctuationLayoutChanged(int value)
-    {
-        foreach (var key in ShiftKeys.Concat(PlainKeys)) key.SetLayout(value == 1);
-    }
     [ObservableProperty] public partial bool CjkSpacing { get; set; }
     [ObservableProperty] public partial bool UseContext { get; set; }
     [ObservableProperty] public partial bool Alphanumeric { get; set; }
@@ -154,8 +142,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool EtenInstalled { get; set; } = true;
     [ObservableProperty] public partial string InstalledKeyboardHelp { get; set; } = "";
     [ObservableProperty] public partial bool SymbolKeyboard { get; set; }
-    public Models.PunctuationKey[] ShiftKeys { get; } = Models.PunctuationKey.ShiftRow();
-    public Models.PunctuationKey[] PlainKeys { get; } = Models.PunctuationKey.PlainRow();
     internal const int HalfPunctDefaultMask = 0x006099FF;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct))] public partial bool HalfPunct { get; set; }
     public bool CanCustomizeHalfPunct => IsZhuyin && HalfPunct;
@@ -166,14 +152,10 @@ public partial class SettingsViewModel : ObservableObject
         HalfPunctKeys[22].Available = !eten; // unshifted =
         HalfPunctKeys[26].Available = !eten; // unshifted apostrophe
     }
-    public bool ShiftPunctuation => ShiftKeys.Any(k => k.IsOn);
     [ObservableProperty] public partial bool StandaloneTones { get; set; }
     [ObservableProperty] public partial bool CtrlBackslash { get; set; }
     [ObservableProperty] public partial bool ForgetCandidate { get; set; }
     [ObservableProperty] public partial bool ModeIndicator { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial bool EnterCommits { get; set; }
-    [ObservableProperty] public partial bool UpCycles { get; set; }
-    [ObservableProperty] public partial bool BackspaceDeletes { get; set; }
     [ObservableProperty] public partial bool EnglishHint { get; set; }
     [ObservableProperty] public partial string DictionaryText { get; set; } = "";
     [ObservableProperty] public partial int Theme { get; set; }
@@ -205,15 +187,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DraftHelp))] public partial bool HasChanges { get; set; }
     public string DraftHelp => HasChanges ? "尚未儲存" : "已載入設定";
-    public string CandidateHelp => (RightAction switch {
-        1 => Interaction == 0 ? "↑／↓ 或 ← 選字；Tab 或 → 換下一頁。" : "← 或 ↑／↓ 選字；→ 換下一頁。Tab 關閉候選並交給 App。",
-        2 => Interaction == 0 ? "↑／↓ 逐項選字；Tab 或 → 展開候選清單。" : "← 選字、→ 展開候選清單；↑／↓ 逐項移動。Tab 關閉候選並交給 App。",
-        _ => Interaction == 0 ? "↑／↓ 或 ←／→ 選字，Tab 移到下一候選。" : "←／→ 或 ↑／↓ 選字。Tab 關閉候選並交給 App。"
-    })
-        + (CandidateLayout == 0 ? "展開後每欄九項，由上往下排列，左右切換直欄。" : "展開後每列九項，由左到右排列，上下移動橫列。")
+    public string CandidateHelp => (Interaction == 0
+            ? "↓ 開啟候選，↑／↓ 選字，空白鍵翻頁，Tab 或 → 展開三欄；組字中按 ↑ 直接換游標前的字。"
+            : "空白鍵或 ↓ 開啟候選，方向鍵選字，空白鍵翻頁。")
         + "每頁從 1 編號；數字鍵 1～9 選當頁對應項目。"
-        + (SpaceOperates ? "空白依下方設定操作候選。" : "空白不操作候選。")
-        + (EnterCommits ? (EnterToCursor ? "Enter 選字並提交游標前的組字。" : "Enter 選字並提交整句。") : "Enter 選字後保留組字。");
+        + (EnterToCursor ? "Enter 選字後提交游標前的組字。" : "Enter 選字後提交整句。");
     public string ModelHelp => AvailableModels.Any(m=>m.Id==ModelId)
         ? "儲存後先提交目前組字，再套用所選模型；個人詞庫及學習資料保留。內建配套供離線及失效備援使用。"
             +(ModelId!=ModelCatalog.Builtin&&AvailableModels.First(m=>m.Id==ModelId).Catalog is null?"\n"+ModelCatalog.Notes(null):"")

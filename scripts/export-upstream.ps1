@@ -1,31 +1,7 @@
 # Export committed bytes, independent of Git's Windows checkout newline conversion.
-$upstreamLexiconBackports = @(
-    'data/overlay-twin-keep.patch',
-    'data/overlay-rare-prune.patch',
-    'data/names-expansion.patch'
-    'data/names-and-slang.patch'
-    'data/school-names.patch'
-    'data/user-submitted-lexicon.patch'
-    'data/user-submitted-cli-goldens.patch'
-    'data/user-submitted-digit-goldens.patch'
-    'data/word-boost.patch'
-    'data/overlay-supplement.patch'
-    'data/overlay-supplement-cli-goldens.patch'
-)
-$upstreamCoreBackports = @(
-    'platform/upstream/rerank-confident.patch'
-    'platform/upstream/one-symbol.patch'
-    'platform/upstream/flat-tables.patch'
-    'platform/upstream/abbreviation.patch'
-    'platform/upstream/lexicon-stream.patch'
-    'platform/upstream/predict-index.patch'
-    'platform/upstream/pack-layer.patch'
-    'platform/upstream/prefix-kv.patch'
-    'platform/upstream/pred-async.patch'
-    'platform/upstream/sjlx-lexicon.patch'
-    'platform/upstream/supplement-prediction-tests.patch'
-    'platform/upstream/word-boost.patch'
-)
+# Reviewed upstream changes newer than the pin, applied before the Windows overlay. Empty while the pin carries them.
+$upstreamLexiconBackports = @()
+$upstreamCoreBackports = @()
 
 function Export-Upstream([string]$Destination, [string[]]$Paths, [switch]$WithLexiconBackport, [switch]$WithCoreBackport) {
     $project = Split-Path $PSScriptRoot -Parent

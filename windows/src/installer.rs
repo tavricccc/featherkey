@@ -169,7 +169,7 @@ pub fn verified_package(package: &Path) -> Result<Vec<PathBuf>> {
         "x86/Featherkey.dll",
         "ui/Featherkey.UI.exe",
         // The built-in model set of MODEL-SOURCES.json, as upstream's app carries it.
-        "data/models/builtin/bigram.winmap",
+        "data/models/builtin/bigram.sjlm",
         "data/models/builtin/classes.sjc",
         "data/models/builtin/kn.sjkn",
         "data/models/builtin/trigram.sjt3",
@@ -1218,11 +1218,11 @@ mod tests {
         use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
         let version = std::env::temp_dir().join(format!("shanjie-retire-lexicon-{}", std::process::id()));
-        for folder in ["data", "tools", "x64"] {
+        for folder in ["data/models/builtin", "tools", "x64"] {
             fs::create_dir_all(version.join(folder)).unwrap();
         }
         let image = version.join("data/lexicon-core.sjlx");
-        let model = version.join("data/model.winmap");
+        let model = version.join("data/models/builtin/bigram.sjlm");
         let resident = version.join("tools/featherkey-core.exe");
         let dll = version.join("x64/Featherkey.dll");
         for file in [&image, &model, &resident, &dll] {

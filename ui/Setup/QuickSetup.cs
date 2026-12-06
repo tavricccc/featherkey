@@ -31,7 +31,6 @@ internal static class QuickSetupGate
 }
 
 internal enum QuickTemplate { Keep, Shanjie, Windows }
-internal enum SpaceChoice { Insert, OpenList, Commit, Custom }
 internal enum MixChoice { Automatic, RawKeys, Off }
 
 /// <summary>
@@ -104,35 +103,11 @@ internal sealed class QuickSetupDraft
     void Set(string section, string key, object value) => choices[(section, key)] = value;
 
     internal bool WindowsInteraction => Current.Read("profile", "interaction", "windows") == "windows";
-    internal bool AnchorRight => Current.Read("candidates", "anchor", "right") == "right";
-    internal bool EnterCommits => Current.Flag("candidates", "enter_commits", WindowsInteraction);
-    internal bool SpaceAfterCommit => Current.Flag("input", "space_after_commit", true);
     int Keyboard => Current.Number("input", "keyboard", 0);
     internal bool IsZhuyin => Keyboard < 3;
     /// The upstream judgement works on the standard layout only (`installation::layout` in keys.rs); 跟隨配置 follows what is installed.
     internal bool SupportsAutomatic => Keyboard == 1 || (Keyboard == 0 && (Native.sj_installed_keyboards() & 1) != 0);
 
-    internal SpaceChoice Space
-    {
-        get
-        {
-            var d = Current;
-            bool operates = d.Flag("candidates", "space_operates", false), commits = d.Flag("input", "space_commits", false);
-            if (!operates) return commits ? SpaceChoice.Commit : SpaceChoice.Insert;
-            return d.Read("candidates", "open", "down") != "down" && d.Flag("candidates", "space_pages", true) ? SpaceChoice.OpenList : SpaceChoice.Custom;
-        }
-        set
-        {
-            if (value == SpaceChoice.Custom) return;
-            Set("candidates", "space_operates", value == SpaceChoice.OpenList);
-            Set("input", "space_commits", value == SpaceChoice.Commit);
-            if (value != SpaceChoice.OpenList) return;
-            Set("candidates", "space_pages", true);
-            if (Current.Read("candidates", "open", "down") == "down") Set("candidates", "open", "both");
-        }
-    }
-    static readonly string[] RightActions = ["none", "page", "expand"];
-    internal int RightAction { get => Math.Max(0, Array.IndexOf(RightActions, Current.Read("candidates", "right_action", "none"))); set => Set("candidates", "right_action", RightActions[value]); }
     internal MixChoice Mix
     {
         get

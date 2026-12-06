@@ -1,5 +1,5 @@
 #Requires -Version 7
-# The built-in model bundle: upstream's whole released set, the main model mapped to .winmap.
+# The built-in model bundle: upstream's whole released set, copied unchanged; the core memory-maps bigram.sjlm.
 param([string]$Output = 'dist/data')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -39,19 +39,15 @@ foreach ($asset in $bundle.assets) {
 }
 $main = @($bundle.assets | Where-Object role -eq 'bigram')
 if ($main.Count -ne 1) { throw 'The built-in bundle needs exactly one main model.' }
-$map = Join-Path $folder $main[0].mapped
-$classes = '-'
 $pin = (Get-Content -LiteralPath "$root/UPSTREAM.json" -Raw | ConvertFrom-Json).commit
-$rustVersion = (& rustc --version --verbose 2>&1 | Out-String).Trim()
-$cargoVersion = (& cargo --version 2>&1 | Out-String).Trim()
 $sourceHashes = foreach ($asset in $bundle.assets) {
     # Get-VerifiedAsset has just checked this exact SHA-256; reuse it instead of hashing a large model twice.
     "$($asset.role)=$($asset.sha256.ToLowerInvariant())"
 }
 $cachePaths = @("$Output/$($bundle.folder)")
-$cacheManifest = Join-Path $cache "$($bundle.id)-map-cache.json"
-$cacheInputs = @('MODEL-SOURCES.json','UPSTREAM.json','scripts/prepare-models.ps1','build/core/src','build/core/Cargo.toml')
-$cacheValues = @($pin,$bundle.id,$Output,'release','map-model --verify-equivalence; map-model --check',$rustVersion,$cargoVersion,$env:RUSTFLAGS,$env:CARGO_ENCODED_RUSTFLAGS)+@($sourceHashes)
+$cacheManifest = Join-Path $cache "$($bundle.id)-copy-cache.json"
+$cacheInputs = @('MODEL-SOURCES.json','UPSTREAM.json','scripts/prepare-models.ps1')
+$cacheValues = @($pin,$bundle.id,$Output,'copy')+@($sourceHashes)
 $cacheKey = Get-ContentFingerprint -Root $root -Paths $cacheInputs -Values $cacheValues
 if (Test-ContentCache -Root $root -ManifestPath $cacheManifest -Key $cacheKey -Paths $cachePaths) {
     Write-Host "Built-in model cache hit: $($bundle.id), inputs and output hashes verified."
@@ -63,23 +59,10 @@ if (Test-ContentCache -Root $root -ManifestPath $cacheManifest -Key $cacheKey -P
     try {
         Preserve-Output $folder
         New-Item -ItemType Directory -Path $folder -Force | Out-Null
-        if ($sources.classes) {
-            $classes = Join-Path $folder 'classes.sjc'
-            Invoke-Timed -Name 'Copy built-in model class table' -Category 'models.copy' -Details @{model_id=$bundle.id;role='classes'} -Action { Copy-Item -LiteralPath $sources.classes -Destination $classes -Force }
-        }
-        # Map with only the class table beside it, then add the side files and validate the whole set once.
-        Invoke-Timed -Name 'Convert built-in model' -Category 'models.convert' -Details @{ cache='miss'; model_id=$bundle.id; input_sha256=$sourceHashes[0] } -Action {
-            & cargo run --release --quiet --manifest-path "$root/build/core/Cargo.toml" --bin map-model -- $sources.bigram $map $classes
-            if ($LASTEXITCODE) { throw 'Mapped model equivalence verification failed.' }
-        }
-        Invoke-Timed -Name 'Copy built-in model side files' -Category 'models.copy' -Details @{model_id=$bundle.id;roles=@($bundle.assets | Where-Object { $_.role -notin @('bigram','classes') } | ForEach-Object role)} -Action {
-            foreach ($asset in $bundle.assets | Where-Object { $_.role -notin @('bigram','classes') }) {
+        Invoke-Timed -Name 'Copy built-in model set' -Category 'models.copy' -Details @{ cache='miss'; model_id=$bundle.id; roles=@($bundle.assets.role) } -Action {
+            foreach ($asset in $bundle.assets) {
                 Copy-Item -LiteralPath $sources[$asset.role] -Destination (Join-Path $folder $asset.filename) -Force
             }
-        }
-        Invoke-Timed -Name 'Check built-in model side files' -Category 'models.validate' -Details @{ cache='miss'; model_id=$bundle.id } -Action {
-            & cargo run --release --quiet --manifest-path "$root/build/core/Cargo.toml" --bin map-model -- --check $map
-            if ($LASTEXITCODE) { throw 'The built-in side files do not pair with the model.' }
         }
         Save-ContentCache -Root $root -ManifestPath $cacheManifest -Key $cacheKey -Paths $cachePaths
         Complete-TestStage -Stage $modelStage -Status 'passed' -Details @{ cache='miss'; model_id=$bundle.id; upstream_commit=$pin }
