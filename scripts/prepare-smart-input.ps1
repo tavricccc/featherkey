@@ -8,8 +8,8 @@ function Replace-SmartContract([string]$old,[string]$new) {
     if ([regex]::Matches($script:content,[regex]::Escape($old)).Count -ne 1) { throw "Upstream smart-input contract changed: $old" }
     $script:content = $script:content.Replace($old,$new)
 }
-Replace-SmartContract '    abbr: bool,' "    abbr: bool,`n    mixed_input: bool,`n    mixed_raw: String,`n    mixed_latin: bool,`n    mixed_explicit_english: bool,`n    mixed_shifted_end: usize,`n    run_shifted: Vec<bool>,`n    windows_shifted_boundaries: bool,`n    windows_shift_ascii: bool,`n    mixed_display_char: Option<char>,"
-Replace-SmartContract '            abbr: false,' "            abbr: false,`n            mixed_input: false,`n            mixed_raw: String::new(),`n            mixed_latin: false,`n            mixed_explicit_english: false,`n            mixed_shifted_end: 0,`n            run_shifted: Vec::new(),`n            windows_shifted_boundaries: false,`n            windows_shift_ascii: false,`n            mixed_display_char: None,"
+Replace-SmartContract '    abbr: bool,' "    abbr: bool,`n    pend_tone: Option<usize>,`n    mixed_input: bool,`n    mixed_raw: String,`n    mixed_latin: bool,`n    mixed_explicit_english: bool,`n    mixed_shifted_end: usize,`n    run_shifted: Vec<bool>,`n    windows_shifted_boundaries: bool,`n    windows_shift_ascii: bool,`n    mixed_display_char: Option<char>,"
+Replace-SmartContract '            abbr: false,' "            abbr: false,`n            pend_tone: None,`n            mixed_input: false,`n            mixed_raw: String::new(),`n            mixed_latin: false,`n            mixed_explicit_english: false,`n            mixed_shifted_end: 0,`n            run_shifted: Vec::new(),`n            windows_shifted_boundaries: false,`n            windows_shift_ascii: false,`n            mixed_display_char: None,"
 Replace-SmartContract '    pub fn key(&mut self, k: Key) -> Result<Output, EngineError> {' '    fn key_original(&mut self, k: Key) -> Result<Output, EngineError> {'
 Replace-SmartContract "        if !std::mem::take(&mut self.left_fresh) && self.composition_empty() {`n            self.clear_left();`n        }" ''
 Replace-SmartContract "            self.shadow_key[col] = Some(Self::shadow_entry(&self.shadow_key, ch));`n            if self.typed.len() < ENGLISH_RECORD_MAX {`n                self.typed.push(ch);`n            }" "            let display = self.mixed_display_char.filter(|display| display.eq_ignore_ascii_case(&ch)).unwrap_or(ch);`n            self.shadow_key[col] = Some(Self::shadow_entry(&self.shadow_key, display));`n            if self.typed.len() < ENGLISH_RECORD_MAX {`n                self.typed.push(display);`n            }"
@@ -55,7 +55,24 @@ Replace-SmartContract $upstreamRunSplit ($upstreamRunSplit + "`n" + @'
         }
 '@.Replace("`r`n","`n").TrimEnd())
 Replace-SmartContract "        self.invalidate();`n        self.clear_left();" "        self.invalidate();`n        self.mixed_raw.clear();`n        self.mixed_explicit_english = false;`n        self.mixed_shifted_end = 0;`n        self.run_shifted.clear();`n        self.mixed_latin = false;`n        self.clear_left();"
-Replace-SmartContract "        } else {`n            self.pending()`n        };" "        } else if self.mixed_input && !self.mixed_raw.is_empty() {`n            self.mixed_raw.clone()`n        } else {`n            self.pending()`n        };"
+# The tentative tone is displayed without becoming part of a dictionary key.
+Replace-SmartContract "        } else {`n            self.pending()`n        };" "        } else if self.mixed_input && !self.mixed_raw.is_empty() {`n            self.mixed_raw.clone()`n        } else {`n            let mut pending = self.pending();`n            if let Some(tone) = self.pend_tone { pending.push_str(TONE_MARKS[tone]); }`n            pending`n        };"
+Replace-SmartContract '    fn clear_pend(&mut self) {' "    fn clear_pend(&mut self) {`n        self.pend_tone = None;"
+Replace-SmartContract "                self.pend[col] = Some(sym);`n                self.pred_dirty = true;" "                self.pend_tone = None;`n                self.pend[col] = Some(sym);`n                self.pred_dirty = true;"
+Replace-SmartContract "            } else if k.kind == KeyKind::Backspace {`n                // Row 11:" "            } else if k.kind == KeyKind::Backspace {`n                if self.pend_tone.take().is_some() {`n                    self.pred_dirty = true;`n                    return self.handled();`n                }`n                // Row 11:"
+Replace-SmartContract '            } else if k.kind == KeyKind::Down && self.pend_prev.is_empty() {' '            } else if k.kind == KeyKind::Down && self.pend_prev.is_empty() && self.pend_tone.is_none() {'
+Replace-SmartContract 'self.predict_on && self.cursor == n && self.cands.is_none() && self.run.is_empty()) else { return None };' 'self.predict_on && self.cursor == n && self.cands.is_none() && self.run.is_empty() && self.pend_tone.is_none()) else { return None };'
+$tonePreview = @'
+            // In the Windows phonetic path, preview a tone on a reading the lexicon lacks.
+            // Raw mixing keeps its existing literal-number and Latin fallback.
+            if self.windows_shifted_boundaries && !self.mixed_input && tone != 0 {
+                self.clear_pred();
+                self.pend_tone = Some(tone);
+                return self.handled();
+            }
+            self.nothing(old); // A syllable the lexicon lacks changes nothing
+'@
+Replace-SmartContract '            self.nothing(old); // A syllable the lexicon lacks changes nothing' $tonePreview.Replace("`r`n","`n").TrimEnd()
 Replace-SmartContract '        text.push_str(&unfinished);' '        text.push_str(&unfinished); text.push_str(&self.pending_literal);'
 Replace-SmartContract '        Output { handled, commit, preedit, cursor_utf16, candidates, selected, columns, first, total, vertical, english_run_utf16_start, english_run_utf16_len }' '        self.mixed_view(Output { handled, commit, preedit, cursor_utf16, candidates, selected, columns, first, total, vertical, english_run_utf16_start, english_run_utf16_len })'
 Replace-SmartContract '    pub fn pick(&mut self, index: usize) -> Result<Option<Output>, EngineError> {' "    pub fn pick(&mut self, index: usize) -> Result<Option<Output>, EngineError> {`n        if self.is_mixed_hint() { return Ok(None); }"

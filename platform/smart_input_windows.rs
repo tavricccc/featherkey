@@ -48,6 +48,38 @@ mod windows_smart_tests {
         assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit,"、A");
     }
     #[test]
+    fn incomplete_zhuyin_keeps_a_tone_until_edited() {
+        let lex = Arc::new(Lexicon::parse("ㄋㄧˇ 你 -1\n").unwrap());
+        for layout in [Layout::Standard, Layout::Eten] {
+            let mut e = Engine::with_lexicon(lex.clone(), layout);
+            e.set_windows_input_options(0);
+            let initial = Key::ch(layout.key_of_symbol('ㄋ').unwrap(), 0);
+            let medial = Key::ch(layout.key_of_symbol('ㄧ').unwrap(), 0);
+            let third = Key::ch(layout.key_of_tone('ˇ').unwrap(), 0);
+            let fourth = Key::ch(layout.key_of_tone('ˋ').unwrap(), 0);
+            e.key(initial).unwrap();
+            let marked = e.key(third).unwrap();
+            assert_eq!((marked.preedit.as_str(), marked.cursor_utf16), ("ㄋˇ", 2));
+            assert!(marked.commit.is_empty() && e.syls.is_empty());
+            assert!(e.key(Key::new(KeyKind::Down)).unwrap().candidates.is_empty());
+            assert_eq!(e.key(fourth).unwrap().preedit, "ㄋˋ");
+            assert_eq!(e.key(Key::new(KeyKind::Backspace)).unwrap().preedit, "ㄋ");
+            e.key(third).unwrap();
+            assert_eq!(e.key(medial).unwrap().preedit, "ㄋㄧ");
+            assert_eq!(e.key(third).unwrap().preedit, "你");
+
+            e.reset(ResetMode::Discard);
+            e.key(initial).unwrap();
+            e.key(third).unwrap();
+            assert!(e.key(Key::new(KeyKind::Esc)).unwrap().preedit.is_empty());
+            assert_eq!(e.key(initial).unwrap().preedit, "ㄋ");
+            e.key(third).unwrap();
+            e.set_mixed_input(true);
+            assert_eq!(e.view(true, String::new()).preedit, "ㄋ");
+        }
+    }
+
+    #[test]
     fn incomplete_reading_keeps_unconvertible_tone_digits() {
         let lex=Arc::new(Lexicon::parse("ㄋㄧˇ 你 -0.1\nㄐㄧˇ 己 -0.1\nㄅㄚˋ 爸 -0.1\nㄓˊ 直 -0.1\n").unwrap());
         {
@@ -589,6 +621,7 @@ impl Engine {
     }
     pub fn set_mixed_input(&mut self, mixed: bool) {
         self.mixed_input = mixed && !self.abbr;
+        if self.mixed_input { self.pend_tone = None; }
     }
     pub fn set_mixed_tolerance(&mut self, enabled: bool) { self.mixed_tolerance = enabled; }
     pub fn set_mixed_english_writing(&mut self, enabled: bool) { self.mixed_english_writing = enabled; }
