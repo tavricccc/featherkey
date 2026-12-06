@@ -627,6 +627,65 @@ mod windows_candidates {
     }
 
     #[test]
+    fn forgetting_whole_candidates_preserves_the_word_and_the_learning_records() {
+        let lex = Arc::new(Lexicon::parse("ㄓˊ 值 -1\nㄓˊ 直 -2\nㄎㄚˇ 卡 -1\nㄍㄜ 歌 -1\nㄍㄜ 哥 -2\n").unwrap());
+        let check = |e: &mut Engine, word: &str| {
+            e.set_learning(true);
+            e.set_today(Some(20_000));
+            e.learner.learn_new(&["ㄓˊ".into()], "質", 20_000);
+            let before = e.learner.records().to_vec();
+            let open = e.key(Key::new(KeyKind::Down)).unwrap();
+            let cands = e.cands.as_ref().expect("an open candidate list");
+            assert!(cands.mixed.as_ref().is_some_and(|m| m.0 == word)
+                || e.whole_item().is_some_and(|m| m.0 == word), "expected {word}, display={:?}, units={:?}, mixed={:?}, options={:?}", e.display, e.syls, cands.mixed, cands.list);
+            let cands = e.cands.as_mut().unwrap();
+            cands.sel = cands.list.iter().position(|(item, _)| item == word).unwrap();
+            let cursor = e.cursor;
+            let shown = e.display.clone();
+            let expected = e.cands.as_ref().unwrap().list.clone();
+            let selected = e.cands.as_ref().unwrap().sel;
+            e.key(Key { kind: KeyKind::Backspace, ch: '\0', modifiers: MOD_COMMAND }).unwrap();
+            assert_eq!(e.cursor, cursor);
+            assert_eq!(e.display, shown);
+            assert!(e.learner.records() == before);
+            assert!(e.forgot.is_empty());
+            let retained = e.cands.as_ref().unwrap();
+            assert_eq!(retained.list, expected);
+            assert_eq!(retained.sel, selected);
+            e.key(Key::new(KeyKind::Esc)).unwrap();
+            assert_eq!(e.cursor, cursor);
+            assert_eq!(e.key(Key::new(KeyKind::Down)).unwrap().candidates, open.candidates);
+        };
+
+        for right in [false, true] {
+            for upstream in [false, true] {
+                for (prefix, keys, word) in [("CP", "56", "CP值"), ("SIM", "d83", "SIM卡")] {
+                    let mut e = Engine::with_lexicon(lex.clone(), Layout::Standard);
+                    e.set_candidate_anchor(right);
+                    e.set_windows_input_options(0);
+                    e.set_mixed_input(!upstream);
+                    e.set_upstream_english(upstream, false, true, true).unwrap();
+                    assert!(e.set_mixed_words("cp\tㄓˊ\tCP值\t100\nsim\tㄎㄚˇ\tSIM卡\t50\n"));
+                    // Start with one completed English token, as after an English run closes.
+                    e.insert_token(format!("{PUNCT_PREFIX}{prefix}"), Some(prefix.into()), None).unwrap();
+                    for ch in keys.chars() { e.key(Key::ch(ch, 0)).unwrap(); }
+                    check(&mut e, word);
+                }
+            }
+            let mut e = Engine::with_lexicon(lex.clone(), Layout::Standard);
+            e.set_candidate_anchor(right);
+            e.set_windows_input_options(0);
+            e.set_upstream_english(true, false, true, true).unwrap();
+            e.insert_token(format!("{PUNCT_PREFIX}K"), Some("K".into()), None).unwrap();
+            for ch in "ek".chars() { e.key(Key::ch(ch, 0)).unwrap(); }
+            e.key(Key::new(KeyKind::Space)).unwrap();
+            // The English run recorded its whole spelling before it split into K and ㄍㄜ.
+            e.fixed.iter_mut().find(|f| f.start == 0).unwrap().whole = Some(("Karaoke".into(), "ㄍㄜ".into()));
+            check(&mut e, "Karaoke");
+        }
+    }
+
+    #[test]
     fn right_anchor_tolerant_choices_keep_their_lexicon_reading() {
         let lex = Lexicon::parse("ㄍㄨㄥ 公 -1\nㄍㄨㄣ 棍 -2\n").unwrap();
         let mut e = Engine::with_lexicon(Arc::new(lex), Layout::Standard);
