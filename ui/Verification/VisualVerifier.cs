@@ -147,9 +147,8 @@ internal static class VisualVerifier
         if (!filtered.Contributors.SequenceEqual(catalog.Contributors.Take(2))) throw new InvalidDataException("Contributor sorting or bot exclusion failed");
         // The maintainer stays first even with fewer commits; everyone else, the upstream author included, follows by commit count.
         var ranked = Models.Contributors.Parse(System.Text.Json.JsonSerializer.Serialize(catalog with { Contributors = catalog.Contributors.Select(p => p.Maintainer ? p with { Contributions = 1 } : p).Reverse().ToList() }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
-        if (!ranked.Contributors[0].Maintainer || ranked.Contributors.Skip(1).Zip(ranked.Contributors.Skip(2)).Any(pair => pair.First.Contributions < pair.Second.Contributions)
-            || !ranked.Contributors.Any(p => p.Login == "Nanako0129" && p.Role == "上游作者"))
-            throw new InvalidDataException("Contributor order or BopoMola credit failed");
+        if (!ranked.Contributors[0].Maintainer || ranked.Contributors.Skip(1).Zip(ranked.Contributors.Skip(2)).Any(pair => pair.First.Contributions < pair.Second.Contributions))
+            throw new InvalidDataException("Contributor order failed");
         var credits = (Controls.ContributorsView)settings.FindName("ContributorsList");
         if (credits.Faces.Count != catalog.Contributors.Count) throw new InvalidDataException("Contributor list is incomplete");
         var picker = (Controls.ModelPicker)settings.FindName("ModelSelector");
@@ -170,23 +169,19 @@ internal static class VisualVerifier
                 for (int attempt = 0; portrait.PixelWidth == 0 && attempt < 50; attempt++) await Task.Delay(100);
                 if (portrait.PixelWidth == 0 || portrait.UriSource != person.Portrait)
                     throw new InvalidDataException("Bundled contributor portrait failed: " + person.Login);
-                if (ToolTipService.GetToolTip(face) is not ToolTip tip || tip.Content is not StackPanel details)
+                if (face.Parent is not HyperlinkButton link || link.NavigateUri != new Uri($"https://github.com/{person.Login}")
+                    || AutomationProperties.GetName(link) != person.Name)
+                    throw new InvalidDataException("Contributor portrait does not open the GitHub profile: " + person.Login);
+                if (ToolTipService.GetToolTip(link) is not ToolTip tip || tip.Content is not StackPanel details
+                    || details.Children.Count != 2 || details.Children[0] is not Microsoft.UI.Xaml.Shapes.Ellipse avatar
+                    || details.Children[1] is not TextBlock caption)
                     throw new InvalidDataException("Contributor portrait has no tooltip: " + person.Login);
-                var identity = details.Children.OfType<Grid>().Single();
-                var avatar = identity.Children.OfType<Microsoft.UI.Xaml.Shapes.Ellipse>().Single();
-                if (avatar.Width <= face.Width || ((Microsoft.UI.Xaml.Media.ImageBrush)avatar.Fill).ImageSource != portrait)
-                    throw new InvalidDataException("Contributor tooltip portrait is incorrect: " + person.Login);
-                var name = person.Role.Length > 0 ? $"{person.Name}（{person.Role}）" : person.Name;
-                var caption = identity.Children.OfType<StackPanel>().Single();
-                var badge = caption.Children.OfType<Border>().SingleOrDefault();
-                if (!caption.Children.OfType<TextBlock>().Select(line => line.Text).SequenceEqual(new[] { person.Name, $"@{person.Login}" })
-                    || (badge?.Child as TextBlock)?.Text != (person.Role.Length > 0 ? person.Role : null)
-                    || details.Children.Count != 1 || AutomationProperties.GetName(face) != name)
-                    throw new InvalidDataException("Contributor tooltip or automation text is incorrect: " + person.Login);
+                if (avatar.Width <= face.Width || ((Microsoft.UI.Xaml.Media.ImageBrush)avatar.Fill).ImageSource != portrait || caption.Text != person.Name)
+                    throw new InvalidDataException("Contributor tooltip is incorrect: " + person.Login);
                 if (feature == "contributors")
                 {
                     tip.XamlRoot = face.XamlRoot;
-                    tip.PlacementTarget = face;
+                    tip.PlacementTarget = link;
                     tip.IsOpen = true;
                     await Task.Delay(200);
                     if (tip.ActualWidth <= 0 || tip.ActualHeight <= 0 || tip.ActualTheme != face.ActualTheme)

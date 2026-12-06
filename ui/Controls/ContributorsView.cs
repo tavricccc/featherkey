@@ -24,29 +24,18 @@ public sealed partial class ContributorsView : UserControl
         {
             var portrait = new ImageBrush { ImageSource = new BitmapImage(person.Portrait) { DecodePixelWidth = 96 }, Stretch = Stretch.UniformToFill };
             var face = new Ellipse { Width = 32, Height = 32, Fill = portrait };
-            var name = person.Role.Length > 0 ? $"{person.Name}（{person.Role}）" : person.Name;
-            AutomationProperties.SetName(face, name);
-
-            var identity = new Grid { ColumnSpacing = 12 };
-            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            identity.ColumnDefinitions.Add(new ColumnDefinition());
-            var avatar = new Ellipse { Width = 56, Height = 56, Fill = portrait, StrokeThickness = 1 };
-            identity.Children.Add(avatar);
-            var caption = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            caption.Children.Add(new TextBlock { Text = person.Name, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            caption.Children.Add(new TextBlock { Text = $"@{person.Login}", FontSize = 12, Opacity = 0.68, TextWrapping = TextWrapping.Wrap });
-            var badge = person.Role.Length == 0 ? null : new Border
+            var link = new HyperlinkButton
             {
-                Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(8, 1, 8, 2), CornerRadius = new CornerRadius(9),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Child = new TextBlock { Text = person.Role, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }
+                Content = face, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0, CornerRadius = new CornerRadius(16),
+                NavigateUri = person.Profile
             };
-            if (badge != null) caption.Children.Add(badge);
-            Grid.SetColumn(caption, 1);
-            identity.Children.Add(caption);
+            AutomationProperties.SetName(link, person.Name);
 
-            var details = new StackPanel { MinWidth = 200, MaxWidth = 280 };
-            details.Children.Add(identity);
+            var avatar = new Ellipse { Width = 40, Height = 40, Fill = portrait, StrokeThickness = 1 };
+            var details = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            details.Children.Add(avatar);
+            details.Children.Add(new TextBlock { Text = person.Name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center, MaxWidth = 200, TextTrimming = TextTrimming.CharacterEllipsis });
             var tip = new ToolTip
             {
                 Content = details, Placement = PlacementMode.Bottom,
@@ -60,8 +49,6 @@ public sealed partial class ContributorsView : UserControl
                 bool dark = theme == ElementTheme.Dark;
                 bool highContrast = Motion.HighContrast;
                 avatar.Stroke = new SolidColorBrush(AppearanceController.ColorOf(dark ? 0xFFFFFFu : 0x000000u)) { Opacity = 0.14 };
-                if (badge != null)
-                    badge.Background = highContrast ? null : new SolidColorBrush(Motion.Accent.Color) { Opacity = dark ? 0.32 : 0.16 };
                 bool pureBlack = dark && host?.PureBlack == true;
                 uint solidColor = dark ? 0x161619u : 0xF9F9FAu;
                 if (pureBlack) solidColor = 0;
@@ -89,9 +76,9 @@ public sealed partial class ContributorsView : UserControl
                 tip.RequestedTheme = owner.ActualTheme;
                 if (tip.IsOpen) ApplyGlass();
             };
-            ToolTipService.SetToolTip(face, tip);
+            ToolTipService.SetToolTip(link, tip);
             Faces.Add(face);
-            faces.Children.Add(face);
+            faces.Children.Add(link);
         }
         Content = faces;
     }
