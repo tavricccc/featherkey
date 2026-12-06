@@ -27,23 +27,26 @@ public sealed partial class ContributorsView : UserControl
             var name = person.Role.Length > 0 ? $"{person.Name}（{person.Role}）" : person.Name;
             AutomationProperties.SetName(face, name);
 
-            var identity = new Grid { ColumnSpacing = 10 };
+            var identity = new Grid { ColumnSpacing = 12 };
             identity.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             identity.ColumnDefinitions.Add(new ColumnDefinition());
-            identity.Children.Add(new Ellipse { Width = 48, Height = 48, Fill = portrait });
-            var caption = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-            caption.Children.Add(new TextBlock { Text = name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            caption.Children.Add(new TextBlock { Text = $"@{person.Login}", FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            var avatar = new Ellipse { Width = 56, Height = 56, Fill = portrait, StrokeThickness = 1 };
+            identity.Children.Add(avatar);
+            var caption = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            caption.Children.Add(new TextBlock { Text = person.Name, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            caption.Children.Add(new TextBlock { Text = $"@{person.Login}", FontSize = 12, Opacity = 0.68, TextWrapping = TextWrapping.Wrap });
+            var badge = person.Role.Length == 0 ? null : new Border
+            {
+                Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(8, 1, 8, 2), CornerRadius = new CornerRadius(9),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = new TextBlock { Text = person.Role, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }
+            };
+            if (badge != null) caption.Children.Add(badge);
             Grid.SetColumn(caption, 1);
             identity.Children.Add(caption);
 
-            var details = new StackPanel { MaxWidth = 280, Spacing = 8 };
+            var details = new StackPanel { MinWidth = 200, MaxWidth = 280 };
             details.Children.Add(identity);
-            if (person.Summary.Length > 0)
-            {
-                details.Children.Add(new TextBlock { Text = person.Summary, TextWrapping = TextWrapping.Wrap });
-                AutomationProperties.SetHelpText(face, person.Summary);
-            }
             var tip = new ToolTip
             {
                 Content = details, Placement = PlacementMode.Bottom,
@@ -56,6 +59,9 @@ public sealed partial class ContributorsView : UserControl
                 var host = GlassHost;
                 bool dark = theme == ElementTheme.Dark;
                 bool highContrast = Motion.HighContrast;
+                avatar.Stroke = new SolidColorBrush(AppearanceController.ColorOf(dark ? 0xFFFFFFu : 0x000000u)) { Opacity = 0.14 };
+                if (badge != null)
+                    badge.Background = highContrast ? null : new SolidColorBrush(Motion.Accent.Color) { Opacity = dark ? 0.32 : 0.16 };
                 bool pureBlack = dark && host?.PureBlack == true;
                 uint solidColor = dark ? 0x161619u : 0xF9F9FAu;
                 if (pureBlack) solidColor = 0;

@@ -148,7 +148,7 @@ internal static class VisualVerifier
         // The maintainer stays first even with fewer commits; everyone else, the upstream author included, follows by commit count.
         var ranked = Models.Contributors.Parse(System.Text.Json.JsonSerializer.Serialize(catalog with { Contributors = catalog.Contributors.Select(p => p.Maintainer ? p with { Contributions = 1 } : p).Reverse().ToList() }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
         if (!ranked.Contributors[0].Maintainer || ranked.Contributors.Skip(1).Zip(ranked.Contributors.Skip(2)).Any(pair => pair.First.Contributions < pair.Second.Contributions)
-            || !ranked.Contributors.Any(p => p.Login == "Nanako0129" && p.Role.Length == 0 && p.Summary.Contains("BopoMola")))
+            || !ranked.Contributors.Any(p => p.Login == "Nanako0129" && p.Role == "上游作者"))
             throw new InvalidDataException("Contributor order or BopoMola credit failed");
         var credits = (Controls.ContributorsView)settings.FindName("ContributorsList");
         if (credits.Faces.Count != catalog.Contributors.Count) throw new InvalidDataException("Contributor list is incomplete");
@@ -177,13 +177,11 @@ internal static class VisualVerifier
                 if (avatar.Width <= face.Width || ((Microsoft.UI.Xaml.Media.ImageBrush)avatar.Fill).ImageSource != portrait)
                     throw new InvalidDataException("Contributor tooltip portrait is incorrect: " + person.Login);
                 var name = person.Role.Length > 0 ? $"{person.Name}（{person.Role}）" : person.Name;
-                var expected = new List<string> { name, $"@{person.Login}" };
-                if (person.Summary.Length > 0) expected.Add(person.Summary);
                 var caption = identity.Children.OfType<StackPanel>().Single();
-                var text = caption.Children.OfType<TextBlock>().Concat(details.Children.OfType<TextBlock>());
-                if (!text.Select(line => line.Text).SequenceEqual(expected)
-                    || AutomationProperties.GetName(face) != name
-                    || (person.Summary.Length > 0 && AutomationProperties.GetHelpText(face) != person.Summary))
+                var badge = caption.Children.OfType<Border>().SingleOrDefault();
+                if (!caption.Children.OfType<TextBlock>().Select(line => line.Text).SequenceEqual(new[] { person.Name, $"@{person.Login}" })
+                    || (badge?.Child as TextBlock)?.Text != (person.Role.Length > 0 ? person.Role : null)
+                    || details.Children.Count != 1 || AutomationProperties.GetName(face) != name)
                     throw new InvalidDataException("Contributor tooltip or automation text is incorrect: " + person.Login);
                 if (feature == "contributors")
                 {

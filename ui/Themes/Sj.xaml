@@ -158,6 +158,7 @@
         <Setter Property="Foreground" Value="{ThemeResource SjText1Brush}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource SjStrokeBrush}"/>
         <Setter Property="CornerRadius" Value="{StaticResource SjRadiusItem}"/>
+        <Setter Property="Padding" Value="14,12"/>
     </Style>
 
     <!-- Group title above a card; note text under it -->
