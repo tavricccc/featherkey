@@ -59,13 +59,19 @@ $source = (Get-Content (Join-Path $upstream 'core/src/learn_store.rs') -Raw).Rep
 $constants = $source.Substring($source.IndexOf('pub const FILE:'), $source.IndexOf('// <fcntl.h>') - $source.IndexOf('pub const FILE:'))
 $shared = $source.Substring($source.IndexOf('/// Latest accepted day'), $source.IndexOf("#[cfg(unix)]`nimpl LearnStore {") - $source.IndexOf('/// Latest accepted day'))
 $imports = @'
-use crate::learn::{context_key, is_han, is_single, single_key_ok, EN_PREFIX, FINE_SEP, Record, GLOBAL, NEWWORD, NEWWORD_MAX, NEWWORD_MIN, NEXT_PREFIX, SENTINEL};
+use crate::learn::{context_key, is_han, is_single, single_key_ok, EN_PREFIX, FINE_SEP, Record, GLOBAL, NEWWORD, NEWWORD_MAX, NEWWORD_MIN, NEXT_PREFIX, SENTINEL, ENTER_WORD, ENTER_WORD_CONFIRMATIONS, ENTER_WORD_PREFERRED};
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 '@
 $backend = Get-Content (Join-Path $root 'platform/learning_windows.rs') -Raw
+$shared = $shared.Replace('    if c == NEWWORD {', @'
+    if c == ENTER_WORD && !matches!(r.weight, 1.0 | 2.0 | ENTER_WORD_CONFIRMATIONS | ENTER_WORD_PREFERRED) {
+        return false;
+    }
+    if c == NEWWORD || c == ENTER_WORD {
+'@.TrimEnd())
 Set-Content (Join-Path $output 'src/learn_store_windows.rs') ($imports + "`n" + $constants + $shared + $backend) -Encoding utf8NoBOM
 $lib = Join-Path $output 'src/lib.rs'
 $content = Get-Content $lib -Raw

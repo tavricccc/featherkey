@@ -8,6 +8,9 @@
 #include <fstream>
 #include <iostream>
 #include <algorithm>
+
+extern "C" bool sj_clear_learning();
+
 int wmain(int argc,wchar_t** argv) {
     assert(argc == 2);
     Preferences preferences;
@@ -168,6 +171,340 @@ int wmain(int argc,wchar_t** argv) {
     shanjie::Engine invalidCached; assert(!invalidCached.open(wrongData,0,0,true));
     std::filesystem::copy_file(modelRoot / L"builtin/classes.sjc",wrongModel / L"classes.sjc",std::filesystem::copy_options::overwrite_existing);
     assert(invalidCached.open(wrongData,0,0,true));
+    {
+        shanjie::Engine engine;
+        shanjie::Snapshot candidate;
+        assert(engine.open(argv[1], 0, 0, true, true));
+        assert(sj_engine_options(engine.native(), (1u << 21) | (1u << 27) | (1u << 28) | (1u << 29) | (1u << 30)));
+        assert(engine.smartInput(1, candidate));
+        const auto press = [&](unsigned kind, unsigned ch = 0) { assert(engine.key({kind, ch, 0}, candidate)); };
+        const auto openReading = [&](bool confirmed = false) {
+            engine.context(L"");
+            for (unsigned char ch : std::string("m06ru04")) { press(1, ch); }
+            assert(candidate.preedit == (confirmed ? L"原鍵" : L"元件"));
+            press(11);
+            press(10);
+            if (confirmed) {
+                assert(candidate.candidates.size() >= 2 && candidate.candidates[0] == L"原鍵" && candidate.candidates[1] == L"元件");
+            } else {
+                assert(!candidate.candidates.empty() && candidate.candidates.front() == L"元件");
+            }
+        };
+        const auto highlight = [&](const wchar_t* word) {
+            const auto found = std::find(candidate.candidates.begin(), candidate.candidates.end(), word);
+            assert(found != candidate.candidates.end());
+            for (auto index = found - candidate.candidates.begin(); index > 0; --index) { press(8); }
+            assert(candidate.selected >= 0 && candidate.candidates[candidate.selected - candidate.first] == word);
+        };
+        const auto correct = [&] {
+            highlight(L"原");
+            press(3);
+            press(10);
+            highlight(L"鍵");
+            press(3);
+            assert(candidate.preedit == L"原鍵" && candidate.commit.empty());
+        };
+        openReading();
+        correct();
+        assert(engine.reset(true, candidate));
+        for (int count = 0; count < 3; ++count) {
+            openReading();
+            assert(std::find(candidate.candidates.begin(), candidate.candidates.end(), L"原鍵") == candidate.candidates.end());
+            correct();
+            press(12);
+            press(3);
+            assert(candidate.commit == L"原鍵" && candidate.preedit.empty());
+            press(3);
+            assert(candidate.commit.empty());
+        }
+        openReading(true);
+        highlight(L"原鍵");
+        assert(engine.key({4, 0, 8}, candidate));
+        assert(std::find(candidate.candidates.begin(), candidate.candidates.end(), L"原鍵") == candidate.candidates.end());
+        std::cout << "PASS: three Enter submissions add a candidate, duplicate Enter, cancel and forget\n";
+    }
+    // Exercise both untouched first-character learning and the Windows auto-submit after each pick.
+    assert(GetEnvironmentVariableW(L"SHANJIE_TEST_PROFILE", nullptr, 0));
+    assert(GetEnvironmentVariableW(L"SHANJIE_CORE_LOCAL", nullptr, 0));
+    for (bool seedExisting : {false, true}) {
+        assert(sj_clear_learning());
+        shanjie::Engine engine;
+        shanjie::Snapshot candidate;
+        assert(engine.open(argv[1], 0, 0, true, true));
+        assert(sj_engine_options(engine.native(), (1u << 21) | (1u << 27)));
+        assert(engine.smartInput(1, candidate));
+        const auto press = [&](unsigned kind, unsigned ch = 0) { assert(engine.key({kind, ch, 0}, candidate)); };
+        const auto typePhrase = [&] {
+            assert(engine.reset(true, candidate));
+            engine.context(L"");
+            for (unsigned char ch : std::string("m06ru04cjp4283")) { press(1, ch); }
+        };
+        const auto openAt = [&](unsigned offset) {
+            press(11);
+            for (unsigned i = 0; i < offset; ++i) { press(8); }
+            press(10);
+            assert(!candidate.candidates.empty());
+        };
+        const auto offers = [&](const wchar_t* word) {
+            return std::find(candidate.candidates.begin(), candidate.candidates.end(), word) != candidate.candidates.end();
+        };
+        const auto pick = [&](unsigned offset, const wchar_t* word) {
+            openAt(offset);
+            assert(offers(word));
+            const auto index = std::find(candidate.candidates.begin(), candidate.candidates.end(), word) - candidate.candidates.begin();
+            for (auto i = index; i > 0; --i) { press(8); }
+            press(3);
+        };
+        if (seedExisting) {
+            typePhrase();
+            pick(0, L"原件");
+            press(12);
+            press(3);
+            assert(candidate.commit == L"原件混打");
+        }
+        std::wstring first;
+        for (unsigned i = 0; i < 3; ++i) {
+            typePhrase();
+            if (i == 0) { assert(candidate.preedit == (seedExisting ? L"原件混打" : L"元件混打")); }
+            const bool correctFirst = candidate.preedit.starts_with(L"元");
+            openAt(0);
+            first = candidate.candidates.front();
+            assert(!offers(L"原鍵") && !offers(L"原鍵混打"));
+            press(6);
+            std::wstring sent;
+            if (correctFirst) {
+                pick(0, L"原");
+                press(3);
+                sent = candidate.commit;
+            }
+            pick(correctFirst ? 0 : 1, L"鍵");
+            press(3);
+            sent += candidate.commit;
+            assert(!candidate.preedit.empty());
+            press(12);
+            press(3);
+            assert(sent + candidate.commit == L"原鍵混打" && candidate.preedit.empty());
+        }
+        typePhrase();
+        assert(candidate.preedit == L"原鍵混打");
+        openAt(0);
+        assert(candidate.candidates.size() >= 2 && candidate.candidates[0] == L"原鍵混打" && candidate.candidates[1] == first && offers(L"原鍵"));
+        press(3);
+        assert(candidate.preedit == L"原鍵混打");
+        press(3);
+        assert(candidate.commit == L"原鍵混打" && candidate.preedit.empty());
+        const auto typeForPrediction = [&](const char* keys) {
+            assert(engine.reset(true, candidate));
+            assert(engine.prediction(true, candidate));
+            engine.context(L"");
+            for (unsigned char ch : std::string(keys)) { press(1, ch); }
+        };
+        const auto expectPrediction = [&](const char* keys, const wchar_t* expected) {
+            typeForPrediction(keys);
+            if (candidate.candidates.empty() || candidate.candidates.front() != expected) {
+                std::cerr << "Prediction for " << keys << " should start with " << shanjie::utf8(expected) << '\n';
+            }
+            assert(candidate.prediction && !candidate.readingHint &&
+                !candidate.candidates.empty() && candidate.candidates.front() == expected);
+        };
+        const auto predict = [&](const char* keys, const wchar_t* expected) {
+            expectPrediction(keys, expected);
+            press(13);
+            assert(candidate.selected == 0);
+            press(3);
+            assert(candidate.preedit == expected && candidate.commit.empty());
+            press(3);
+            assert(candidate.commit == expected && candidate.preedit.empty());
+        };
+        predict("m06ru04", L"原鍵");
+        predict("m06ru04cjp4283", L"原鍵混打");
+        predict("m06", L"原鍵"); // After the first complete syllable.
+        predict("m06ru0", L"原鍵"); // The raw-key preview still shows an unfinished syllable.
+        predict("m06ru04cjp428", L"原鍵混打");
+        expectPrediction("m06ru0", L"原鍵");
+        assert(engine.pick(0, candidate));
+        assert(candidate.preedit == L"原鍵" && candidate.commit.empty());
+        press(3);
+        assert(candidate.commit == L"原鍵");
+        typeForPrediction("m06ru03"); // A different completed tone.
+        assert(!offers(L"原鍵") && !offers(L"原鍵混打"));
+    }
+    // An ordinary learned word remains a prediction when it is already the displayed composition.
+    assert(sj_clear_learning());
+    {
+        shanjie::Engine engine;
+        shanjie::Snapshot row;
+        assert(engine.open(argv[1], 0, 0, true, true, L"dictionary.tsv", true));
+        assert(sj_engine_options(engine.native(), (1u << 21) | (1u << 27)));
+        assert(engine.smartInput(1, row));
+        const auto typeMaple = [&] {
+            engine.context(L"");
+            for (unsigned char key : std::string("z/ 5 ej3")) {
+                assert(engine.key({key == ' ' ? 2u : 1u, key == ' ' ? 0u : key, 0}, row));
+            }
+            assert(row.prediction && !row.readingHint);
+        };
+        const auto pickFirst = [&] {
+            assert(engine.key({13, 0, 0}, row));
+            assert(row.selected == 0 && row.candidates.front() == L"楓之谷");
+            assert(engine.key({3, 0, 0}, row));
+            assert(row.preedit == L"楓之谷" && row.commit.empty());
+            assert(engine.key({3, 0, 0}, row));
+            assert(row.commit == L"楓之谷");
+        };
+        typeMaple();
+        assert(row.preedit == L"風之谷" && !row.candidates.empty() && row.candidates.front() == L"楓之谷");
+        assert(std::find(row.candidates.begin(), row.candidates.end(), L"風之谷") == row.candidates.end());
+        pickFirst();
+        typeMaple();
+        assert(row.preedit == L"楓之谷" && row.candidates.size() >= 2);
+        if (row.candidates.front() != L"楓之谷") {
+            std::cerr << "Prediction discarded learned composition 楓之谷, first is " << shanjie::utf8(row.candidates.front()) << '\n';
+        }
+        assert(row.candidates[0] == L"楓之谷" && row.candidates[1] == L"風之谷");
+        pickFirst();
+    }
+    std::cout << "PASS: ordinary learned composition is first and keeps its homophone selectable\n";
+    assert(sj_clear_learning());
+    {
+        constexpr auto whole = "204gjo38 eo3"; // ㄉㄢˋ ㄕㄨㄟˇ ㄚ ㄍㄟˇ
+        constexpr auto water = "204gjo3";
+        constexpr auto standalone = "204gjo3eo3";
+        shanjie::Engine engine;
+        shanjie::Snapshot row;
+        const auto reopen = [&] {
+            assert(engine.open(argv[1], 0, 0, true, true, L"dictionary.tsv", true));
+            assert(sj_engine_options(engine.native(), (1u << 21) | (1u << 27)));
+            assert(engine.smartInput(1, row));
+        };
+        const auto press = [&](unsigned kind) { assert(engine.key({kind, 0, 0}, row)); };
+        const auto type = [&](const char* keys) {
+            assert(engine.reset(true, row));
+            assert(engine.prediction(true, row));
+            engine.context(L"");
+            for (unsigned char ch : std::string(keys)) {
+                assert(engine.key({ch == ' ' ? 2u : 1u, ch == ' ' ? 0u : ch, 0}, row));
+            }
+            assert(row.commit.empty());
+        };
+        const auto openOrdinary = [&] {
+            assert(engine.prediction(false, row));
+            press(11);
+            press(10);
+            assert(!row.prediction && row.selected >= 0);
+        };
+        const auto visible = [&](const wchar_t* word) {
+            return std::find(row.candidates.begin(), row.candidates.end(), word);
+        };
+        const auto findOrdinary = [&](const wchar_t* word) {
+            for (;;) {
+                const auto it = visible(word);
+                if (it != row.candidates.end()) return static_cast<int>(row.first + (it - row.candidates.begin()));
+                if (row.first + row.candidates.size() >= row.total) return -1;
+                const auto first = row.first;
+                press(2);
+                assert(row.first > first);
+            }
+        };
+        const auto select = [&](int index) {
+            assert(index >= 0);
+            const auto position = [&] { return static_cast<int>(row.first) + row.selected; };
+            while (position() != index) {
+                const auto before = position();
+                press(before < index ? 8 : 7);
+                assert(position() != before);
+            }
+            press(3);
+        };
+        const auto submitSelection = [&](const wchar_t* preferred) {
+            const auto sent = row.commit;
+            press(12);
+            press(3);
+            assert(sent + row.commit == preferred && row.preedit.empty());
+        };
+        const auto expectPreferred = [&](const char* keys, const wchar_t* word, const wchar_t* other) {
+            type(keys);
+            if (row.preedit != word || row.candidates.empty() || row.candidates.front() != word) {
+                std::cerr << "Expected " << shanjie::utf8(word) << ", composition " << shanjie::utf8(row.preedit)
+                          << ", prediction " << (row.candidates.empty() ? "(empty)" : shanjie::utf8(row.candidates.front())) << '\n';
+            }
+            assert(row.preedit == word && row.prediction && !row.candidates.empty() && row.candidates.front() == word);
+            if (other) assert(visible(other) != row.candidates.end());
+            openOrdinary();
+            assert(!row.candidates.empty() && row.candidates.front() == word);
+            if (other) assert(findOrdinary(other) >= 0);
+            type(keys);
+            press(3); // The preferred text is submitted without opening a candidate list.
+            assert(row.commit == word && row.preedit.empty());
+        };
+        reopen();
+        int lastRank = 0;
+        int lastShortRank = 0;
+        for (unsigned count = 0; count < 3; ++count) {
+            type(water);
+            openOrdinary();
+            if (count > 0) assert(row.first == 0 && visible(L"彈") != row.candidates.end());
+            const int shortRank = findOrdinary(L"彈");
+            assert(shortRank >= 0 && (count == 0 || shortRank < lastShortRank));
+            std::cout << "Two-syllable entry after " << count << " corrections: " << shortRank + 1 << std::endl;
+            lastShortRank = shortRank;
+            type(whole);
+            assert(row.preedit == L"淡水阿給" && visible(L"彈水阿給") == row.candidates.end());
+            openOrdinary();
+            if (count > 0) assert(row.first == 0 && visible(L"彈") != row.candidates.end());
+            const int rank = findOrdinary(L"彈");
+            assert(rank >= 0);
+            std::cout << "Single-character rank after " << count << " corrections: " << rank + 1 << std::endl;
+            if (count > 0) assert(rank < lastRank);
+            lastRank = rank;
+            select(rank);
+            submitSelection(L"彈水阿給");
+        }
+        expectPreferred(whole, L"彈水阿給", nullptr);
+        expectPreferred(water, L"彈水", L"淡水");
+        type(whole);
+        openOrdinary();
+        select(findOrdinary(L"淡水"));
+        assert(engine.reset(true, row)); // An unsubmitted switch does not replace the preference.
+        expectPreferred(whole, L"彈水阿給", nullptr);
+        for (bool original : {true, false}) {
+            const auto choice = original ? L"淡水" : L"彈水";
+            const auto compound = original ? L"淡水阿給" : L"彈水阿給";
+            type(whole);
+            openOrdinary();
+            select(findOrdinary(choice));
+            submitSelection(compound);
+            reopen();
+            expectPreferred(whole, compound, original ? L"彈水阿給" : L"淡水阿給");
+            expectPreferred(water, choice, original ? L"彈水" : L"淡水");
+        }
+        type(water);
+        press(13);
+        assert(row.selected >= 0 && visible(L"淡水") != row.candidates.end());
+        select(static_cast<int>(visible(L"淡水") - row.candidates.begin()));
+        submitSelection(L"淡水");
+        expectPreferred(water, L"淡水", L"彈水");
+        type(water);
+        openOrdinary();
+        select(findOrdinary(L"彈水"));
+        submitSelection(L"彈水");
+        expectPreferred(water, L"彈水", L"淡水");
+
+        assert(sj_clear_learning());
+        reopen();
+        for (unsigned count = 0; count < 3; ++count) {
+            type(standalone);
+            openOrdinary();
+            select(findOrdinary(L"彈"));
+            submitSelection(L"彈水給");
+        }
+        type(standalone);
+        assert(visible(L"彈水給") == row.candidates.end());
+        openOrdinary();
+        assert(row.candidates.front() == L"彈水" && findOrdinary(L"彈水給") == -1);
+    }
+    std::cout << "PASS: dictionary phrase boundaries, progressive single-character rank, and last confirmed homophone\n";
+    std::cout << "PASS: three corrected phrases add both the word and the phrase despite auto-submit\n";
     std::cout << "PASS: latest model, required class pairing, passive/entered prediction, live off, key options and composed punctuation\n";
     std::cout << "PASS: candidate policy, Unicode/symbols, interleaved learning, personal dictionary, associations, pinyin\n";
 }

@@ -88,3 +88,58 @@ mod windows_selection_journal_tests {
         }
     }
 }
+// Pending counts and the last confirmed choice share the existing record format.
+pub(crate) const ENTER_WORD: &str = "#enter";
+pub(crate) const ENTER_WORD_CONFIRMATIONS: f64 = 3.0;
+pub(crate) const ENTER_WORD_PREFERRED: f64 = 4.0;
+
+impl Learner {
+    pub(crate) fn confirm_candidate(&mut self, reading: &[String], word: &str, today: i64, touched: &mut Vec<Record>) {
+        let Some(index) = self.find(ENTER_WORD, reading, word) else {
+            touched.push(self.bump(ENTER_WORD, reading, word, today, 1.0));
+            return;
+        };
+        if self.records[index].weight + 1.0 >= ENTER_WORD_CONFIRMATIONS {
+            self.prefer_confirmed_candidate(reading, word, today, touched);
+        } else {
+            self.windows_remember(index);
+            let record = &mut self.records[index];
+            record.weight += 1.0;
+            record.day = today;
+            touched.push(record.clone());
+        }
+    }
+
+    pub(crate) fn prefer_confirmed_candidate(&mut self, reading: &[String], word: &str, today: i64, touched: &mut Vec<Record>) -> bool {
+        let previous = self.index.get(&reading_key(reading)).into_iter().flatten()
+            .copied().find(|&i| self.records[i].context == ENTER_WORD && self.records[i].weight == ENTER_WORD_PREFERRED);
+        if let Some(i) = previous {
+            if self.records[i].word == word { return false; }
+            self.windows_remember(i);
+            self.records[i].weight = ENTER_WORD_CONFIRMATIONS;
+            touched.push(self.records[i].clone());
+        }
+        if let Some(i) = self.find(ENTER_WORD, reading, word) {
+            self.windows_remember(i);
+            self.records[i].weight = ENTER_WORD_PREFERRED;
+            self.records[i].day = today;
+            touched.push(self.records[i].clone());
+        } else {
+            touched.push(self.bump(ENTER_WORD, reading, word, today, ENTER_WORD_PREFERRED));
+        }
+        true
+    }
+
+    pub(crate) fn has_confirmed_candidate(&self, reading: &[String], word: &str) -> bool {
+        self.find(ENTER_WORD, reading, word)
+            .is_some_and(|i| self.records[i].weight >= ENTER_WORD_CONFIRMATIONS)
+    }
+
+    pub(crate) fn confirmed_candidates(&self, reading: &[String]) -> impl Iterator<Item = &str> {
+        let records = self.index.get(&reading_key(reading)).into_iter().flatten()
+            .map(|&i| &self.records[i])
+            .filter(|r| r.context == ENTER_WORD && r.weight >= ENTER_WORD_CONFIRMATIONS);
+        let preferred = records.clone().find(|r| r.weight == ENTER_WORD_PREFERRED).map(|r| r.word.as_str());
+        preferred.into_iter().chain(records.map(|r| r.word.as_str()).filter(move |word| Some(*word) != preferred))
+    }
+}

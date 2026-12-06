@@ -699,6 +699,9 @@ impl Engine {
     }
     pub fn is_mixed_hint(&self) -> bool {
         self.mixed_input && !self.mixed_latin && !self.mixed_raw.is_empty() && !self.pending().is_empty()
+            // Keep raw-key hints until a confirmed prediction can extend a completed syllable.
+            && !self.pred.first().is_some_and(|p| p.start < self.syls.len()
+                && self.learner.has_confirmed_candidate(&p.reading, &p.word))
     }
     pub(crate) fn mixed_order_active(&self) -> bool {
         self.mixed_input || (self.windows_shifted_boundaries && self.english && self.english_reversal_guard)

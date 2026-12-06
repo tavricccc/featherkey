@@ -124,7 +124,12 @@ impl Engine {
     }
     /// `alt` is upstream's map from a list position to a tolerant item's lexicon reading; it follows its items.
     fn make_candidates_with(&self, list: Vec<(String,usize)>, alt: HashMap<usize,Vec<String>>) -> Option<Cands> {
-        let (_,length) = list.first()?.clone();
+        let (first, first_length) = list.first()?;
+        let (start, end) = self.candidate_span(*first_length, false);
+        let preferred = self.syls.get(start..end)
+            .is_some_and(|reading| self.learner.has_confirmed_candidate(reading, first));
+        // Keep the original letters and reading over the previous first candidate's span.
+        let length = if preferred { list.get(1).map_or(*first_length, |item| item.1) } else { *first_length };
         // The typed reading is offered once, as the last item (Microsoft Bopomofo); a lexicon row that is only
         // the reading is then left out.
         let reading_item = self.windows_reading_item || !self.space_inputs_zhuyin;
@@ -138,7 +143,7 @@ impl Engine {
                 let original: Option<Vec<_>> = (start..end).map(|i| self.typed_literals.get(&i).cloned()).collect();
                 if let Some(original) = original {
                     let text = original.concat();
-                    let index = (cands.sel + 1).min(cands.list.len());
+                    let index = (cands.sel + 1 + usize::from(preferred)).min(cands.list.len());
                     insert_with_alt(&mut cands, index, (text.clone(),length));
                     cands.literals.insert(index,WindowsLiteralCandidate { text,start,end });
                 }
