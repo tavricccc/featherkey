@@ -10,15 +10,22 @@ public sealed partial class MainWindow : UserControl
     {
         InitializeComponent(); Bindings.Initialize();
         Host = new Glass.GlassWindow(this, "輕羽注音設定", 840, 680, resizable: true);
+        ContributorsList.GlassHost = Host;
+        Host.SystemAppearanceChanged += ContributorsList.RefreshGlass;
         appearance = new(this, Host, Vm); Host.Closed += (_, _) => appearance.Dispose();
         Host.SetCaption(AppTitleBar, Head);
         navHighlight = new Controls.SlidingHighlight(NavLayer, 12); ShowSection(0); ApplyTheme();
         ((FrameworkElement)Nav.Children[0]).SizeChanged += (_, _) => { if (!navPlaced) { navPlaced = true; navHighlight.MoveTo((FrameworkElement)Nav.Children[section], false); } };
         Vm.PropertyChanged += (_, e) => {
             if (e.PropertyName == nameof(Vm.Theme)) ApplyTheme();
-            if (e.PropertyName == nameof(Vm.GlassTint)) Host.Tint = (float)(Vm.GlassTint / 100);
+            if (e.PropertyName == nameof(Vm.GlassTint))
+            {
+                Host.Tint = (float)(Vm.GlassTint / 100);
+                ContributorsList.RefreshGlass();
+            }
             if (e.PropertyName == nameof(Vm.FontChoice)) UiFont.Apply(Vm.FontFamilyName);
             if (e.PropertyName is nameof(Vm.AccentMode) or nameof(Vm.AccentColor) or nameof(Vm.PureBlack) or nameof(Vm.AnimationMode)) appearance.Apply();
+            if (e.PropertyName == nameof(Vm.PureBlack)) ContributorsList.RefreshGlass();
             if (e.PropertyName == nameof(Vm.HasChanges) && Vm.HasChanges && StatusBar.Severity == InfoBarSeverity.Success) StatusBar.IsOpen = false;
             // An open bar with no message is an empty strip that eats the bottom of the page.
             if (e.PropertyName == nameof(Vm.Status) && string.IsNullOrWhiteSpace(Vm.Status)) StatusBar.IsOpen = false;
