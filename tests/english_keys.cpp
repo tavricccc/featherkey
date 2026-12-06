@@ -153,6 +153,15 @@ int wmain(int argc,wchar_t** argv) {
         press(VK_SPACE,true);require(store->text==committed+L"１％",970);
         press(VK_SPACE,true);require(store->text==committed+L"1%",971);
         press(VK_RETURN,false,false,false);expected=committed+L"1%";require(store->text==expected,972);
+        // A legacy host may lose the original character after a claimed test-key event.
+        // Check that the TSF handler eats Shift+2 and inserts exactly one ASCII symbol.
+        for (int key : {'S', 'U', '3'}) press(key);
+        expect(expected + L"你", 1010);
+        press('2', true);
+        expected += L"你@";
+        expect(expected, 1011);
+        press(VK_RETURN, false, false, false);
+        expect(expected, 1012);
     }else if(scenario==L"standalone-tones"){
         for(int key:{'3','4','6','7'}){press(key);press(VK_RETURN,false,false,false);}
         require(store->text==L"ˇˋˊ˙",948);
