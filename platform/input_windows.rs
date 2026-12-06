@@ -63,7 +63,10 @@ impl Engine {
         if !Demote::parse(&demote).is_some_and(|d| d.check(&lex)) { return Err(EngineError::LoadFailed); }
         let mut engine = Engine::with_lexicon(lex, layout);
         engine.data_dir = Some(data.to_path_buf());
-        engine.word_boost = load_word_boost(data, true, shared_tables.as_ref().and_then(|tables| tables.4.as_ref()))
+        (engine.word_boost_file, engine.word_boost) = load_word_boosts(
+            data, (packs != 0).then_some((pack_dir.as_path(), packs)), true,
+            shared_tables.as_ref().and_then(|tables| tables.4.as_ref()),
+        )
             .map_err(|_| EngineError::LoadFailed)?;
         if let Some((digit_table, mixed, en_table, auto_table, _)) = shared_tables {
             engine.digit_table = digit_table;
