@@ -420,6 +420,53 @@ mod windows_pack_cache_tests {
     }
 
     #[test]
+    fn a_model_index_is_validated_cached_and_held_by_prediction_jobs() {
+        let (dir, lm, lexicon) = sjlx_fixture("predidx");
+        crate::lexbin::write_atomic(&lexicon, &crate::lexbin::build_image(&dir).unwrap()).unwrap();
+        let index = lm.with_file_name(PREDIDX_BIN_FILE);
+        let mut legacy = Engine::new_with_personal(&dir, Layout::Standard, None, 0).unwrap();
+        legacy.load_lm(&lm).unwrap();
+        assert_eq!(legacy.predidx_source(), "text");
+        let shared = legacy.share().unwrap();
+
+        let image = crate::predidx::build_image(&dir, &lm).unwrap();
+        let mut bad = image.clone();
+        *bad.last_mut().unwrap() ^= 1;
+        crate::lexbin::write_atomic(&index, &bad).unwrap();
+        let mut failed = Engine::new_with_personal(&dir, Layout::Standard, None, 0).unwrap();
+        assert_eq!(failed.load_lm(&lm), Err(EngineError::LoadFailed));
+        assert_eq!(failed.predidx_error(), Some(crate::predidx::PredidxError::Hash));
+        drop(failed);
+
+        crate::lexbin::write_atomic(&index, &image).unwrap();
+        let mut mapped = Engine::new_with_personal_shared(&shared, &lm, Layout::Standard, None, PACK_ACG).unwrap();
+        assert_eq!(mapped.predidx_source(), "mmap");
+        let mapped_shared = mapped.share().unwrap();
+        let other_pack = Engine::new_with_personal_shared(&mapped_shared, &lm, Layout::Standard, None, 0).unwrap();
+        assert!(Arc::ptr_eq(&mapped_shared.capped_core, &other_pack.share().unwrap().capped_core));
+
+        let personal_path = dir.join("personal.tsv");
+        std::fs::write(&personal_path, "ㄋㄧˇ 妳 -8\n").unwrap();
+        let personal = Engine::new_with_personal_shared(&mapped_shared, &lm, Layout::Standard, Some(&personal_path), 0).unwrap();
+        assert_eq!(personal.predidx_source(), "text");
+        assert!(!mapped.lex.same_core(&personal.lex));
+
+        mapped.set_prediction(true).unwrap();
+        mapped.set_pred_async(true);
+        mapped.key(Key::ch('s', 0)).unwrap();
+        let job = mapped.take_pred_job().unwrap();
+        drop((legacy, shared, mapped, mapped_shared, other_pack, personal));
+        assert!(std::fs::OpenOptions::new().write(true).open(&index).is_err());
+        assert!(std::fs::OpenOptions::new().write(true).open(&lexicon).is_err());
+        let retired = dir.join("retired.sjpi");
+        assert!(std::fs::rename(&index, &retired).is_err());
+        job.run();
+        drop(job);
+        std::fs::rename(&index, retired).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn sjlx_shared_and_prediction_owners_keep_image_and_sources_read_only() {
         let (dir, lm, image) = sjlx_fixture("lifetime");
         let source = dir.join("mcbpmf-data.txt");
@@ -719,14 +766,23 @@ impl Engine {
     }
     fn load_lm_with_shared(&mut self, path: &Path, shared: Option<&Shared>) -> Result<(), EngineError> {
         self.catch_up_pred();
-        // Test fixture binary models keep their original behavior.
+        self.predidx_error = None;
+        // Unconverted models use the core's ordinary loader.
         if path.extension().is_none_or(|x| x != "winmap") {
             return self.load_lm_uncached(path);
         }
         // The class pairing and optional side file are part of the load contract,
         // even after another session already holds a valid mapped model.
         let folder = path.parent().ok_or(EngineError::LoadFailed)?;
+        // A personal core has different entries, scores and reading numbers, even when it keeps
+        // the shipped lexicon mapped. Its prediction index is built from those personal readings.
+        let index = if self.lex.core.windows_shipped_core.is_none() {
+            crate::predidx::optional(folder.join(PREDIDX_BIN_FILE))
+        } else {
+            None
+        };
         let mut paths = vec![path.to_owned()];
+        paths.extend(index.iter().cloned());
         if folder.join("classes.sjc").exists() { paths.push(folder.join("classes.sjc")); }
         for side in ["kn.sjkn", "trigram.sjt3", "trigram-chat.sjt3"].map(|name| folder.join(name)) {
             if side.exists() {
@@ -789,8 +845,9 @@ impl Engine {
         };
         // Only pass `shared` into `install_lm` when both engines share the same lexicon core,
         // so a personal dictionary with single-syllable rows never reuses a non-personal reading table.
-        if let Some(shared) = shared.filter(|s| s.lex_core.same_core(&self.lex)) {
-            self.install_lm(lm.clone(), Some(shared))?;
+        if let Some(shared) = shared.filter(|s| s.lex_core.same_core(&self.lex)
+            && (s.capped_core.index_source() == "mmap") == index.is_some()) {
+            self.install_lm(lm.clone(), Some(shared), index.as_deref())?;
         } else {
             let reused_core = {
                 let mut cache = CAPPED_CORE_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
@@ -826,9 +883,9 @@ impl Engine {
                     auto_table: None,
                     word_boost: self.word_boost.clone(),
                 };
-                self.install_lm(lm.clone(), Some(&temp_shared))?;
+                self.install_lm(lm.clone(), Some(&temp_shared), index.as_deref())?;
             } else {
-                self.install_lm(lm.clone(), None)?;
+                self.install_lm(lm.clone(), None, index.as_deref())?;
             }
         }
         let state = self.lm.as_ref().unwrap();

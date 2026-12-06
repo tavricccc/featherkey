@@ -27,3 +27,5 @@ Copy-Item "$root/platform/map_model.rs" "$CorePath/src/map_model.rs" -Force
 Add-Content "$CorePath/Cargo.toml" "`n[[bin]]`nname = `"map-model`"`npath = `"src/map_model.rs`"`n"
 Copy-Item "$root/platform/map_lexicon.rs" "$CorePath/src/map_lexicon.rs" -Force
 Add-Content "$CorePath/Cargo.toml" "`n[[bin]]`nname = `"map-lexicon`"`npath = `"src/map_lexicon.rs`"`n"
+Copy-Item "$root/platform/map_predidx.rs" "$CorePath/src/map_predidx.rs" -Force
+Add-Content "$CorePath/Cargo.toml" "`n[[bin]]`nname = `"map-predidx`"`npath = `"src/map_predidx.rs`"`n"

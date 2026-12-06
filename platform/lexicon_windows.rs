@@ -202,8 +202,8 @@ impl Lexicon {
                 e += 1;
             }
             let k = key(order[s]);
-            rp = gallop(rp, core.n_readings(), |i| core.key_of(&core.reading(i)) < k);
-            if rp < core.n_readings() && core.key_of(&core.reading(rp)) == k {
+            rp = gallop(rp, core.n_readings(), |i| core.key_of(&core.reading(i)).cmp_ids(k).is_lt());
+            if rp < core.n_readings() && core.key_of(&core.reading(rp)).cmp_ids(k).is_eq() {
                 over.insert(rp, order[s..e].to_vec());
             } else {
                 fresh.push(&order[s..e]);
@@ -277,7 +277,7 @@ impl Lexicon {
         for g in fresh {
             let k = key(g[0]);
             l.readings.push(Reading { key_off: l.key_pool.len() as u32, key_len: k.len() as u32, start: l.ents.len() as u32 });
-            l.key_pool.extend_from_slice(k);
+            l.key_pool.extend(k.iter().map(|i| i.to_le_bytes()));
             let h = key_hash(k);
             l.filter[h / 64] |= 1 << (h % 64);
             max_len = max_len.max(k.len());

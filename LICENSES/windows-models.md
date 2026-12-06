@@ -18,6 +18,8 @@
 
 Windows 只對 `bigram.sjlm` 做檔案格式轉換：`bigram.winmap` 使用 SJWM0002，把相同的模型數值與配對詞類陣列排成可唯讀映射的格式，增加來源雜湊與對齊資訊；沒有重新訓練或修改詞頻，轉換後仍依 CC BY-SA 4.0 散布。其餘檔案是未修改的上游附件。來源網址、完整 SHA-256 與映射檔名記在包內 `MODEL-SOURCES.json`；轉換程式位於 `platform/map_model.rs`、`platform/mapped_lm.rs` 與 `scripts/prepare-models.ps1`。
 
+由出貨主詞庫與內建通語模型產生的 `predidx-core.sjpi` 隨 `bigram.winmap` 安裝，依 CC BY-SA 4.0 散布，沿用兩份來源的署名。索引格式及實作來自 Nanako Tsai 的 [BopoMola #247](https://github.com/Nanako0129/BopoMola/pull/247)。
+
 程式碼的 Apache-2.0、詞庫與詞包的 MIT／CC BY-SA、圖示的 MIT 各自適用，不將整個 Windows 安裝包視為單一程式碼授權。
 
 外部下載的配套（例如 model-v6＋classes-v5、model-v6＋classes-v4）同為上游以 CC BY-SA 4.0 發布的資料，來源與完整 SHA-256 見 `MODEL-CATALOG.json` 與各官方 Release。這些檔案不在本安裝包內；使用者模型與個人詞庫分開保存。

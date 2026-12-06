@@ -25,6 +25,7 @@ $upstreamCoreBackports = @(
     'platform/upstream/sjlx-lexicon.patch'
     'platform/upstream/supplement-prediction-tests.patch'
     'platform/upstream/word-boost.patch'
+    'platform/upstream/predidx.patch'
 )
 
 function Export-Upstream([string]$Destination, [string[]]$Paths, [switch]$WithLexiconBackport, [switch]$WithCoreBackport) {

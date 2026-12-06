@@ -89,6 +89,48 @@ function Test-CompiledLexicon([string]$Data) {
     }
 }
 
+function Test-CompiledPredictionIndex([string]$Data) {
+    # Release artifacts pair a validated SJPI image with the same shipped model
+    # and lexicon. Core validates the full index structure and cap when mapping.
+    $path = Join-Path $Data "$($sources.builtin.folder)/predidx-core.sjpi"
+    $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if (!$file -or $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $file.Length -lt 296 -or $file.Length -gt 64MB) {
+        Fail 'The built-in predidx-core.sjpi is missing, linked or has an invalid size.'
+        return
+    }
+    $image = [IO.File]::ReadAllBytes($path)
+    if ([Text.Encoding]::ASCII.GetString($image, 0, 8) -cne 'SJPI0001' -or
+        [BitConverter]::ToUInt32($image, 8) -ne 1) {
+        Fail 'The built-in predidx-core.sjpi has an invalid format or version.'
+        return
+    }
+    $hash = [Convert]::ToHexString($image, 264, 32)
+    [Array]::Clear($image, 264, 32)
+    if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($image)) -cne $hash) {
+        Fail 'The built-in predidx-core.sjpi has an invalid content SHA-256.'
+    }
+    $model = $sources.builtin.assets | Where-Object role -eq 'bigram'
+    $pair = [Convert]::ToHexString($image, 120, 32)
+    if ($pair -ne $model.sha256) {
+        Fail 'The built-in predidx-core.sjpi does not match the source bigram SHA-256.'
+    }
+    $lexPath = Join-Path $Data 'lexicon-core.sjlx'
+    if ((Get-Item -LiteralPath $lexPath -ErrorAction SilentlyContinue).Length -ge 544) {
+        $lexHash = [byte[]]::new(32)
+        $lex = [IO.File]::OpenRead($lexPath)
+        try {
+            $lex.Position = 512
+            $lex.ReadExactly($lexHash)
+        } finally {
+            $lex.Dispose()
+        }
+        if ([Convert]::ToHexString($image, 88, 32) -cne [Convert]::ToHexString($lexHash)) {
+            Fail 'The built-in predidx-core.sjpi does not match lexicon-core.sjlx.'
+        }
+    }
+}
+
 # --- Built output (after a build): compare every upstream file with its source. ---
 if ($Dist) {
     # Compare with the pinned Git blobs: the shipped data comes from them, and the checkout may have other line endings.
@@ -115,6 +157,7 @@ if ($Dist) {
     }
     $data = Join-Path $RuntimeRoot 'data'
     Test-CompiledLexicon $data
+    Test-CompiledPredictionIndex $data
     $lexiconNames = @(Get-ChildItem (Join-Path $upstream 'lexicon') -File | ForEach-Object Name) + @('names-kept-c.tsv','names-schools.tsv','word-boost.tsv')
     foreach ($name in $lexiconNames) {
         $file = [pscustomobject]@{ Name=$name }

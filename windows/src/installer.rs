@@ -179,6 +179,7 @@ pub fn verified_package(package: &Path) -> Result<Vec<PathBuf>> {
         // Optional to the core (a missing file silently turns its feature off), so the package must
         // carry them, as upstream's check-app requires the image and digits.tsv.
         "data/lexicon-core.sjlx",
+        "data/models/builtin/predidx-core.sjpi",
         "data/digits.tsv",
         "data/english.tsv",
         "data/packs/acg-add.tsv",
@@ -615,7 +616,8 @@ impl Leftover {
         Ok(())
     }
     /// A client DLL or an open mapped lexicon can still depend on the core and other data beside it.
-    /// Keep the version together until the cleanup task can remove it at the next sign-in or boot.
+    /// The mapped prediction index owns that same lexicon. Keep the version together until
+    /// the cleanup task can remove it at the next sign-in or boot.
     fn retire_version(&mut self, path: &Path) -> Result<()> {
         use std::os::windows::fs::OpenOptionsExt;
         use windows::Win32::Storage::FileSystem::{
@@ -1213,19 +1215,20 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
     #[test]
-    fn a_retired_version_with_an_open_lexicon_stays_whole_until_it_closes() {
+    fn a_retired_version_with_an_open_mapped_image_stays_whole_until_it_closes() {
         use std::os::windows::fs::OpenOptionsExt;
         use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
         let version = std::env::temp_dir().join(format!("shanjie-retire-lexicon-{}", std::process::id()));
-        for folder in ["data", "tools", "x64"] {
+        for folder in ["data/models/builtin", "tools", "x64"] {
             fs::create_dir_all(version.join(folder)).unwrap();
         }
         let image = version.join("data/lexicon-core.sjlx");
-        let model = version.join("data/model.winmap");
+        let index = version.join("data/models/builtin/predidx-core.sjpi");
+        let model = version.join("data/models/builtin/bigram.winmap");
         let resident = version.join("tools/featherkey-core.exe");
         let dll = version.join("x64/Featherkey.dll");
-        for file in [&image, &model, &resident, &dll] {
+        for file in [&image, &index, &model, &resident, &dll] {
             fs::write(file, b"fixture").unwrap();
         }
         let hold = fs::OpenOptions::new()
@@ -1236,7 +1239,7 @@ mod tests {
         let mut left = Leftover::default();
         left.retire_version(&version).unwrap();
         assert_eq!((left.files, left.paths), (1, vec![version.clone()]));
-        assert!(image.exists() && model.exists() && resident.exists() && dll.exists());
+        assert!(image.exists() && index.exists() && model.exists() && resident.exists() && dll.exists());
         drop(hold);
 
         let mut left = Leftover::default();
