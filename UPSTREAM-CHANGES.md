@@ -8,6 +8,8 @@
 
 同步 #218／#219 後的主詞庫，包含 19,607 列「萌典補詞」與去重後的 27,974 列「補詞」（CC-CEDICT 和中文維基標題）。「濕濕」沿用手動詞條與異體排序，「臺灣科技大學」由恢復的詞庫提供。出貨時用同步後的資料重建 SJLX，保留教育部《重編國語辭典修訂本》的 CC BY-ND 3.0 臺灣版署名，以及 CC-CEDICT／MDBG 和維基來源紀錄。執行期沿用原有計分。來源為 `d0cd20c1`、`46fb736e`。[原作者 #218](https://github.com/Nanako0129/BopoMola/pull/218) · [原作者 #219](https://github.com/Nanako0129/BopoMola/pull/219)
 
+同步 Nanako Tsai 在 #244 的六詞補讀音，包含拭鏡布、哇靠、一鍵部署、過膝襪、幀數、偽造。8 列手動來源與 10 列疊加詞庫（含變調）均與上游合併版一致，保留原有讀音、來源註記及既有授權。以相同出貨流程重建 SJLX，並同步數字層、dev302、前文重播與探針的測試基準。來源提交 `82d2820c`，合併提交 `8d523b57`。[原作者 #244](https://github.com/Nanako0129/BopoMola/pull/244)
+
 已接入 #162 的 install_lm 串流／詞包位元索引與 #168 的共用唯讀 Core／個別 Pack Layer。不同詞包 Engine 共用主詞庫、主預測索引及相同模型，個人詞典保留覆寫分數、手動保護與獨立 Core；聯想、口語、混合詞及數字表依相符詞庫建立或共用。快取以 Weak 持有資源，最後一個 Engine 關閉後可釋放，再開啟時重建。使用者模型依實際來源獨立載入，傳入共享模型時另核對 .winmap 標頭的來源 SHA-256。上游來源提交為 `0acae605`、`5f323896`、`bb32c5fb`。 [原作者 #162](https://github.com/Nanako0129/BopoMola/pull/162) · [原作者 #168](https://github.com/Nanako0129/BopoMola/pull/168)
 
 #161 的 Prefix KV Cache 按模型截斷後的有效前文分組，在單次語意重排內共用各層 K／V 與第一個候選字元 logits；節省列數少於 32 時沿用原批次路徑。權重維持既有 F32 展開，工作結束即釋放 KV，原有 TooLong／Format、選字及學習分數規則沿用。來源為 `b92e7d63`、`34c95b04`、`a435dea6` 的可攜式部分。 [原作者 #161](https://github.com/Nanako0129/BopoMola/pull/161)

@@ -96,9 +96,9 @@ if ($Dist) {
     # Selected lexicon updates match their recorded BopoMola blobs. The drop
     # list also retains the Windows reading fixes and the manual 濕濕 entry.
     $backportedLexicon = @{
-        'overlay-add.tsv' = '4fb79c0f4bf4daab4d537faf4bcccd1fd9e1308c'
+        'overlay-add.tsv' = '0f45166658850694dd68bde36634b028b7bd5fc2'
         'overlay-drop.tsv' = 'bc33635440a571d62eb02c3ed060735c3f52a655'
-        'overlay-manual.tsv' = 'cc6f59069a4e6ed019647cd71262d132ddc4d9cc'
+        'overlay-manual.tsv' = '0460cb2c7a2bf8531c1ddca30e70ae02fa52eee9'
         'slang-add.tsv' = '4c1822690dcf38810e58a40165df049e176ffb48'
         'names-add.tsv' = '8035f157b2de9512314586899764c3d31f470182'
         'names-sources.tsv' = '0e595b01596d6fe9c2efa23dfe3ab24a945a4a85'

@@ -11,6 +11,7 @@ $upstreamLexiconBackports = @(
     'data/word-boost.patch'
     'data/overlay-supplement.patch'
     'data/overlay-supplement-cli-goldens.patch'
+    'data/lexicon-six-words.patch'
 )
 $upstreamCoreBackports = @(
     'platform/upstream/rerank-confident.patch'
