@@ -35,6 +35,8 @@ Windows 的過期 Engine、已完成預載與重建結果沿用既有背景釋�
 
 上游 learning status getter 已接到 Windows Snapshot、Named Pipe、候選提示、語言列及設定頁。讀取前文前，TSF 依 Windows scope、原生密碼欄位與宿主名稱判斷是否暫停，並透過 Local／Named Pipe 核心清除舊前文及過期語意工作。比照上游 #186、#190 保護 `IS_ALPHANUMERIC_PIN_SET`，也在 InputScope 查詢失敗時暫停前文與學習，保留進行中的基本組字與提交。宿主明確回傳空 scope 或不支援屬性時採一般欄位處理。`GetValue` 的 `E_FAIL` 比照上游，只在非密碼的 RichEdit 焦點視窗（如 Windows 11 記事本）視為未設定 scope，其他視窗採未知欄位處理；非空選取回傳空值時，改在選取起點重查一次。恢復時使用原有學習設定及檔案格式。
 
+Windows 學習檔採用 `NRNW` 完整性標籤，涵蓋新建、重寫及改名前留下的學習檔。低完整性本機核心可以組字和提交，磁碟學習停用。離線清除沿用共用學習鎖與 `learning.epoch`，一併清除兩個資料夾內的學習檔，避免下次啟動重新搬入舊紀錄。 [原作者 #182](https://github.com/Nanako0129/BopoMola/pull/182) · [原作者 #190](https://github.com/Nanako0129/BopoMola/pull/190)
+
 自有 `featherkey-core.exe` 啟動先套用 HKCU 的 WER 排除，失敗則沿用上游拒絕啟動政策；不對載入 TIP 的第三方 App 設定 WER。排除不隨程序退出而刪除，以供同名舊版本繼續使用。完全移除安裝目錄時移除排除；仍有在用舊版或待清理檔案時保留，後續檔案清理不以 SYSTEM 的 HKCU 代替原使用者刪除。測試身分使用隔離 backend，不修改實際 WER 政策。
 
 原始上游與 shipping overlay 的 CLI／rowstats 以相同 judge、模型、profile 及詞包逐 byte 比對；ACG＋IT 與本 fork 四詞包配置分開比較。模型效能工具分開固定核心換模型、前後版各自核心與配套，以及解碼預熱實驗；hash 驗證不在量測程序內執行，報告實際融合與三檔參數，不強制配對。首次開啟指新程序，OS 檔案快取未清除。

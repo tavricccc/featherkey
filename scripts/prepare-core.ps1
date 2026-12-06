@@ -53,7 +53,10 @@ Copy-Item "$upstream/data/english-extra.txt","$upstream/data/lexicon/names-engli
 $engineFile = Join-Path $output 'src/engine.rs'
 $engineSource = [IO.File]::ReadAllText($engineFile).Replace('include_str!("../../data/english-extra.txt")','include_str!("english-extra.txt")').Replace('include_str!("../../data/lexicon/names-english.txt")','include_str!("names-english.txt")')
 [IO.File]::WriteAllText($engineFile,$engineSource,[Text.UTF8Encoding]::new($false))
-Copy-Item (Join-Path $upstream 'core/Cargo.toml') $output -Force
+$cargoPath = Join-Path $output 'Cargo.toml'
+$cargo = Get-Content (Join-Path $upstream 'core/Cargo.toml') -Raw
+$cargo.Replace('"Win32_Security"', '"Win32_Security", "Win32_Security_Authorization"') |
+    Set-Content -LiteralPath $cargoPath -Encoding utf8NoBOM
 Add-Content (Join-Path $output 'Cargo.toml') "`n[workspace]`n"
 $source = (Get-Content (Join-Path $upstream 'core/src/learn_store.rs') -Raw).Replace("`r`n","`n")
 $constants = $source.Substring($source.IndexOf('pub const FILE:'), $source.IndexOf('// <fcntl.h>') - $source.IndexOf('pub const FILE:'))

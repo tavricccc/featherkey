@@ -87,6 +87,44 @@ pub(crate) fn adopt_legacy(local: &Path) -> PathBuf {
     let _ = std::fs::remove_dir(&old);
     new
 }
+
+pub(crate) fn learning_files_allowed() -> bool {
+    use windows::Win32::{Foundation::*, Security::*, System::Threading::*};
+    static ALLOWED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ALLOWED.get_or_init(|| unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut buffer = [0usize; 16];
+        let mut size = 0;
+        let result = GetTokenInformation(token, TokenIntegrityLevel, Some(buffer.as_mut_ptr().cast()),
+            std::mem::size_of_val(&buffer) as u32, &mut size);
+        let _ = CloseHandle(token);
+        if result.is_err() { return false; }
+        let sid = (*buffer.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+        let rid = GetSidSubAuthority(sid, u32::from(*GetSidSubAuthorityCount(sid)) - 1);
+        *rid >= 0x2000 // SECURITY_MANDATORY_MEDIUM_RID
+    })
+}
+
+fn learning_folders(folder: &Path) -> [PathBuf; 2] {
+    let sibling = if folder.ends_with(crate::brand::LEGACY_FOLDER) {
+        crate::brand::FOLDER
+    } else {
+        crate::brand::LEGACY_FOLDER
+    };
+    [folder.to_owned(), folder.with_file_name(sibling)]
+}
+
+pub(crate) fn protect_existing_learning(folder: &Path) {
+    for path in learning_folders(folder) {
+        if let Err(error) = shanjie_core::learn_store::protect_existing_learning(&path) {
+            crate::runtime_log::io("profile.learning_label", &error);
+        }
+    }
+}
+
 pub fn path() -> PathBuf {
     folder().join("profile.ini")
 }
@@ -210,11 +248,17 @@ pub fn save_dictionary(text: &str, folder: &Path) -> Result<String> {
 }
 
 pub fn clear_learning() -> Result<()> {
+    clear_learning_from(&folder())
+}
+
+fn clear_learning_from(folder: &Path) -> Result<()> {
+    use shanjie_core::learn_store::{CORRUPT, FILE, TMP};
+    use std::os::windows::fs::MetadataExt;
     use windows::Win32::{
         Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0},
+        Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT,
         System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
     };
-    let folder = folder();
     let name = format!(
         "Local\\ShanjieLearning-{}",
         folder.to_str().unwrap().to_uppercase().replace('\\', "_")
@@ -227,12 +271,24 @@ pub fn clear_learning() -> Result<()> {
             return Err("其他程式正在更新選字學習，請稍後再試。".into());
         }
         let result = (|| -> Result<()> {
-            fs::create_dir_all(&folder)?;
-            for name in ["learning.tsv", "learning.tsv.tmp", "learning.tsv.corrupt"] {
-                let p = folder.join(name);
-                if p.exists() {
-                    if !fs::symlink_metadata(&p)?.is_file() {
-                        return Err("學習資料的檔案類型異常，清除操作未完成。".into());
+            fs::create_dir_all(folder)?;
+            // A retained pre-rename file can otherwise be adopted at the next start.
+            for dir in learning_folders(folder) {
+                let metadata = match fs::symlink_metadata(&dir) {
+                    Ok(metadata) => metadata,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(error.into()),
+                };
+                if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+                    return Err("學習資料夾的類型異常，清除操作未完成。".into());
+                }
+                for name in [FILE, TMP, CORRUPT] {
+                    let p = dir.join(name);
+                    match fs::symlink_metadata(&p) {
+                        Ok(metadata) if metadata.is_file() => (),
+                        Ok(_) => return Err("學習資料的檔案類型異常，清除操作未完成。".into()),
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                        Err(error) => return Err(error.into()),
                     }
                     if crate::installer::remove_tree(&p)? != 0 {
                         return Err("部分學習資料仍在使用中，清除操作未完成；請稍後重試。".into());
@@ -352,5 +408,47 @@ mod tests {
         fs::remove_dir_all(&local).unwrap();
         assert_eq!(adopt_legacy(&local), new);
         assert!(!new.exists());
+    }
+
+    #[test]
+    fn clearing_learning_does_not_readopt_the_legacy_copy() {
+        const RESTART_PROFILE: &str = "FEATHERKEY_RESTART_LEARNING_FIXTURE";
+        if let Some(local) = std::env::var_os(RESTART_PROFILE) {
+            let local = PathBuf::from(local);
+            let new = local.join("Featherkey");
+            assert_eq!(adopt_legacy(&local), new);
+            for name in ["learning.tsv", "learning.tsv.tmp", "learning.tsv.corrupt"] {
+                assert!(!new.join(name).exists(), "restart restored {name}");
+            }
+            assert!(fs::read_to_string(new.join("learning.epoch")).unwrap().parse::<u128>().is_ok());
+            assert_eq!(fs::read_to_string(new.join("profile.ini")).unwrap(), "kept");
+            assert_eq!(fs::read_to_string(new.join("personal.tsv")).unwrap(), "合成個人詞");
+            return;
+        }
+        let local = std::env::temp_dir().join(format!("shanjie-clear-legacy-{}", std::process::id()));
+        let (old, new) = (local.join("Shanjie"), local.join("Featherkey"));
+        for folder in [&old, &new] {
+            fs::create_dir_all(folder).unwrap();
+            for name in ["learning.tsv", "learning.tsv.tmp", "learning.tsv.corrupt"] {
+                fs::write(folder.join(name), folder.file_name().unwrap().to_str().unwrap()).unwrap();
+            }
+        }
+        fs::write(old.join("personal.tsv"), "合成個人詞").unwrap();
+        fs::write(new.join("profile.ini"), "kept").unwrap();
+        assert_eq!(adopt_legacy(&local), new);
+        assert!(old.join("learning.tsv").is_file());
+        protect_existing_learning(&new);
+        clear_learning_from(&new).unwrap();
+        for folder in [&old, &new] {
+            for name in ["learning.tsv", "learning.tsv.tmp", "learning.tsv.corrupt"] {
+                assert!(!folder.join(name).exists());
+            }
+        }
+        let restart = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "profile::tests::clearing_learning_does_not_readopt_the_legacy_copy"])
+            .env(RESTART_PROFILE, &local)
+            .output().unwrap();
+        assert!(restart.status.success(), "{}", String::from_utf8_lossy(&restart.stdout));
+        fs::remove_dir_all(local).unwrap();
     }
 }

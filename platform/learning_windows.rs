@@ -1,25 +1,90 @@
 // Windows filesystem backend. Serialization and validation above this implementation
 // are extracted from the pinned upstream module by prepare-core.ps1.
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-const REPARSE: u32 = 0x400;
-const OPEN_REPARSE: u32 = 0x00200000;
+use std::os::windows::io::AsRawHandle;
+use std::ptr::null_mut;
+use windows_sys::Win32::{
+    Foundation::{GENERIC_READ, GENERIC_WRITE, LocalFree},
+    Security::{
+        Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT},
+        GetSecurityDescriptorSacl, LABEL_SECURITY_INFORMATION,
+    },
+    Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_APPEND_DATA, FILE_ATTRIBUTE_DIRECTORY,
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+        GetFileInformationByHandle, SYNCHRONIZE, WRITE_OWNER,
+    },
+};
 
-fn checked_file(path: &Path, append: bool) -> Result<File, StoreError> {
-    let mut options = OpenOptions::new();
-    options.read(!append).append(append).custom_flags(OPEN_REPARSE);
-    let file = io(options.open(path))?;
-    let metadata = io(file.metadata())?;
-    if !metadata.is_file() || metadata.file_attributes() & REPARSE != 0 {
-        return Err(StoreError::Io);
+fn checked_file(path: &Path, access: u32) -> std::io::Result<(File, BY_HANDLE_FILE_INFORMATION)> {
+    let file = OpenOptions::new().access_mode(access)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(path)?;
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(std::io::Error::last_os_error());
     }
-    Ok(file)
+    if info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    Ok((file, info))
+}
+
+fn set_learning_label(file: &File) -> std::io::Result<()> {
+    let mut descriptor = null_mut();
+    // Change only the mandatory label. Retain the existing owner and DACL.
+    unsafe {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            windows_sys::core::w!("S:(ML;;NRNW;;;ME)"), SDDL_REVISION_1, &mut descriptor, null_mut(),
+        ) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let (mut present, mut defaulted, mut label) = (0, 0, null_mut());
+        let result = if GetSecurityDescriptorSacl(descriptor, &mut present, &mut label, &mut defaulted) != 0 {
+            let status = SetSecurityInfo(file.as_raw_handle(), SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION,
+                null_mut(), null_mut(), null_mut(), label);
+            if status == 0 { Ok(()) } else { Err(std::io::Error::from_raw_os_error(status as i32)) }
+        } else {
+            Err(std::io::Error::last_os_error())
+        };
+        LocalFree(descriptor);
+        result
+    }
+}
+
+fn protect_existing_file(path: &Path) -> std::io::Result<Option<File>> {
+    match checked_file(path, GENERIC_READ | WRITE_OWNER) {
+        Ok((file, info)) if info.nNumberOfLinks == 1 => {
+            set_learning_label(&file)?;
+            Ok(Some(file))
+        }
+        Ok(_) => Err(ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Covers learning files left by earlier Windows builds, including retained copies.
+pub fn protect_existing_learning(dir: &Path) -> std::io::Result<()> {
+    let metadata = match fs::symlink_metadata(dir) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    let mut result = Ok(());
+    for name in [FILE, TMP, CORRUPT] {
+        if let Err(error) = protect_existing_file(&dir.join(name)) { result = Err(error); }
+    }
+    result
 }
 
 impl LearnStore {
     pub fn open(dir: &Path) -> Result<(Self, Vec<Record>, Opened), StoreError> {
         io(fs::create_dir_all(dir))?;
         let metadata = io(fs::symlink_metadata(dir))?;
-        if !metadata.is_dir() || metadata.file_attributes() & REPARSE != 0 {
+        if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             return Err(StoreError::Io);
         }
         let store = Self { dir: dir.to_path_buf() };
@@ -28,10 +93,9 @@ impl LearnStore {
     }
     fn load(&self) -> Result<(Vec<Record>, Opened), StoreError> {
         let path = self.dir.join(FILE);
-        if !path.try_exists().map_err(|_| StoreError::Io)? {
+        let Some(file) = io(protect_existing_file(&path))? else {
             return Ok((Vec::new(), Opened::Fresh));
-        }
-        let file = checked_file(&path, false)?;
+        };
         let mut bytes = Vec::new();
         io((&file).take(MAX_BYTES + 1).read_to_end(&mut bytes))?;
         drop(file);
@@ -69,7 +133,9 @@ impl LearnStore {
         let temporary = self.dir.join(TMP);
         remove(&temporary)?;
         let written = (|| {
-            let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+            let mut file = OpenOptions::new().write(true).create_new(true)
+                .access_mode(GENERIC_WRITE | WRITE_OWNER).open(&temporary)?;
+            set_learning_label(&file)?;
             file.write_all(buffer.as_bytes())?;
             if file.sync_all().is_err() && !rename_unsynced {
                 return Err(std::io::Error::other("sync"));
@@ -87,8 +153,8 @@ impl LearnStore {
     pub fn append(&self, records: &[Record]) -> Result<(), StoreError> {
         let mut buffer = String::new();
         lines(records, &mut buffer);
-        let mut file = checked_file(&self.dir.join(FILE), true)?;
-        let size = io(file.metadata())?.len();
+        let (mut file, info) = io(checked_file(&self.dir.join(FILE), FILE_APPEND_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE))?;
+        let size = (u64::from(info.nFileSizeHigh) << 32) | u64::from(info.nFileSizeLow);
         if size <= HEADER.len() as u64 || size + buffer.len() as u64 > MAX_BYTES {
             return Err(StoreError::Io);
         }

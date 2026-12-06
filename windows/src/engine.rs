@@ -234,6 +234,7 @@ pub struct Engine {
     epoch: String,
     learning_stamp: Option<(u64, u64)>,
     learning_loaded: bool,
+    learning_restricted: bool,
     privacy_allowed: bool,
     replaying: bool,
     failure: Option<Failure>,
@@ -259,6 +260,7 @@ impl Default for Engine {
             epoch: String::new(),
             learning_stamp: None,
             learning_loaded: false,
+            learning_restricted: false,
             privacy_allowed: true,
             replaying: false,
             predictions: None,
@@ -323,6 +325,13 @@ impl Engine {
         let model = ModelStamp::read(crate::model_store::resolve(data, &config.model));
         let mut e = Self::default();
         let folder = crate::profile::folder();
+        let learning_allowed = crate::profile::learning_files_allowed();
+        if learning_allowed {
+            static PROTECTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+            PROTECTED.get_or_init(|| crate::profile::protect_existing_learning(&folder));
+        }
+        // A low-integrity core can still compose and commit with learning disabled.
+        e.learning_restricted = config.learning && !learning_allowed;
         let personal = folder.join(&config.dictionary);
         if config.dictionary != "dictionary.tsv" && !personal.exists() {
             return None;
@@ -368,7 +377,7 @@ impl Engine {
             if shanjie_windows_set_candidate_anchor(e.handle, config.right as u32) != 0 {
                 return None;
             }
-            if config.learning {
+            if config.learning && learning_allowed {
                 let name = format!(
                     "Local\\ShanjieLearning-{}",
                     folder.to_str()?.to_uppercase().replace('\\', "_")
@@ -863,6 +872,7 @@ impl Engine {
     pub fn learning_unavailable(&self) -> bool {
         if !self.privacy_allowed { return false; }
         if self.remote.is_some() { return self.last.learning_unavailable; }
+        if self.learning_restricted { return true; }
         let mut flags = 0;
         self.mutex.is_some() && unsafe {
             shanjie_engine_learning_status(self.handle, &mut flags) == 0 && flags & 1 != 0
