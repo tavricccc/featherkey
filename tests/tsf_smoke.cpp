@@ -470,22 +470,32 @@ int wmain(int argc, wchar_t** argv) {
             require(WritePrivateProfileStringW(L"candidates",L"right_action",L"expand",profile.c_str()),985);
             localNotify(L"Shanjie.ProfileChanged.v2");
             auto beforeGrid=store->text; auto gridCaret=store->selection.acpStart;
-            press('G',986);press('4',988);press(VK_DOWN,990);press(VK_RIGHT,992);
-            UINT gridCount=0;candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=50,994);
+            constexpr UINT pageSize = 9; // Windows follows the Microsoft Bopomofo page size.
+            constexpr UINT gridCapacity = 5 * pageSize;
+            press('G',986);press('4',988);press(VK_DOWN,990);
+            UINT gridCount=0;
+            require(SUCCEEDED(candidates->GetCount(&gridCount)) && gridCount == pageSize,994);
+            press(VK_RIGHT,992);
+            require(SUCCEEDED(candidates->GetCount(&gridCount)) && gridCount > pageSize && gridCount <= gridCapacity,994);
             press(VK_DOWN,995);require(selected()==1,997);
-            press(VK_TAB,998);require(selected()==11,1000);
-            press(VK_DOWN,1001);require(selected()==12,1003);
-            press(VK_UP,1004);require(selected()==11,1006);
+            press(VK_TAB,998);
+            const UINT tabSelection = selected();
+            if (tabSelection != pageSize + 1) {
+                std::fprintf(stderr, "Expanded Tab selection: expected %u, actual %u\n", pageSize + 1, tabSelection);
+            }
+            require(tabSelection == pageSize + 1,1000);
+            press(VK_DOWN,1001);require(selected()==pageSize+2,1003);
+            press(VK_UP,1004);require(selected()==pageSize+1,1006);
             press(VK_LEFT,1007);require(selected()==1,1008);
             press(VK_UP,1007);require(selected()==0,1008);
-            press(VK_UP,1007);candidates->GetCount(&gridCount);require(gridCount<=10,1009);
+            press(VK_UP,1007);require(SUCCEEDED(candidates->GetCount(&gridCount)) && gridCount <= pageSize,1009);
             // Tab shares the action with the right arrow in the Windows interaction.
-            press(VK_TAB,1023);candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=50,1025);
-            press(VK_UP,1026);candidates->GetCount(&gridCount);require(gridCount<=10,1027);
-            press(VK_RIGHT,1010);candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=50,1012);
+            press(VK_TAB,1023);require(SUCCEEDED(candidates->GetCount(&gridCount)) && gridCount > pageSize && gridCount <= gridCapacity,1025);
+            press(VK_UP,1026);require(SUCCEEDED(candidates->GetCount(&gridCount)) && gridCount <= pageSize,1027);
+            press(VK_RIGHT,1010);require(SUCCEEDED(candidates->GetCount(&gridCount)) && gridCount > pageSize && gridCount <= gridCapacity,1012);
             press(VK_RIGHT,1013);
-            require(selected()==10,1015);
-            BSTR gridWord=nullptr;require(SUCCEEDED(candidates->GetString(10,&gridWord)),1016);
+            require(selected()==pageSize,1015);
+            BSTR gridWord=nullptr;require(SUCCEEDED(candidates->GetString(pageSize,&gridWord)),1016);
             std::wstring chosen(gridWord);SysFreeString(gridWord);
             press('1',1017);beforeGrid.insert(gridCaret,chosen);require(store->text==beforeGrid,1019);
             press(VK_RETURN,1020);

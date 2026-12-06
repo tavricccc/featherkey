@@ -135,6 +135,12 @@ impl Candidates {
         state: Snapshot,
     ) -> Result<()> {
         let state = crate::input::prediction_wait_view(state, &self.snapshot.borrow());
+        // Use the document cursor before panel_view hides the reading panel and resets its cursor.
+        let word_offset = state
+            .active_segment
+            .filter(|_| !state.candidates.is_empty() && !state.prediction && !state.associated && !state.reading_hint)
+            .map(|[start, _]| start as i32 - state.cursor as i32)
+            .filter(|&offset| offset != 0);
         let state = crate::input::panel_view(state, self.reading_panel.get(), self.english_hint.get());
         if state.candidates.is_empty() && state.preedit.is_empty() && state.english_run_utf16_len == 0 {
             self.close();
@@ -168,9 +174,28 @@ impl Candidates {
             return Ok(());
         }
         let view = context.GetActiveView()?;
-        let mut rect = RECT::default();
-        let mut clipped = BOOL::default();
-        let extent = view.GetTextExt(cookie, range, &mut rect, &mut clipped);
+        let word_rect = word_offset.and_then(|offset| {
+            let anchor = range.Clone().ok()?;
+            let mut moved = 0;
+            anchor.ShiftStart(cookie, offset, &mut moved, std::ptr::null()).ok()?;
+            if moved != offset {
+                return None;
+            }
+            anchor.Collapse(cookie, TF_ANCHOR_START).ok()?;
+            let mut bounds = RECT::default();
+            let mut clipped = BOOL::default();
+            view.GetTextExt(cookie, &anchor, &mut bounds, &mut clipped).ok()?;
+            (bounds.bottom > bounds.top && !clipped.as_bool()).then_some(bounds)
+        });
+        let (extent, mut rect) = match word_rect {
+            Some(bounds) => (Ok(()), bounds),
+            None => {
+                let mut bounds = RECT::default();
+                let mut clipped = BOOL::default();
+                let extent = view.GetTextExt(cookie, range, &mut bounds, &mut clipped);
+                (extent, bounds)
+            }
+        };
         if let Err(e) = &extent {
             super::trace(format_args!("GetTextExt: {:?}", e.code()));
         }

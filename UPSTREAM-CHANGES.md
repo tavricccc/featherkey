@@ -192,6 +192,7 @@ Windows 直接字面、標點與空白插入先結束較早的 Shift 英文暫�
 - 原鍵混打（`[input] mixed_input`，鍵名不變）是 Windows 專屬的混打方式：按鍵排不成合法注音就當英文，原始按鍵留在組字區，面板提示注音，聲調完成後轉中文，Enter 保留原文。選用時組字面板固定開啟，不改寫 `reading_panel` 的值，離開這個模式就回到原值。
 - 候選中 Tab：上游是關閉候選並繼續處理這個鍵（`core` 的兜底分支）。Windows 操作預設的 Tab 與 → 共用 `[candidates] right_action`，範本預設 `expand`，對齊微軟注音；上游操作預設的 Tab 與上游相同。
 - 候選窗方向由 `[candidates] layout=vertical|horizontal` 決定。直向每欄九項，左右切換欄。橫向每列九項（一頁），上下移動列。每頁都以 1～9 編號，0 不選字。Windows 範本為直向，上游範本為橫向，缺少此鍵的舊 Windows 設定使用直向。匯入、匯出與熱重載共用同一設定。
+- 一般候選窗有可用的詞段位置時對齊詞段起點，其餘情況沿用游標定位。預測列繼續跟隨游標，候選範圍與選字沿用本專案的左右取詞設定。[BopoMola #249](https://github.com/Nanako0129/BopoMola/pull/249) · [#252](https://github.com/Nanako0129/BopoMola/pull/252)
 - 範本預設：兩個範本的混打方式都是上游判斷（`upstream_english=1`、`mixed_input=0`），上游判斷不支援的配置（倚天、拼音）沒有作用。上游範本改成與上游相同：`space_operates=1`（空白開候選、候選中換頁）、`shift_toggle=1`、`learning=1`、`caps_lock_english=1`、`forget_candidate=1`（上游 ⌘⌫，Windows 是 Ctrl＋Shift＋Backspace）。只影響新設定檔與缺少的鍵，已存的值不改。混打方式是單選（關閉、上游判斷、原鍵混打，`mixed_input` 與 `upstream_english` 最多一個為 1）：0.9.0 到 0.15.x 的「兩者並用」已移除，原鍵混打開著的設定檔讀入時一律把 `upstream_english` 設 0（兩者並用變成原鍵混打，它原本就先判斷；缺少 `upstream_english` 時也不會從範本補成 1）。
 - 上游範本仍與上游不同：`add_word=1`（雙 Ctrl 加詞，上游沒有）；`glass_tint=42`（上游 0，Windows 玻璃視窗有最低濃度，候選窗不讀它）；上游「瀏覽器第一個字不顯示預測」Windows 沒有。
 - 「自動檢查更新」是 Windows 設定頁「關於」的選項，預設開，存在 `%LOCALAPPDATA%\Featherkey\update-auto.txt`，不在 `profile.ini`，上游沒有對應。開啟時由隱藏排程 `FeatherkeyUpdateCheck` 在登入與之後每 24 小時向 GitHub 查詢，排程同一版一天最多通知一次，開啟設定程式時只要有新版就通知；都不自動下載。
