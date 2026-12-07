@@ -1,7 +1,7 @@
 # Export committed bytes, independent of Git's Windows checkout newline conversion.
 # Reviewed upstream changes newer than the pin, applied before the Windows overlay. Empty while the pin carries them.
 $upstreamLexiconBackports = @('data/lexicon-six-words.patch')
-$upstreamCoreBackports = @()
+$upstreamCoreBackports = @('platform/upstream/pack-word-boost.patch')
 
 function Export-Upstream([string]$Destination, [string[]]$Paths, [switch]$WithLexiconBackport, [switch]$WithCoreBackport) {
     $project = Split-Path $PSScriptRoot -Parent
