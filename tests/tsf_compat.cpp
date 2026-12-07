@@ -196,6 +196,12 @@ int wmain(int argc,wchar_t**argv) {
             require(SUCCEEDED(keys->OnKeyDown(context.Get(), 'G', flags('G', false), &eaten)) && eaten, 1187);
             require(store->text == L"漢 F 你 g C ab" && compositions() == 0, 1188);
 
+            // After a non-Han character the key is not claimed at all: IMM32 hosts drop a claimed key handed back.
+            require(SUCCEEDED(keys->OnTestKeyDown(context.Get(), VK_LEFT, flags(VK_LEFT, false), &offered)) && !offered, 1294);
+            store->externalCaret(7);
+            require(SUCCEEDED(keys->OnTestKeyDown(context.Get(), 'H', flags('H', false), &offered)) && !offered, 1295);
+            require(store->text == L"漢 F 你 g C ab" && compositions() == 0, 1296);
+
             // Modified keys still reach the host, including Ctrl+Alt and the next key in a private field.
             keyboard(VK_CONTROL, VK_MENU);
             require(SUCCEEDED(keys->OnTestKeyDown(context.Get(), 'D', flags('D', false), &offered)) && !offered, 1152);
@@ -245,15 +251,23 @@ int wmain(int argc,wchar_t**argv) {
         require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&accepted))&&accepted,1106);
         BOOL eaten=FALSE;require(SUCCEEDED(keys->OnKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&eaten))&&eaten,1107);
         keyboard(0);down(VK_ESCAPE);
+        // Ctrl+Alt+comma also opens the symbol grid in English mode, and its digits pick from it.
+        auto english=store->text;v.lVal=0;require(SUCCEEDED(mode->SetValue(serviceClient,&v))&&!chinese(),1290);
+        keyboard(VK_CONTROL,VK_MENU);accepted=FALSE;eaten=FALSE;
+        require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&accepted))&&accepted,1291);
+        require(SUCCEEDED(keys->OnKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&eaten))&&eaten,1292);
+        keyboard(0);down('1');require(store->text==english+L"，"&&compositions()==0,1293);
         std::puts("EVIDENCE synthetic SetKeyboardState + TSF callbacks; no hardware or foreground App acceptance");
     } else if(scenario.starts_with(L"privacy-")) {
         ComPtr<ITfUIElementMgr> ui;ComPtr<IEnumTfUIElements> elements;
         require(SUCCEEDED(thread.As(&ui)),1114);
         auto composeAndPick = [&] {
             keyboard(0);
-            for (int key : {'S', 'U', '3'}) down(key);
+            // Three syllables: upstream learns a single character only after two Han characters, never alone at sentence start.
+            for (int i = 0; i < 3; ++i) for (int key : {'S', 'U', '3'}) down(key);
             require(compositions() == 1, 1190);
             const auto original = store->text.substr(store->privacyBoundary);
+            const auto last = original.substr(original.size() - 1);
             down(VK_DOWN);
             elements.Reset();
             require(SUCCEEDED(ui->EnumUIElements(&elements)), 1114);
@@ -265,7 +279,7 @@ int wmain(int argc,wchar_t**argv) {
             for (UINT i = 0; i < length; ++i) {
                 BSTR word = nullptr;
                 require(SUCCEEDED(list->GetString(i, &word)), 1117);
-                if (word && SysStringLen(word) == 1 && std::wstring(word) != original) choice = i;
+                if (word && SysStringLen(word) == 1 && std::wstring(word) != last) choice = i;
                 SysFreeString(word);
                 if (choice < length) break;
             }

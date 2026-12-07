@@ -6,7 +6,7 @@ pub unsafe extern "C" fn shanjie_windows_reading(engine: *mut ShanjieEngine, com
         let output = if commit == 1 { engine.commit_candidate_reading() } else {
             let reading = engine.candidate_reading();
             Output { handled: true, commit: String::new(), cursor_utf16: reading.encode_utf16().count() as u32, preedit: reading,
-                candidates: Vec::new(), selected: None, columns: 0, first: 0, total: 0, vertical: 0, english_run_utf16_start: 0, english_run_utf16_len: 0 }
+                candidates: Vec::new(), selected: None, columns: 0, first: 0, total: 0, vertical: 0, english_run_utf16_start: 0, english_run_utf16_len: 0, active_span_utf16_start: 0, active_span_utf16_len: 0 }
         };
         unsafe { emit(output,out) }
     })
@@ -19,9 +19,6 @@ pub unsafe extern "C" fn shanjie_windows_is_prediction_row(engine: *mut ShanjieE
 // Internal Rust query on the thread that owns the composition.
 pub fn windows_pause_learning(engine: &mut ShanjieEngine) {
     engine.0.windows_pause_learning();
-}
-pub fn windows_active_segment(engine: &ShanjieEngine) -> Option<[u32; 2]> {
-    engine.0.windows_active_segment()
 }
 pub fn windows_benchmark_settings(engine: &ShanjieEngine) -> Option<crate::engine::WindowsBenchmarkSettings> {
     engine.0.windows_benchmark_settings()

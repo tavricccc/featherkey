@@ -49,7 +49,9 @@ pub struct Config {
     pub model: String,
     pub layout: u32,
     pub ranking: u32,
-    pub right: bool,
+    /// Upstream's key scheme: 1 (Microsoft rules) for the Windows interaction, 0 for upstream's.
+    #[serde(default)]
+    pub key_scheme: u32,
     pub learning: bool,
     pub dictionary: String,
     pub prediction: bool,
@@ -92,7 +94,7 @@ impl Default for Config {
             model: String::new(),
             layout: 0,
             ranking: 0,
-            right: true,
+            key_scheme: 0,
             learning: false,
             dictionary: "dictionary.tsv".into(),
             prediction: true,
@@ -119,7 +121,7 @@ impl Config {
             model: p.model_id(),
             layout,
             ranking: p.ranking(None),
-            right: p.get("candidates", "anchor", "right") == "right",
+            key_scheme: (p.get("profile", "interaction", "windows") == "windows") as u32,
             learning: p.flag("input", "learning", true),
             dictionary: p.get("input", "dictionary", "dictionary.tsv").to_owned(),
             prediction: p.flag("engine", "prediction", true) || p.abbreviation(),
@@ -157,9 +159,8 @@ pub enum Op {
     PredictionNotify(u64),
     Demote(bool),
     Punctuation(String),
-    Cycle,
-    /// Page Up／Page Down in an open candidate window: whole pages, cycling at the ends when `wrap`.
-    Page { forward: bool, wrap: bool },
+    /// Page Up／Page Down in an open candidate window: whole pages, cycling at the ends (upstream's `shanjie_engine_page`).
+    Page { forward: bool },
     Space,
     Context(String),
     /// Per-document privacy gate. The user's learning preference remains unchanged.

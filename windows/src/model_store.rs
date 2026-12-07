@@ -1,6 +1,6 @@
-//! User model packages are published only after complete source and mapped validation.
-//! The validation lives in shanjie_shell::models; this keeps the Windows folder, migration and C ABI.
-use shanjie_shell::models::{check_source, hash, mapped_source, Installed, Spec};
+//! User model packages are published only after complete source validation.
+//! The validation lives in shanjie_shell::models; this keeps the Windows folder, retirement and C ABI.
+use shanjie_shell::models::Installed;
 pub use shanjie_shell::models::{valid_id, BUILTIN};
 use std::{fs, path::{Path, PathBuf}};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -18,46 +18,6 @@ pub fn resolve(data: &Path, id: &str) -> PathBuf {
 }
 pub fn prepare(staging: &str) -> Result<Installed> {
     shanjie_shell::models::prepare(&root(), staging)
-}
-/// Preserve an explicitly selected v4 package from an older installed version before it is retired.
-pub fn migrate_legacy(data: &Path) -> Result<()> {
-    let id = "model-v6-classes-v4";
-    if root().join(id).exists() {
-        return Ok(());
-    }
-    let source = data.join("models").join(id);
-    if !source.join("bigram.winmap").exists() {
-        return Ok(());
-    }
-    let spec: Spec = serde_json::from_str(include_str!("../../data/model-v6-classes-v4.json"))?;
-    check_source(
-        &source.join("classes.sjc"),
-        spec.classes_size,
-        &spec.classes_sha256,
-    )?;
-    let mapped = shanjie_core::lm::Lm::load(&source.join("bigram.winmap"))
-        .map_err(|_| "舊模型不相容，尚未遷移。")?;
-    if mapped_source(&source.join("bigram.winmap"))? != spec.model_sha256 {
-        return Err("舊模型來源不符。".into());
-    }
-    drop(mapped);
-    let stage = root()
-        .join(".staging")
-        .join(format!("legacy-{}", std::process::id()));
-    fs::create_dir_all(&stage)?;
-    fs::copy(source.join("bigram.winmap"), stage.join("bigram.winmap"))?;
-    fs::copy(source.join("classes.sjc"), stage.join("classes.sjc"))?;
-    let receipt = Installed {
-        spec,
-        map_sha256: hash(&stage.join("bigram.winmap"))?,
-        bundle_map_sha256:None,
-    };
-    fs::write(
-        stage.join("model.json"),
-        serde_json::to_vec_pretty(&receipt)?,
-    )?;
-    fs::rename(stage, root().join(id))?;
-    Ok(())
 }
 /// After an update, a chosen package this version no longer validates is replaced by the built-in set,
 /// and `model-retired.txt` beside the profile names it for the settings to show once. A package that
@@ -97,15 +57,6 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("model-retired.txt")).unwrap(), "model-v5-classes-v3");
         fs::remove_dir_all(root).unwrap();
     }
-}
-pub fn migrate_before_install() -> Result<()> {
-    let prefs = crate::profile::load(&crate::profile::path())?;
-    if prefs.model_id() == "model-v6-classes-v4" {
-        if let Some(previous) = crate::installer::current_binaries()? {
-            migrate_legacy(&previous.join("data"))?;
-        }
-    }
-    Ok(())
 }
 #[no_mangle]
 pub extern "C" fn sj_models_scan() -> *mut std::ffi::c_char {

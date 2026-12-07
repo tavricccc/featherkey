@@ -299,9 +299,6 @@ int wmain(int argc, wchar_t** argv) {
         require(GetEnvironmentVariableW(L"SHANJIE_TEST_PROFILE",isolated,8) && std::wstring(isolated)==L"1",1200);
         require(GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH),1201);
         auto profile=std::wstring(local)+L"/Featherkey/profile.ini";
-        require(WritePrivateProfileStringW(L"candidates",L"space_operates",L"1",profile.c_str()),1202);
-        require(WritePrivateProfileStringW(L"candidates",L"up_cycles",L"1",profile.c_str()),1203);
-        require(WritePrivateProfileStringW(L"input",L"space_commits",L"1",profile.c_str()),1204);
         require(WritePrivateProfileStringW(L"engine",L"prediction",L"1",profile.c_str()),1205);
         for (auto interaction : {L"windows",L"shanjie"}) {
             require(WritePrivateProfileStringW(L"profile",L"interaction",interaction,profile.c_str()),1206);
@@ -396,6 +393,8 @@ int wmain(int argc, wchar_t** argv) {
         ComPtr<IEnumTfUIElements> afterEnter; ui->EnumUIElements(&afterEnter);
         ComPtr<ITfUIElement> remaining; ULONG remainingCount = 0;
         require(afterEnter->Next(1,&remaining,&remainingCount) == S_FALSE && !remainingCount,76);
+        // Upstream scheme 1: Enter in the window picks and keeps the composition; the next Enter commits it.
+        press(VK_RETURN,1270); require(store->text == L"你好妳",1272);
         BOOL enterAgain = TRUE; keys->OnTestKeyDown(context.Get(),VK_RETURN,0,&enterAgain); require(!enterAgain,77);
         press('S',78); press('U',80); press('3',82); press(VK_DOWN,84); press('2',86);
         require(store->text == L"你好妳妳",88); press(VK_RETURN,89);
@@ -421,10 +420,11 @@ int wmain(int argc, wchar_t** argv) {
         press(VK_BACK,491); press(VK_ESCAPE,493);
         require(store->text == beforeSpaces,495); // Spaces and text were still one editable composition.
         press('S',496); press('U',498); press('3',500); press(VK_DOWN,502);
-        auto candidateSpace = store->text; candidateSpace.insert(store->selection.acpStart,L" ");
+        // Upstream scheme 1 rule 5m: Space in the window turns the page and keeps the window open.
         press(VK_SPACE,504);
-        require(store->text == candidateSpace && noCandidates(),506);
-        press(VK_ESCAPE,507); require(store->text == beforeSpaces,509);
+        require(!noCandidates(),506);
+        press(VK_ESCAPE,507); require(noCandidates(),1274);
+        press(VK_ESCAPE,1275); require(store->text == beforeSpaces,509);
         wchar_t local[32768]; GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
         auto profile = std::wstring(local) + L"/Featherkey/profile.ini";
         {
@@ -444,76 +444,38 @@ int wmain(int argc, wchar_t** argv) {
             require(noCandidates() && store->text.size() == beforePick.size() + 1 && store->text.find(L'1',store->selection.acpStart - 1) == std::wstring::npos,921);
             std::puts("Keypad literals: editable composition, operators and candidate selection passed");
 
-            // Right arrow: steps by default, turns the page with right_pages, and stops at the end without wrap_pages.
-            // The list holds only the current page, so the page shows in its first candidate.
-            auto top = [&] { BSTR value = nullptr; require(SUCCEEDED(candidates->GetString(0,&value)) && value,922); std::wstring text(value); SysFreeString(value); return text; };
+            // Upstream scheme 1 with vertical expansion: → turns a list of more than nine into three columns,
+            // → then moves to the next column, and a digit picks in the current column.
             auto selected = [&] { UINT value = 0; require(SUCCEEDED(candidates->GetSelection(&value)),923); return value; };
-            press('S',924); press('U',926); press('3',928); press(VK_DOWN,930);
-            auto firstPage = top();
-            press(VK_RIGHT,932); require(top() == firstPage && selected() == 1,934);
-            press(VK_ESCAPE,935); press(VK_ESCAPE,937);
-            require(WritePrivateProfileStringW(L"candidates",L"right_action",L"page",profile.c_str()),939);
-            require(WritePrivateProfileStringW(L"candidates",L"wrap_pages",L"0",profile.c_str()),940);
-            localNotify(L"Shanjie.ProfileChanged.v2");
-            press('S',941); press('U',943); press('3',945); press(VK_DOWN,947);
-            require(top() == firstPage,948);
-            press(VK_RIGHT,949); auto secondPage = top(); require(secondPage != firstPage,951);
-            auto beforeDown = selected(); press(VK_DOWN,952); require(top() == secondPage && selected() == beforeDown + 1,954);
-            std::wstring last; 
-            for (int i = 0; i < 200; ++i) { press(VK_RIGHT,955); last = top(); require(last != firstPage,957); }
-            press(VK_RIGHT,958); require(top() == last,960);
-            press(VK_ESCAPE,961); press(VK_ESCAPE,962);
-            require(WritePrivateProfileStringW(L"candidates",L"right_action",L"none",profile.c_str()),963);
-            require(WritePrivateProfileStringW(L"candidates",L"wrap_pages",L"1",profile.c_str()),964);
-            localNotify(L"Shanjie.ProfileChanged.v2");
-            std::puts("Right arrow: steps by default, turns pages when enabled, stops at the end without wrap passed");
-            require(WritePrivateProfileStringW(L"candidates",L"right_action",L"expand",profile.c_str()),985);
-            localNotify(L"Shanjie.ProfileChanged.v2");
             auto beforeGrid=store->text; auto gridCaret=store->selection.acpStart;
-            press('G',986);press('4',988);press(VK_DOWN,990);press(VK_RIGHT,992);
-            UINT gridCount=0;candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=50,994);
-            press(VK_DOWN,995);require(selected()==1,997);
-            press(VK_TAB,998);require(selected()==11,1000);
-            press(VK_DOWN,1001);require(selected()==12,1003);
-            press(VK_UP,1004);require(selected()==11,1006);
-            press(VK_LEFT,1007);require(selected()==1,1008);
-            press(VK_UP,1007);require(selected()==0,1008);
-            press(VK_UP,1007);candidates->GetCount(&gridCount);require(gridCount<=10,1009);
-            // Tab shares the action with the right arrow in the Windows interaction.
-            press(VK_TAB,1023);candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=50,1025);
-            press(VK_UP,1026);candidates->GetCount(&gridCount);require(gridCount<=10,1027);
-            press(VK_RIGHT,1010);candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=50,1012);
-            press(VK_RIGHT,1013);
-            require(selected()==10,1015);
-            BSTR gridWord=nullptr;require(SUCCEEDED(candidates->GetString(10,&gridWord)),1016);
+            press('G',986);press('4',988);press(VK_DOWN,990);
+            UINT gridCount=0;candidates->GetCount(&gridCount);require(gridCount>0&&gridCount<=10,992);
+            press(VK_RIGHT,993);candidates->GetCount(&gridCount);require(gridCount>10&&gridCount<=27,995);
+            press(VK_RIGHT,1010);require(selected()==9,1012);
+            BSTR gridWord=nullptr;require(SUCCEEDED(candidates->GetString(9,&gridWord)),1016);
             std::wstring chosen(gridWord);SysFreeString(gridWord);
-            press('1',1017);beforeGrid.insert(gridCaret,chosen);require(store->text==beforeGrid,1019);
+            press('1',1017);beforeGrid.insert(gridCaret,chosen);require(store->text==beforeGrid&&noCandidates(),1019);
             press(VK_RETURN,1020);
-            require(WritePrivateProfileStringW(L"candidates",L"right_action",L"none",profile.c_str()),1022);
-            localNotify(L"Shanjie.ProfileChanged.v2");
-            std::puts("Right arrow expand: same-column navigation, top-row collapse and numeric selection passed");
+            std::puts("Right arrow expand: three columns, column moves and numeric selection passed");
         }
-        require(WritePrivateProfileStringW(L"input",L"space_commits",L"1",profile.c_str()),510);
-        require(WritePrivateProfileStringW(L"candidates",L"space_operates",L"1",profile.c_str()),511);
-        localNotify(L"Shanjie.ProfileChanged.v2");
         localNotify(L"Shanjie.ProfileChanged.v1"); // A legacy sender is safe: the receiver only reads.
         press('S',180); press('U',182); press(VK_SPACE,184);
         require(noCandidates(),186); // First-tone space completes reading without opening a list.
         press(VK_ESCAPE,187);
-        press('S',150); press('U',152); press('3',154);
-        BOOL passed = TRUE;
-        require(SUCCEEDED(keys->OnKeyDown(context.Get(),VK_SPACE,0,&passed)) && passed && !store->text.empty() && store->text.back() != L' ',156);
-        require(noCandidates(),157); // Space commits under Down; no unsolicited association.
-        require(WritePrivateProfileStringW(L"candidates",L"open",L"space",profile.c_str()),158);
+        // The key scheme follows the template: a direct INI edit waits for a notification, then Space opens the list.
+        require(WritePrivateProfileStringW(L"profile",L"interaction",L"shanjie",profile.c_str()),158);
         press('S',370); press('U',372); press('3',374); press(VK_SPACE,376);
-        require(noCandidates(),378); // Direct INI edits have no per-key polling.
+        require(noCandidates(),378); // Direct INI edits have no per-key polling; scheme 1 Space inserts a space.
+        press(VK_RETURN,1276);
         localNotify(L"Shanjie.ProfileChanged.v2");
+        waitPreload();
         press('S',159); press('U',161); press('3',163); press(VK_SPACE,165);
-        require(!noCandidates(),167); // The same service sees the saved trigger without reactivation.
-        press(VK_ESCAPE,168);
-        require(WritePrivateProfileStringW(L"candidates",L"open",L"down",profile.c_str()),170);
+        require(!noCandidates(),167); // The same service sees the saved template without reactivation.
+        press(VK_ESCAPE,168); press(VK_RETURN,1278);
+        require(WritePrivateProfileStringW(L"profile",L"interaction",L"windows",profile.c_str()),170);
         localNotify(L"Shanjie.ProfileChanged.v2");
-        press(VK_DOWN,171); require(!noCandidates(),173);
+        waitPreload();
+        press('S',1280); press('U',1282); press('3',1284); press(VK_DOWN,171); require(!noCandidates(),173);
         ComPtr<ITfThreadFocusSink> focus; require(SUCCEEDED(service.As(&focus)),174);
         std::wstring folder = std::wstring(local) + L"\\Featherkey";
         CharUpperBuffW(folder.data(),(DWORD)folder.size()); std::replace(folder.begin(),folder.end(),L'\\',L'_');
@@ -544,8 +506,8 @@ int wmain(int argc, wchar_t** argv) {
         require(WritePrivateProfileStringW(L"engine",L"rerank_level",L"standard",profile.c_str()),211);
         localNotify(L"Shanjie.ProfileChanged.v2");
         press('G',212); press('4',214); press(VK_DOWN,216); press(VK_RIGHT,218);
-        UINT tableCount = 0; candidates->GetCount(&tableCount); require(tableCount > 0 && tableCount <= 10,220);
-        press(VK_UP,221); UINT afterUp = 0; candidates->GetCount(&afterUp); require(afterUp == tableCount,223);
+        UINT tableCount = 0; candidates->GetCount(&tableCount); require(tableCount > 10 && tableCount <= 27,220);
+        press(VK_DOWN,221); UINT afterDown = 0; candidates->GetCount(&afterDown); require(afterDown == tableCount,223);
         press(VK_ESCAPE,224); press(VK_RETURN,226);
         press('S',244); press('U',246); press('3',248); press(VK_DOWN,250); press('1',252);
         require(noCandidates(),254); // Windows defaults do not prompt associated phrases.
@@ -572,14 +534,12 @@ int wmain(int argc, wchar_t** argv) {
             press('S',293); press('U',295); press('3',297); press(VK_DOWN,299); press(VK_RETURN,301);
             require(noCandidates(),303);
         }
-        require(WritePrivateProfileStringW(L"candidates",L"enter_commits",L"0",profile.c_str()),310);
-        localNotify(L"Shanjie.ProfileChanged.v2");
+        // Enter in the window picks and keeps composing; the next Enter commits.
         press('S',311); press('U',313); press('3',315); press(VK_DOWN,317); press(VK_RETURN,319);
         BOOL enterReady = FALSE; keys->OnTestKeyDown(context.Get(),VK_RETURN,0,&enterReady); require(enterReady,321);
         press(VK_RETURN,322);
-        require(WritePrivateProfileStringW(L"input",L"space_after_commit",L"0",profile.c_str()),324);
-        localNotify(L"Shanjie.ProfileChanged.v2");
         press('S',325); press('U',327); press('3',329); press(VK_SPACE,331); require(noCandidates(),333);
+        press(VK_RETURN,1286);
         require(WritePrivateProfileStringW(L"input",L"keyboard",L"3",profile.c_str()),334);
         localNotify(L"Shanjie.ProfileChanged.v2");
         waitPreload();
@@ -597,8 +557,6 @@ int wmain(int argc, wchar_t** argv) {
         press(VK_RETURN,391); // With Enter-to-select, the second Enter submits the composition.
         const auto mixedLoad = static_cast<unsigned>(residentStatus())+1;
         require(WritePrivateProfileStringW(L"input",L"mixed_input",L"1",profile.c_str()),400);
-        require(WritePrivateProfileStringW(L"input",L"space_commits",L"0",profile.c_str()),512);
-        require(WritePrivateProfileStringW(L"candidates",L"space_operates",L"0",profile.c_str()),513);
         localNotify(L"Shanjie.ProfileChanged.v2");
         waitPreload(mixedLoad);
         for (int spaces : {0,1,2}) {
@@ -647,26 +605,15 @@ int wmain(int argc, wchar_t** argv) {
         require(store->text.size()==beforeTab.size()+1 && store->text.find(L'你')!=std::wstring::npos,1052);
         wchar_t local[32768];GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
         auto profile=std::wstring(local)+L"/Featherkey/profile.ini";
-        for(auto action:{L"none",L"page",L"expand"}) {
-            require(WritePrivateProfileStringW(L"candidates",L"right_action",action,profile.c_str()),1024);
-            localNotify(L"Shanjie.ProfileChanged.v2");
-            press('G',1025);press('4',1027);press(VK_DOWN,1029);
-            BSTR first=nullptr;require(SUCCEEDED(candidates->GetString(0,&first)),1031);
-            std::wstring before(first);SysFreeString(first);
-            press(VK_RIGHT,1032);UINT rightCount=0;candidates->GetCount(&rightCount);
-            if(std::wstring(action)==L"expand") {
-                require(rightCount>10&&rightCount<=50,1034);press(VK_DOWN,1035);candidates->GetSelection(&selection);require(selection==5,1037);
-            } else if(std::wstring(action)==L"page") {
-                BSTR next=nullptr;require(SUCCEEDED(candidates->GetString(0,&next)),1038);
-                require(std::wstring(next)!=before,1039);SysFreeString(next);
-            } else {candidates->GetSelection(&selection);require(selection==1&&rightCount<=10,1040);}
-            press(VK_ESCAPE,1041);press(VK_ESCAPE,1043);
-        }
+        press('G',1025);press('4',1027);press(VK_DOWN,1029);
+        press(VK_RIGHT,1032);UINT rightCount=0;candidates->GetCount(&rightCount);
+        candidates->GetSelection(&selection);require(selection==1&&rightCount<=10,1040);
+        press(VK_ESCAPE,1041);press(VK_ESCAPE,1043);
         // The template turns the single-Shift switch on as upstream does; turned off, Shift passes through untouched.
         require(WritePrivateProfileStringW(L"shortcuts",L"shift_toggle",L"0",profile.c_str()),116);
         localNotify(L"Shanjie.ProfileChanged.v2");
         BOOL test = TRUE; keys->OnTestKeyDown(context.Get(),VK_SHIFT,0,&test); require(!test,117);
-        std::puts("Original Shanjie profile: none/page/expand candidate navigation and unchanged Shift passed");
+        std::puts("Original Shanjie profile: candidate navigation and unchanged Shift passed");
     }
     if (!visual && !original) {
         wchar_t local[32768]; GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
@@ -715,7 +662,8 @@ int wmain(int argc, wchar_t** argv) {
                 std::puts("");
             }
             require(store->text==(enabled ? L"ok" : L"ㄜ"),1265);
-            press(VK_RETURN,1266);
+            // Enter sends the English word; under upstream scheme 1 it leaves an unfinished syllable, which Esc clears.
+            press(enabled ? VK_RETURN : VK_ESCAPE,1266);
         }
         std::puts("English overwrite: missing/off preserves Zhuyin, explicit on produces English");
     }

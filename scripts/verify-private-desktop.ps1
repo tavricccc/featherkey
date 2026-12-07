@@ -24,7 +24,8 @@ try {
   $fixture=[IO.Path]::GetFullPath((Join-Path $Output $scenario))
   New-Item -ItemType Directory -Path "$fixture/Featherkey" -Force|Out-Null
   $shiftCase=$scenario -in 'shift-retain-windows','shift-retain-shanjie','shift-finish-eten'
-  $preset=if($scenario -eq 'shift-retain-shanjie'){'shanjie'}else{'windows'}
+  # Punctuation styles and half-width overrides are upstream key scheme 0 rules; scheme 1 sends half-width ASCII.
+  $preset=if($scenario -eq 'shift-retain-shanjie' -or $scenario -eq 'punctuation-mcbopomofo' -or $scenario -like 'half-punctuation-*'){'shanjie'}else{'windows'}
   $profile=Get-Content -LiteralPath "$root/profiles/$(if($preset -eq 'shanjie'){'upstream'}else{$preset}).ini" -Raw -Encoding utf8
   $profile=$profile -replace '(?m)^learning=1','learning=0' -replace '(?m)^mixed_input=.*',"mixed_input=$([int](!$shiftCase))" -replace '(?m)^upstream_english=.*','upstream_english=0'
   if($shiftCase){

@@ -68,63 +68,6 @@ mod windows_composition_tests {
         assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, expected);
     }
     #[test]
-    fn mcbopomofo_punctuation_maps_new_keys_and_keeps_individual_switches() {
-        const MCBOPOMOFO: u32 = 1 << 26;
-        const ALL_PUNCTUATION: u32 = (1 << 20) - 2;
-        let mut e = engine(false, true);
-        for scheme in [0, 1] {
-            e.key_scheme = scheme;
-            e.set_windows_input_options(ALL_PUNCTUATION);
-            assert_eq!(e.key(Key::ch('\'', MOD_SHIFT)).unwrap().preedit, "“");
-            e.reset(ResetMode::Discard);
-            e.set_windows_input_options(MCBOPOMOFO | ALL_PUNCTUATION);
-            for (key, modifiers, expected) in [
-                ('2', MOD_SHIFT, "＠"), ('3', MOD_SHIFT, "＃"), ('4', MOD_SHIFT, "＄"),
-                ('5', MOD_SHIFT, "％"), ('6', MOD_SHIFT, "︿"), ('7', MOD_SHIFT, "＆"),
-                ('8', MOD_SHIFT, "＊"), ('\'', MOD_SHIFT, "；"), ('\'', 0, "、"),
-                ('\\', 0, "＼"), ('1', MOD_SHIFT, "！"),
-            ] {
-                assert_eq!(e.key(Key::ch(key, modifiers)).unwrap().preedit, expected, "scheme={scheme}, key={key}");
-                e.reset(ResetMode::Discard);
-            }
-            e.set_windows_input_options(MCBOPOMOFO);
-            assert_eq!(e.windows_shift_punct('\''), None);
-            assert_eq!(e.windows_plain_punct('\''), None);
-        }
-        e.layout = Layout::Eten;
-        e.key_scheme = 0;
-        e.set_windows_input_options(MCBOPOMOFO | ALL_PUNCTUATION);
-        assert_ne!(e.key(Key::ch('\'', 0)).unwrap().preedit, "、");
-        assert!(e.windows_phonetic_pending());
-    }
-    #[test]
-    fn partial_half_punctuation_keeps_width_alternatives_and_eten_readings() {
-        let mut e = engine(false, true);
-        e.set_windows_input_options((1 << 26) | (1 << 22));
-        e.set_windows_half_punct(1 << 2);
-        assert_eq!(type_keys(&mut e, "s").preedit, "ㄋ");
-        assert_eq!(e.key(Key::ch('2', MOD_SHIFT)).unwrap().preedit, "ㄋ@");
-        assert_eq!(type_keys(&mut e, "u3").preedit, "你@");
-
-        let row = e.key(Key::new(KeyKind::Down)).unwrap();
-        let index = row.candidates.iter().position(|word| word == "＠").unwrap();
-        assert_eq!(e.pick(index).unwrap().unwrap().preedit, "你＠");
-
-        e.reset(ResetMode::Discard);
-        e.key_scheme = 1;
-        assert_eq!(e.key(Key::ch('2', MOD_SHIFT)).unwrap().preedit, "@");
-
-        e.reset(ResetMode::Discard);
-        e.key_scheme = 0;
-        e.layout = Layout::Eten;
-        e.set_windows_half_punct(half_punctuation::ALL_MASK);
-        for (key, expected) in [('\'', "ㄘ"), ('=', "ㄦ")] {
-            assert_eq!(e.key(Key::ch(key, 0)).unwrap().preedit, expected);
-            e.reset(ResetMode::Discard);
-        }
-    }
-
-    #[test]
     fn shifted_english_stays_before_later_literals_and_spaces() {
         for layout in [Layout::Standard, Layout::Eten] {
             for (mixed, english) in [(false, true), (true, false)] {
@@ -156,7 +99,7 @@ mod windows_composition_tests {
     #[test]
     fn windows_punctuation_contract_across_layouts_and_mixed_modes() {
         for layout in [Layout::Standard,Layout::Eten] { for mixed in [false,true] {
-            for key in [Key::ch(',',MOD_SHIFT),Key::ch('\\',MOD_CONTROL),Key::ch('(',0)] {
+            for key in [Key::ch(',',MOD_SHIFT)] {
                 let mut e=engine(mixed,true); e.layout=layout; e.set_windows_input_options(((1<<20)-1) | 1<<22);
                 let keys:String="ㄋㄧ".chars().map(|s|layout.key_of_symbol(s).unwrap()).collect();
                 type_keys(&mut e,&keys);
@@ -165,16 +108,15 @@ mod windows_composition_tests {
                 let before=e.key(Key::new(KeyKind::Backspace)).unwrap();
                 assert!(before.commit.is_empty() && e.windows_phonetic_pending());
                 let out=type_keys(&mut e,&layout.key_of_tone('ˇ').unwrap().to_string());
-                // Eten backslash is a phonetic symbol; after removing it, the original reading remains.
-                if !(layout==Layout::Eten && key.modifiers==0) { assert_eq!(out.preedit,"你"); }
+                assert_eq!(out.preedit,"你");
                 e.reset(ResetMode::Discard);
             }
         } }
     }
     #[test]
-    fn literal_digits_and_symbols_are_handled_without_committing() {
+    fn literal_digits_are_handled_without_committing() {
         for mixed in [false,true] {
-            for keys in ["3", "4", "\\", "su3()", "su3\\"] {
+            for keys in ["3", "4"] {
                 let mut e = engine(mixed,true);
                 let out = type_keys(&mut e,keys);
                 assert!(out.handled && out.commit.is_empty(),"{mixed} {keys}");
@@ -182,26 +124,23 @@ mod windows_composition_tests {
                 assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit,out.preedit);
             }
         }
-        let mut e = engine(true,true);
-        assert_eq!(type_keys(&mut e,"abc()\\").preedit,"abc()\\");
     }
     #[test]
     fn punctuation_drops_an_unfinished_reading_unless_kept() {
         for mixed in [false,true] {
             let mut e = engine(mixed,true);
             type_keys(&mut e,"su3cl");
-            let out = type_keys(&mut e,"\\(");
+            let out = e.key(Key::ch(',',MOD_SHIFT)).unwrap();
             assert!(out.commit.is_empty() && !e.windows_phonetic_pending(),"{mixed}");
-            assert_eq!(out.preedit,"你\\(","{mixed}: as upstream, the pending ㄏ is gone");
+            assert_eq!(out.preedit,"你，","{mixed}: as upstream, the pending ㄏ is gone");
         }
         for mixed in [false,true] {
             let mut e = engine(mixed,true);
             e.set_windows_input_options(1 << 22);
             type_keys(&mut e,"su");
-            let out = type_keys(&mut e,"\\()");
-            assert!(out.commit.is_empty() && e.windows_phonetic_pending());
-            e.key(Key::new(KeyKind::Backspace)).unwrap();
-            assert_eq!(type_keys(&mut e,"3").preedit,"你\\(");
+            let out = e.key(Key::ch(',',MOD_SHIFT)).unwrap();
+            assert!(out.commit.is_empty() && e.windows_phonetic_pending(),"{mixed}");
+            assert_eq!(type_keys(&mut e,"3").preedit,"你，","{mixed}");
         }
     }
     #[test]
@@ -284,16 +223,20 @@ mod windows_composition_tests {
     fn reordered_syllable_at_composition_limit_keeps_the_commit() {
         let mut e = engine(true,true);
         e.set_windows_input_options(1 << 30);
+        e.set_key_scheme(1).unwrap();
         for _ in 0..MAX_SYLLABLES-1 { type_keys(&mut e,"su3"); }
         let out = type_keys(&mut e,"ij3");
         assert_eq!(out.commit,"你","the limit sends only the leading word");
         assert_eq!(out.preedit,"你".repeat(MAX_SYLLABLES-2)+"我");
     }
     #[test]
-    fn composition_limit_sends_leading_words_and_keeps_the_cursor_on_its_text() {
+    fn composition_limit_sends_a_fixed_word_whole_and_keeps_the_cursor_on_its_text() {
         let mut e = engine(false,true);
         e.set_windows_input_options(1 << 30);
+        e.set_key_scheme(1).unwrap();
         type_keys(&mut e,"su3cl3");
+        // Scheme 1 opens the list from the caret: from the start it offers the whole word.
+        e.key(Key::new(KeyKind::Home)).unwrap();
         e.key(Key::new(KeyKind::Down)).unwrap();
         e.pick(0).unwrap().unwrap(); // 你好 fixed at the front
         for _ in 2..MAX_SYLLABLES-1 { type_keys(&mut e,"ji3"); }
@@ -374,26 +317,6 @@ impl Engine {
         self.typed_literals = rest_literals;
         self.cursor = cursor;
         self.refresh()?;
-        Ok(commit)
-    }
-
-    /// A unit that brings the composition to `MAX_SYLLABLES` sends its leading words, one at a time,
-    /// until it is below the limit again (as Microsoft Bopomofo does at its own limit). While an
-    /// English run or an unfinished reading is open, or the option is off, the whole composition goes.
-    fn commit_leading_windows(&mut self) -> Result<String, EngineError> {
-        let mut commit = String::new();
-        if !self.windows_leading_commit { return Ok(self.take_commit()); }
-        while self.syls.len() >= MAX_SYLLABLES {
-            let open = !self.run.is_empty() || self.windows_phonetic_pending() || !self.pending_literal.is_empty()
-                || self.mixed_latin || !self.mixed_raw.is_empty();
-            let mut n = self.path.first().map_or(1, |w| w.syllables).max(1);
-            if let Some(f) = self.fixed.iter().find(|f| f.start < n && n < f.end) { n = f.end; }
-            if open || n >= self.syls.len() {
-                commit += &self.take_commit();
-                break;
-            }
-            commit += &self.commit_front(n)?;
-        }
         Ok(commit)
     }
 
@@ -482,9 +405,6 @@ impl Engine {
                 return self.handled();
             }
         }
-        if key.kind == KeyKind::Char && key.ch == '\\' && key.modifiers == MOD_CONTROL {
-            return self.insert_windows_literal("、");
-        }
         if plain && key.kind == KeyKind::Backspace && !self.pending_literal.is_empty() {
             self.pending_literal.pop();
             return self.handled();
@@ -492,28 +412,15 @@ impl Engine {
         if plain && key.kind == KeyKind::Esc {
             self.pending_literal.clear();
         }
-        if key.kind == KeyKind::Char && (plain || key.modifiers == MOD_SHIFT) {
-            let mapped = self.windows_half_punct(key).or_else(|| {
-                if plain {
-                    // Some ETEN symbol keys also have a punctuation mapping: phonetics win.
-                    self.windows_plain_punct(key.ch).filter(|_| self.layout.symbol_of(key.ch).is_none())
-                } else {
-                    self.windows_shift_punct(key.ch)
-                }
-            });
-            if let Some(mark) = mapped {
-                return self.insert_windows_literal(&mark.to_string());
-            }
-            if plain && self.layout.symbol_of(key.ch).is_none()
-                && ((key.ch.is_ascii_punctuation() && self.layout.tone_of(key.ch).is_none())
-                    || (self.mixed_input && self.cands.is_none() && self.pred_sel.is_none()
-                        && key.ch.is_ascii_digit() && self.layout.tone_of(key.ch).is_none())
-                    || (self.cands.is_none() && !self.windows_phonetic_pending()
-                        && self.layout.tone_of(key.ch).is_some()
-                        && (!self.standalone_tones || (self.mixed_input && !self.syls.is_empty()))
-                        && !self.mixed_latin)) {
-                return self.insert_windows_literal(&key.ch.to_string());
-            }
+        // Punctuation keys are upstream's (rules 2, 1m and 2m); raw-key mixing keeps digits and tone keys as literals.
+        if plain && key.kind == KeyKind::Char && self.layout.symbol_of(key.ch).is_none()
+            && ((self.mixed_input && self.cands.is_none() && self.pred_sel.is_none()
+                    && key.ch.is_ascii_digit() && self.layout.tone_of(key.ch).is_none())
+                || (self.cands.is_none() && !self.windows_phonetic_pending()
+                    && self.layout.tone_of(key.ch).is_some()
+                    && (!self.standalone_tones || (self.mixed_input && !self.syls.is_empty()))
+                    && !self.mixed_latin)) {
+            return self.insert_windows_literal(&key.ch.to_string());
         }
         let was_latin = self.mixed_latin;
         let original = if self.mixed_input { self.mixed_raw.clone() } else { self.windows_raw.clone() };

@@ -114,8 +114,10 @@ int wmain(int argc,wchar_t** argv) {
         assert(engine.reset(true,out)); assert(engine.inputOptions(true,true,true)); key.ch = '3';
         assert(engine.key(key,out)); assert(out.preedit == L"ˇ"); assert(engine.reset(true,out));
         key.ch = 's'; assert(engine.key(key,out)); key.ch = 'u'; assert(engine.key(key,out)); key.ch = '3'; assert(engine.key(key,out));
-        assert(engine.cycleCandidate(out)); auto cycled = out.preedit; assert(cycled != L"你" && out.candidates.empty() && out.cursor == 1);
-        assert(engine.cycleCandidate(out)); assert(out.preedit != cycled && out.candidates.empty() && out.cursor == 1);
+        // Upstream scheme 1: ↑ with no window cycles the word before the cursor in place.
+        ShanjieKey up{}; up.kind = 9;
+        assert(engine.key(up,out)); auto cycled = out.preedit; assert(cycled != L"你" && out.candidates.empty() && out.cursor == 1);
+        assert(engine.key(up,out)); assert(out.preedit != cycled && out.candidates.empty() && out.cursor == 1);
         assert(engine.reset(true,out)); key.ch = 's'; assert(engine.key(key,out)); key.ch = 'u'; assert(engine.key(key,out)); key.ch = '3'; assert(engine.key(key,out));
         assert(engine.punctuation(L"「",out)); assert(out.preedit == L"你「" && out.commit.empty());
         // Zhuyin order: final before initial (0d4) must reach the same syllable as d04 (看).
@@ -156,7 +158,7 @@ int wmain(int argc,wchar_t** argv) {
     std::filesystem::create_directory(wrongData);
     for (auto& file : std::filesystem::directory_iterator(argv[1])) if (file.is_regular_file()) std::filesystem::create_hard_link(file.path(),wrongData / file.path().filename());
     auto wrongModel = wrongData / L"models/builtin"; std::filesystem::create_directories(wrongModel);
-    std::filesystem::create_hard_link(modelRoot / L"builtin/bigram.winmap",wrongModel / L"bigram.winmap");
+    std::filesystem::create_hard_link(modelRoot / L"builtin/bigram.sjlm",wrongModel / L"bigram.sjlm");
     shanjie::Engine wrong; assert(!wrong.open(wrongData,0,0,true));
     std::ofstream(wrongModel / L"classes.sjc") << "wrong class pairing";
     assert(!wrong.open(wrongData,0,0,true));

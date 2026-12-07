@@ -56,7 +56,7 @@ $binaries=@(foreach($name in $names){
 })
 New-CoreTestBundle $FixtureRoot $bundle $binaries $resources $models ('a'*64) @()
 $prepared=Assert-CoreTestBundle $FixtureRoot $bundle
-if($prepared.binaries.Count -ne 41 -or !$prepared.files.ContainsKey('test/core/target/release/deps/core-test-fixture.dll') -or
+if($prepared.binaries.Count -ne $names.Count -or !$prepared.files.ContainsKey('test/core/target/release/deps/core-test-fixture.dll') -or
     (Get-FileHash "$bundle/test/core/target/release/deps/core-test-fixture.dll").Hash -cne (Get-FileHash "$compiled/core-test-fixture.dll").Hash){throw 'Prepared bundle lost Cargo-discovered executables or runtime dependencies.'}
 foreach($triple in 'x86_64-pc-windows-msvc','i686-pc-windows-msvc'){
     [IO.File]::WriteAllText("$FixtureRoot/windows/target/$triple/release/shanjie-reliability-check.exe",'synthetic probe')
