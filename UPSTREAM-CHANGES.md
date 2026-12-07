@@ -18,6 +18,10 @@ v1.0.0 已提供的功能一律改用上游版本，移除 Windows 自己的實�
 
 回補 Nanako Tsai 的 [BopoMola #244](https://github.com/Nanako0129/BopoMola/pull/244)，保留八列手動資料、十列疊加詞庫、分數及來源授權。出貨的兩個詞庫檔與合併提交 `8d523b57` 的 Git blob 一致。同步數字層、dev302、前文重播及探針的核心比對資料，並依固定點與補丁重建 SJLX。
 
+## SJPI 主預測索引
+
+回補 [BopoMola #247](https://github.com/Nanako0129/BopoMola/pull/247) 的上游 SJPI v1（合併提交 `11c09b71`）。建置從 SJLX 與內建 `bigram.sjlm` 產生 `predidx-core.sjpi`，與相符模型放在同一目錄。載入時保留上游的格式、內容／來源雜湊與封頂驗證。Windows 的共用預測索引依模型和索引檔案快取，背景工作持有映射直到釋放。沒有索引的配套和個人詞典沿用執行時建表。
+
 ## 核心覆蓋
 
 | 上游來源 | Windows 建置副本的變更 | 維護來源 |

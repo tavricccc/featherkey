@@ -58,6 +58,7 @@ impl Engine {
         if !Demote::parse(&demote).is_some_and(|d| d.check(&lex)) { return Err(EngineError::LoadFailed); }
         let mut engine = Engine::with_lexicon(lex, layout);
         engine.data_dir = Some(data.to_path_buf());
+        engine.windows_personal_lexicon = personal.is_some();
         (engine.word_boost_file, engine.word_boost) = load_word_boosts(
             data, (packs != 0).then_some((pack_dir.as_path(), packs)), true,
             shared_tables.as_ref().and_then(|tables| tables.4.as_ref()),

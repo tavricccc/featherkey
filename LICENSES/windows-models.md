@@ -18,6 +18,8 @@
 
 所有檔案都是未修改的上游附件。來源網址與完整 SHA-256 記在包內 `MODEL-SOURCES.json`。
 
+由出貨主詞庫與內建通語模型產生的 `predidx-core.sjpi` 隨 `bigram.sjlm` 安裝，依 CC BY-SA 4.0 散布，沿用兩份來源的署名。索引格式及實作來自 Nanako Tsai 的 [BopoMola #247](https://github.com/Nanako0129/BopoMola/pull/247)。
+
 程式碼的 Apache-2.0、詞庫與詞包的 MIT／CC BY-SA、圖示的 MIT 各自適用，不將整個 Windows 安裝包視為單一程式碼授權。
 
 外部下載的配套（例如 model-v6＋classes-v5、model-v6＋classes-v4）同為上游以 CC BY-SA 4.0 發布的資料，來源與完整 SHA-256 見 `MODEL-CATALOG.json` 與各官方 Release。這些檔案不在本安裝包內；使用者模型與個人詞庫分開保存。

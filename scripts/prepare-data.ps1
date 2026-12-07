@@ -16,17 +16,23 @@ if (!(Test-Path -LiteralPath $attribution)) { throw 'Run prepare-models.ps1 befo
 
 $lexiconNames = @(Get-ChildItem -LiteralPath "$upstream/data/lexicon" -File | ForEach-Object Name)
 $compiledLexiconName = 'lexicon-core.sjlx'
-$compiledLexicon = Join-Path $data $compiledLexiconName
+$compiledIndexName = 'predidx-core.sjpi'
+$builtin = (Get-Content -LiteralPath "$root/MODEL-SOURCES.json" -Raw | ConvertFrom-Json).builtin
+$bigram = $builtin.assets | Where-Object role -eq 'bigram'
+$modelFolder = Join-Path $data $builtin.folder
+$modelPath = Join-Path $modelFolder $bigram.filename
 $expectedRootNames=@($lexiconNames)+@('pinyin-map.tsv',$compiledLexiconName)
 $existingRootNames=if(Test-Path -LiteralPath $data){@(Get-ChildItem -LiteralPath $data -File | ForEach-Object Name)}else{@()}
-$outputPaths = @("$Output/packs",$Licenses) + @($expectedRootNames | ForEach-Object { "$Output/$_" }) + @($existingRootNames | ForEach-Object { "$Output/$_" })
+$outputPaths = @("$Output/packs",$Licenses,"$Output/$($builtin.folder)/$compiledIndexName") + @($expectedRootNames | ForEach-Object { "$Output/$_" }) + @($existingRootNames | ForEach-Object { "$Output/$_" })
 $inputPaths = @(
     'UPSTREAM.json','MODEL-SOURCES.json','scripts/prepare-data.ps1','scripts/export-upstream.ps1',
     'data/pinyin-map.tsv','data/README.md','LICENSES',
     'upstream/shanjie/scripts/build-app.sh','upstream/shanjie/tools/build_english_words.py',
     'build/core/src/lexbin.rs','build/core/src/lib.rs','build/core/src/engine.rs',
     'build/core/src/eval.rs','build/core/src/tone3.rs','build/core/src/map_lexicon.rs',
-    'build/core/src/mmap.rs','build/core/Cargo.toml'
+    'build/core/src/mmap.rs','build/core/Cargo.toml',
+    'build/core/src/predidx.rs','build/core/src/predict.rs','build/core/src/lm.rs',
+    'build/core/src/map_predidx.rs',"$Output/$($builtin.folder)/$($bigram.filename)"
 ) + $upstreamLexiconBackports
 $attributionHash = (Get-FileHash -LiteralPath $attribution -Algorithm SHA256).Hash.ToLowerInvariant()
 $inputKey = Get-ContentFingerprint -Root $root -Paths $inputPaths -Values @($pin,$Output,$Licenses,$attributionHash)
@@ -88,28 +94,35 @@ try {
         Copy-Item -LiteralPath $attribution -Destination $licenseDir -Force
     }
 
-    # Compile the staged text and publish on the same volume without writing
-    # through an existing read-only runtime mapping.
-    $temporary = Join-Path $data ".$compiledLexiconName-$([guid]::NewGuid().ToString('N')).stage"
-    Invoke-Timed -Name 'Compile and publish the always-on lexicon' -Category 'data.lexicon-binary' -Details @{upstream_commit=$pin} -Action {
-        try {
-            $cargoTarget = Join-Path $root 'build/core/target'
-            & cargo run --release --quiet --manifest-path "$root/build/core/Cargo.toml" --target-dir $cargoTarget --bin map-lexicon -- $data $temporary
-            if ($LASTEXITCODE) { throw 'SJLX lexicon compilation failed.' }
-            $item = Get-Item -LiteralPath $compiledLexicon -Force -ErrorAction SilentlyContinue
-            if (!$item) {
-                [IO.File]::Move($temporary, $compiledLexicon)
-            } elseif ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                throw "Refusing to replace a linked or non-file SJLX output: $compiledLexicon"
-            } elseif ((Get-FileHash -LiteralPath $compiledLexicon).Hash -ne (Get-FileHash -LiteralPath $temporary).Hash) {
-                # Windows denies replacement while any Engine or worker owns a mapping.
-                $archive = Join-Path $data '.deleted_files'
-                $null = New-Item -ItemType Directory -Path $archive -Force
-                $backup = Join-Path $archive "$compiledLexiconName-$([guid]::NewGuid().ToString('N')).previous"
-                [IO.File]::Replace($temporary, $compiledLexicon, $backup)
+    # Build the lexicon first, then its matching index. Publish each new file without
+    # truncating an existing read-only runtime mapping.
+    $images = @(
+        @{Name=$compiledLexiconName; Folder=$data; Tool='map-lexicon'; Arguments=@($data); Category='data.lexicon-binary'}
+        @{Name=$compiledIndexName; Folder=$modelFolder; Tool='map-predidx'; Arguments=@($data,$modelPath); Category='data.prediction-index'}
+    )
+    foreach ($image in $images) {
+        Invoke-Timed -Name "Compile and publish $($image.Name)" -Category $image.Category -Details @{upstream_commit=$pin} -Action {
+            $destination = Join-Path $image.Folder $image.Name
+            $temporary = Join-Path $image.Folder ".$($image.Name)-$([guid]::NewGuid().ToString('N')).stage"
+            $arguments = @($image.Arguments) + $temporary
+            try {
+                $cargoTarget = Join-Path $root 'build/core/target'
+                & cargo run --release --quiet --manifest-path "$root/build/core/Cargo.toml" --target-dir $cargoTarget --bin $image.Tool -- @arguments
+                if ($LASTEXITCODE) { throw "$($image.Name) compilation failed." }
+                $item = Get-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue
+                if (!$item) {
+                    [IO.File]::Move($temporary, $destination)
+                } elseif ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "Refusing to replace a linked or non-file output: $destination"
+                } elseif ((Get-FileHash -LiteralPath $destination).Hash -ne (Get-FileHash -LiteralPath $temporary).Hash) {
+                    $archive = Join-Path $image.Folder '.deleted_files'
+                    $null = New-Item -ItemType Directory -Path $archive -Force
+                    $backup = Join-Path $archive "$($image.Name)-$([guid]::NewGuid().ToString('N')).previous"
+                    [IO.File]::Replace($temporary, $destination, $backup)
+                }
+            } finally {
+                Preserve-Output $temporary
             }
-        } finally {
-            Preserve-Output $temporary
         }
     }
     Save-ContentCache -Root $root -ManifestPath $outputManifest -Key $inputKey -Paths $outputPaths

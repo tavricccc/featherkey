@@ -176,6 +176,7 @@ pub fn verified_package(package: &Path) -> Result<Vec<PathBuf>> {
         "data/models/builtin/trigram-chat.sjt3",
         "data/models/builtin/tinylm.sjtl",
         "data/models/builtin/colloquial.sjlm",
+        "data/models/builtin/predidx-core.sjpi",
         // Optional to the core (a missing file silently turns its feature off), so the package must
         // carry them, as upstream's check-app requires the image and digits.tsv.
         "data/lexicon-core.sjlx",
@@ -1222,10 +1223,11 @@ mod tests {
             fs::create_dir_all(version.join(folder)).unwrap();
         }
         let image = version.join("data/lexicon-core.sjlx");
+        let index = version.join("data/models/builtin/predidx-core.sjpi");
         let model = version.join("data/models/builtin/bigram.sjlm");
         let resident = version.join("tools/featherkey-core.exe");
         let dll = version.join("x64/Featherkey.dll");
-        for file in [&image, &model, &resident, &dll] {
+        for file in [&image, &index, &model, &resident, &dll] {
             fs::write(file, b"fixture").unwrap();
         }
         let hold = fs::OpenOptions::new()
@@ -1236,7 +1238,7 @@ mod tests {
         let mut left = Leftover::default();
         left.retire_version(&version).unwrap();
         assert_eq!((left.files, left.paths), (1, vec![version.clone()]));
-        assert!(image.exists() && model.exists() && resident.exists() && dll.exists());
+        assert!(image.exists() && index.exists() && model.exists() && resident.exists() && dll.exists());
         drop(hold);
 
         let mut left = Leftover::default();

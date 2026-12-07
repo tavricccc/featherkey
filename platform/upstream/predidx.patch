@@ -1,0 +1,3041 @@
+diff --git a/core/include/shanjie.h b/core/include/shanjie.h
+index cc5854b..a0ddbbc 100644
+--- a/core/include/shanjie.h
++++ b/core/include/shanjie.h
+@@ -62,6 +62,11 @@
+  *    The texts must stay: their sizes are compared, and shanjie_engine_load_lm and the reading table read them. While anything still holds the mapping
+  *    (the engine, or a handle that can outlive it: ShanjieShared, ShanjiePredJob, ShanjieRerankJob when it carries the colloquial
+  *    term), it must not be truncated or rewritten in place; replace it by rename. No function or parameter changes.
++ *  - data_dir may hold predidx-core.sjpi (the prediction index's always-on lexicon part precompiled,
++ *    docs/spec/prediction-index-binary.md): when it is not there, shanjie_engine_load_lm builds that part as before; when it is
++ *    there, shanjie_engine_load_lm maps it read-only, and any failed check, a binding that differs (lexicon-core.sjlx, the model
++ *    or the cap), or an always-on lexicon that was not mapped from lexicon-core.sjlx fails with 3 (never a build instead).
++ *    The mapping rules are the ones of lexicon-core.sjlx above. No function or parameter changes.
+  *  - data_dir must hold variant-order.tsv (docs/spec/decoder.md §2.3): `reading TAB less-typed spelling TAB more-typed spelling TAB source` rows that keep the
+  *    less-typed spelling's lexicon score below the more-typed one's (the candidate window and the decoder both follow; in the window a less-typed spelling
+  *    the user taught keeps its learned place). shanjie_engine_new / _new_packs read it into the lexicon: missing, unreadable, malformed, or a row naming a
+diff --git a/core/src/engine.rs b/core/src/engine.rs
+index 7ba19d0..4a21c72 100644
+--- a/core/src/engine.rs
++++ b/core/src/engine.rs
+@@ -1086,6 +1086,8 @@ pub struct Engine {
+     lex: Arc<Lexicon>,
+     /// Where `new` read the data from; `None` for `with_lexicon` engines (they cannot `load_lm`).
+     data_dir: Option<PathBuf>,
++    /// Why the last `load_lm` refused the data folder's `predidx-core.sjpi` (`None`: it did not).
++    predidx_error: Option<crate::predidx::PredidxError>,
+     lm: Option<LmState>,
+     profile: Profile,
+     /// Whether the table applies (default on; `set_demote`).
+@@ -1518,6 +1520,36 @@ pub fn set_lexicon_bin(path: Option<PathBuf>) {
+     *LEXICON_BIN.lock().unwrap_or_else(|e| e.into_inner()) = path;
+ }
+ 
++/// The precompiled core part of the prediction index in the data directory (docs/spec/prediction-index-binary.md): optional; when it is there
++/// `load_lm` maps it instead of building the tables, and a file that fails any check is a load failure, never the build.
++pub const PREDIDX_BIN_FILE: &str = crate::predidx::FILE;
++
++/// Evaluation only (`shanjie-eval --pred-row-dump --predidx-bin`, `shanjie-replay --predidx-bin`): the `.sjpi` every `load_lm` of this process
++/// maps instead of looking in the data directory. `None`: the data directory decides again.
++static PREDIDX_BIN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
++
++/// Evaluation only: sets the file of `PREDIDX_BIN` (call it before `load_lm`), like `set_lexicon_bin`.
++pub fn set_predidx_bin(path: Option<PathBuf>) {
++    *PREDIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()) = path;
++}
++
++/// Gives the freshly capped core `capped` (of the lexicon core `core`, with the model `lm`) its part of the prediction index from the data
++/// directory's `predidx-core.sjpi` (or the `set_predidx_bin` file), when there is one: the file is mapped and checked in full
++/// (`predidx::open`) before `predict_index` can build anything, so a refusal is an error here and never a panic or a silent build. No such
++/// file: `Ok`, and `predict_index` builds the tables as before. "No such file" is, as for the lexicon file, no directory entry at all: a
++/// dangling link is a file that fails to open. A lexicon built from the text with such a file there is refused (`LexiconNotMapped`).
++#[doc(hidden)]
++pub fn attach_predidx(core: &Lexicon, capped: &crate::lm::CappedCore, data_dir: &Path, lm: &Lm) -> Result<(), crate::predidx::PredidxError> {
++    let forced = PREDIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
++    let path = forced.clone().unwrap_or_else(|| data_dir.join(PREDIDX_BIN_FILE));
++    if forced.is_none() && matches!(std::fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
++        return Ok(());
++    }
++    let index = crate::predidx::open(&path, Arc::new(core.core_view()), lm, capped)?;
++    capped.set_index(index);
++    Ok(())
++}
++
+ /// The always-on lexicon of `data_dir` (see `load_lexicon_core_text`): mapped from `LEXICON_BIN_FILE` when the data directory has one (or from
+ /// the `set_lexicon_bin` file), held against this run's settings and the source files (`lexbin::open`); otherwise built from the text.
+ fn load_lexicon_core(data_dir: &Path, names: bool) -> Result<Lexicon, LoadError> {
+@@ -1805,6 +1837,19 @@ impl Engine {
+         self.lex.core_source()
+     }
+ 
++    /// Where the core part of this engine's prediction index came from (docs/spec/prediction-index-binary.md §5): `mmap` (a mapped
++    /// `predidx-core.sjpi`) or `text` (built by `load_lm`; also before any `load_lm`). An engine built from shared parts reports its source's.
++    /// The evaluation CLI, the replay and `pack_switch_bench` print it as `predidx: source=…`; the C ABI does not carry it.
++    pub fn predidx_source(&self) -> &'static str {
++        self.lm.as_ref().map_or("text", |st| st.capped.core().index_source())
++    }
++
++    /// Why the last `load_lm` (or the build from shared parts) refused `predidx-core.sjpi`; `None` when it did not fail for that. `load_lm`
++    /// itself answers `LoadFailed` as for every other file; this is for the tools' messages.
++    pub fn predidx_error(&self) -> Option<crate::predidx::PredidxError> {
++        self.predidx_error
++    }
++
+     /// The parts of this engine a new engine can reuse (docs/spec/c-abi.md §5.4): only `Arc`s are copied, nothing is read. `None` without a data
+     /// folder or an n-gram model (nothing to share). Owns no user input (no left context, composition, learner or candidates).
+     pub fn share(&self) -> Option<Shared> {
+@@ -1859,6 +1904,7 @@ impl Engine {
+         Engine {
+             lex,
+             data_dir: None,
++            predidx_error: None,
+             lm: None,
+             profile: Profile::Chat,
+             demote: true,
+@@ -2744,9 +2790,20 @@ impl Engine {
+         // The always-on part is capped once per model and shared (`Shared`); the packs' layer is capped here. Without a shared one the overlay words
+         // are read from overlay-add.tsv and names-add.tsv line by line, as bits of the core's word index (`stream_capping_word_bits`): the text
+         // is never held, and neither it nor the demote table is there when the reading table and the prediction index are built below.
++        // A shared capped core brings its part of the prediction index along (and where that came from); a new one gets the data folder's
++        // `predidx-core.sjpi` here, checked in full, before anything can build the tables (docs/spec/prediction-index-binary.md §5).
++        self.predidx_error = None;
+         let core = match shared.filter(|s| s.lex_core.same_core(&self.lex)) {
+             Some(s) => s.capped_core.clone(),
+-            None => Arc::new(capped_core_streamed(&self.lex.core_view(), dir, &lm, Some(&demote))?),
++            None => {
++                let view = self.lex.core_view();
++                let core = capped_core_streamed(&view, dir, &lm, Some(&demote))?;
++                if let Err(e) = attach_predidx(&view, &core, dir, &lm) {
++                    self.predidx_error = Some(e);
++                    return Err(EngineError::LoadFailed);
++                }
++                Arc::new(core)
++            }
+         };
+         crate::lap!("capped_core");
+         let capped = CappedLexicon::layered(self.lex.clone(), core, &lm, Some(&demote)).ok_or(EngineError::LoadFailed)?;
+@@ -7725,7 +7782,7 @@ mod core_size {
+             ("ents", c.ents.n * std::mem::size_of::<crate::Ent>(), "map"),
+             ("colloq", c.colloq.n * std::mem::size_of::<crate::Reading>(), "map"),
+             ("overlay_bits", c.overlay_bits.n * 8, "map"),
+-            ("key_pool", c.key_pool.len() * 4, "heap"),
++            ("key_pool", c.key_pool.n * 4, if c.is_mapped() { "map" } else { "heap" }),
+             ("syl_names", names(&c.syl_names), "heap"),
+             ("syl_ids (estimate)", map_bytes(&c.syl_ids), "heap"),
+             ("colloq_syls (estimate)", map_bytes(&c.colloq_syls), "heap"),
+@@ -7739,11 +7796,56 @@ mod core_size {
+         }
+         let sum = |k: &str| rows.iter().filter(|r| r.2 == k).map(|r| r.1).sum::<usize>();
+         println!("core-size: mappable {} B {:.2} MiB, heap {} B {:.2} MiB, all {:.2} MiB", sum("map"), mib(sum("map")), sum("heap"), mib(sum("heap")), mib(sum("map") + sum("heap")));
+-        println!("core-size: counts readings {} ents {} main_ents {} by_word {} key_pool {} syl_names {} colloq {} colloq_syls {} words {} manual {} variants {} overlay_extra {} image {}", c.readings.n, c.ents.n, c.main_ents, c.by_word.n, c.key_pool.len(), c.syl_names.len(), c.colloq.n, c.colloq_syls.len(), c.words.n, c.manual.len(), c.variants.len(), c.overlay_extra.len(), c.image().len());
++        println!("core-size: counts readings {} ents {} main_ents {} by_word {} key_pool {} syl_names {} colloq {} colloq_syls {} words {} manual {} variants {} overlay_extra {} image {}", c.readings.n, c.ents.n, c.main_ents, c.by_word.n, c.key_pool.n, c.syl_names.len(), c.colloq.n, c.colloq_syls.len(), c.words.n, c.manual.len(), c.variants.len(), c.overlay_extra.len(), c.image().len());
+         // Invariant 18's self-check: whether every main entry has one character per syllable (then the check holds them to it).
+         let one_per = (0..c.n_readings()).all(|r| c.range(r).all(|p| c.word(p).chars().count() == c.reading(r).key_len as usize));
+         let longest = (0..c.main_ents).map(|p| c.ent(p).len).max().unwrap_or(0);
+         println!("core-size: every main entry one character per syllable {one_per}, longest main word {longest} B");
+         println!("core-size: tol built on the memory path (mask 29) {}", e.lex.tol.get().is_some());
+     }
++
++    /// Step 0 of the predidx contract: the bytes of every field of the core's part of the prediction index on the shipped data, the `words`
++    /// cache after 20 typed sentences, and how many (reading, word) pairs the always-on lexicon holds more than once.
++    #[test]
++    #[cfg_attr(debug_assertions, ignore = "loads the models")]
++    fn the_index_core_fields_of_the_shipped_data() {
++        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
++        let (dir, packs, lm) = (root.join("data/lexicon"), root.join("data/packs"), root.join("data/lm"));
++        let mut e = Engine::new_with_packs(&dir, Layout::Standard, Some((&packs, 29))).unwrap();
++        e.load_lm(&lm.join("bigram.sjlm")).unwrap();
++        let rows = std::fs::read_to_string(root.join("eval/dev/user-reported.txt")).unwrap();
++        let typable = |row: &&str| row.rsplit('|').next().unwrap().chars().all(|c| c == ' ' || Layout::Standard.key_of_symbol(c).is_some() || Layout::Standard.key_of_tone(c).is_some());
++        let rows: Vec<&str> = rows.lines().filter(typable).take(20).collect();
++        assert_eq!(rows.len(), 20);
++        for row in rows {
++            for syl in row.rsplit('|').next().unwrap().split(' ') {
++                let tone = syl.chars().find(|c| "ˊˇˋ˙".contains(*c));
++                for c in syl.chars().filter(|c| !"ˊˇˋ˙".contains(*c)) {
++                    e.key(Key::ch(Layout::Standard.key_of_symbol(c).unwrap(), 0)).unwrap();
++                }
++                e.key(tone.map_or(Key::new(KeyKind::Space), |t| Key::ch(Layout::Standard.key_of_tone(t).unwrap(), 0))).unwrap();
++            }
++            e.key(Key::new(KeyKind::Enter)).unwrap();
++        }
++        let st = e.lm.as_ref().unwrap();
++        let idx = st.capped.predict_index(&st.lm);
++        let mib = |b: usize| b as f64 / (1 << 20) as f64;
++        let fields = idx.field_bytes();
++        for (name, b, _) in &fields {
++            println!("index-core-size: {name} {b} B {:.2} MiB", mib(*b));
++        }
++        let mapped: usize = fields.iter().filter(|f| ["ents", "rd_to_lex", "by_prefix"].contains(&f.0)).map(|f| f.1).sum();
++        let (ents, rds, prefixes, bucket_len) = idx.field_counts();
++        println!("index-core-size: ents+rd_to_lex+by_prefix {mapped} B {:.2} MiB; counts ents {ents} rd_to_lex {rds} prefixes {prefixes} bucket positions {bucket_len}", mib(mapped));
++        let c = &*e.lex.core;
++        let mut dup = 0usize;
++        for r in 0..c.n_readings() {
++            let mut w: Vec<&str> = c.range(r).map(|p| c.word(p)).collect();
++            let n = w.len();
++            w.sort_unstable();
++            w.dedup();
++            dup += n - w.len();
++        }
++        println!("index-core-size: (reading, word) pairs listed more than once in the always-on lexicon {dup} (source {})", e.lexicon_source());
++    }
+ }
+diff --git a/core/src/lexbin.rs b/core/src/lexbin.rs
+index 47dd426..662c40f 100644
+--- a/core/src/lexbin.rs
++++ b/core/src/lexbin.rs
+@@ -390,7 +390,8 @@ pub(crate) fn decode(bytes: CoreBytes) -> R<Core> {
+     let syl_ids: HashMap<String, u32> = syl_names.iter().enumerate().map(|(i, n)| (n.clone(), i as u32)).collect();
+     let colloq_syls: HashMap<String, u32> = colloq_names.iter().enumerate().map(|(i, n)| (n.clone(), (syl_names.len() + i) as u32)).collect();
+     // A repeated name leaves the map shorter than the list: `Core::validate` refuses it (invariants 5, 6).
+-    let key_pool: Box<[u32]> = sec(SEG_KEY_POOL).chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
++    // The key pool is read in place (`Core::key_of`): nothing of it is copied to the heap.
++    let key_pool = tab(SEG_KEY_POOL);
+     let readings = tab(SEG_READINGS);
+     let max_len = (0..readings.n).map(|i| le32(b, readings.off + i * 12 + 4) as usize).max().unwrap_or(0);
+     let manual_strs = strings(sec(SEG_MANUAL), LexbinError::Manual, 2 * MAX_MANUAL, usize::MAX)?;
+@@ -492,12 +493,12 @@ impl Core {
+                 if r.key_len == 0 || r.key_len as usize > MAX_KEY_LEN {
+                     return Err(E::KeyLen);
+                 }
+-                if r.key_off as u64 != key_at || key_at + r.key_len as u64 > self.key_pool.len() as u64 {
++                if r.key_off as u64 != key_at || key_at + r.key_len as u64 > self.key_pool.n as u64 {
+                     return Err(E::KeyPool);
+                 }
+                 key_at += r.key_len as u64;
+                 let key = self.key_of(&r);
+-                if key.iter().any(|&k| k as usize >= max_id) {
++                if key.iter().any(|k| k as usize >= max_id) {
+                     return Err(E::KeyIds);
+                 }
+                 if prev.is_some_and(|p| self.key_of(&p) >= key) {
+@@ -509,7 +510,7 @@ impl Core {
+         };
+         walk(self.readings.n, &|i| self.reading(i), s)?;
+         walk(self.colloq.n, &|i| self.colloq_reading(i), s + c)?;
+-        if key_at != self.key_pool.len() as u64 {
++        if key_at != self.key_pool.n as u64 {
+             return Err(E::KeyPool);
+         }
+         let n = self.ents.n;
+@@ -604,7 +605,7 @@ impl Core {
+             return bad;
+         }
+         for (ri, row) in v {
+-            if *ri >= self.readings.n || row.less == row.more || self.key_of(&self.reading(*ri)) != self.ids(&row.reading).as_slice() {
++            if *ri >= self.readings.n || row.less == row.more || self.key_of(&self.reading(*ri)).cmp_ids(&self.ids(&row.reading)).is_ne() {
+                 return bad;
+             }
+         }
+@@ -631,7 +632,7 @@ impl Core {
+             max_len: self.max_len,
+             syl_ids: self.syl_ids.clone(),
+             syl_names: self.syl_names.clone(),
+-            key_pool: self.key_pool.to_vec(),
++            key_pool: (0..self.key_pool.n).map(|i| le32(self.b(), self.key_pool.off + i * 4)).collect(),
+             readings: (0..self.readings.n).map(|i| self.reading(i)).collect(),
+             ents: (0..self.ents.n).map(|p| self.ent(p)).collect(),
+             words,
+diff --git a/core/src/lib.rs b/core/src/lib.rs
+index 9b96411..1fb8193 100644
+--- a/core/src/lib.rs
++++ b/core/src/lib.rs
+@@ -18,6 +18,7 @@ mod mmap;
+ #[cfg(feature = "phase-timing")]
+ pub mod phase;
+ pub mod predict;
++pub mod predidx;
+ pub mod reading;
+ pub mod tinylm;
+ pub mod tone3;
+@@ -166,14 +167,14 @@ struct Tab {
+ }
+ 
+ /// The always-on lexicon, read-only and shared (`CoreParts` is what it holds). The large tables (`readings`, `ents`, the string pool `words`,
+-/// `by_word`, `colloq`, `overlay_bits`) stay in the image and each element is decoded little-endian where it is read; the syllable tables, the
+-/// key pool and the small tables are decoded to the heap when the core is made (docs/spec/lexicon-binary.md §5).
++/// `by_word`, `colloq`, `overlay_bits`, the key pool) stay in the image and each element is decoded little-endian where it is read; the syllable
++/// tables and the small tables are decoded to the heap when the core is made (docs/spec/lexicon-binary.md §5).
+ struct Core {
+     bytes: CoreBytes,
+     max_len: usize,
+     syl_ids: HashMap<String, u32>,
+     syl_names: Vec<String>,
+-    key_pool: Box<[u32]>,
++    key_pool: Tab,
+     readings: Tab,
+     ents: Tab,
+     words: Tab,
+@@ -190,6 +191,52 @@ struct Core {
+     meta: lexbin::Meta,
+ }
+ 
++/// The key of a reading: its syllable ids, each read little-endian from the 4 bytes it has in the image's key pool (or the layer's), where it is
++/// used. No `unsafe` and no reinterpreted slice: the bytes need no alignment. Two keys, or a key and a list of ids, compare by the decoded
++/// numbers in order (the bytes of an id above 255 do not sort like the number), which is the order the readings are sorted in.
++#[derive(Clone, Copy, Debug)]
++pub(crate) struct KeyIds<'a>(&'a [[u8; 4]]);
++
++impl<'a> KeyIds<'a> {
++    /// The key in `bytes` (4 per id; a tail shorter than 4 is not read).
++    fn of(bytes: &'a [u8]) -> KeyIds<'a> {
++        KeyIds(bytes.as_chunks::<4>().0)
++    }
++    #[inline]
++    pub(crate) fn len(self) -> usize {
++        self.0.len()
++    }
++    #[inline]
++    pub(crate) fn first(self) -> Option<u32> {
++        self.0.first().map(|b| u32::from_le_bytes(*b))
++    }
++    #[inline]
++    pub(crate) fn iter(self) -> impl DoubleEndedIterator<Item = u32> + ExactSizeIterator + Clone + 'a {
++        self.0.iter().map(|b| u32::from_le_bytes(*b))
++    }
++    #[inline]
++    pub(crate) fn cmp_ids(self, ids: &[u32]) -> std::cmp::Ordering {
++        self.iter().cmp(ids.iter().copied())
++    }
++}
++
++impl PartialEq for KeyIds<'_> {
++    fn eq(&self, o: &Self) -> bool {
++        self.0 == o.0
++    }
++}
++impl Eq for KeyIds<'_> {}
++impl PartialOrd for KeyIds<'_> {
++    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
++        Some(self.cmp(o))
++    }
++}
++impl Ord for KeyIds<'_> {
++    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
++        self.iter().cmp(o.iter())
++    }
++}
++
+ /// `slice::binary_search_by` over the indices `0..n` (a table read in place is no slice). The keys it is used on are unique, so the answer is
+ /// the one `binary_search_by` gives.
+ fn search(n: usize, cmp: impl Fn(usize) -> std::cmp::Ordering) -> Result<usize, usize> {
+@@ -215,6 +262,47 @@ fn partition(n: usize, pred: impl Fn(usize) -> bool) -> usize {
+     lo
+ }
+ 
++/// Reading `i` of the table `t` of the image `b`.
++#[inline]
++fn reading_at(b: &[u8], t: Tab, i: usize) -> Reading {
++    let at = t.off + i * 12;
++    Reading { key_off: le32(b, at), key_len: le32(b, at + 4), start: le32(b, at + 8) }
++}
++
++/// The key of `r`, read in place from the key pool of the image `b`; empty for a range outside the pool (a validated image has none).
++#[inline]
++fn key_at<'a>(b: &'a [u8], key_pool: Tab, r: &Reading) -> KeyIds<'a> {
++    let (off, len) = (r.key_off as usize, r.key_len as usize);
++    if off + len > key_pool.n {
++        return KeyIds(&[]);
++    }
++    KeyIds::of(b.get(key_pool.off + off * 4..key_pool.off + (off + len) * 4).unwrap_or(&[]))
++}
++
++/// The keys of a lexicon's readings (`Lexicon::keys`), with where they are (the image's bytes, the two tables, the layer) found once: a scan
++/// that reads a key per entry (`predict::tiered`) pays for the walk from the lexicon to its image once, not at every entry.
++#[derive(Clone, Copy)]
++pub(crate) struct Keys<'a> {
++    b: &'a [u8],
++    readings: Tab,
++    key_pool: Tab,
++    layer: Option<&'a Layer>,
++}
++
++impl<'a> Keys<'a> {
++    /// The key of reading `r` (`Lexicon::key_of`).
++    #[inline]
++    pub(crate) fn key_of(&self, r: usize) -> KeyIds<'a> {
++        if r < self.readings.n {
++            key_at(self.b, self.key_pool, &reading_at(self.b, self.readings, r))
++        } else {
++            let l = self.layer.expect("a layer reading index");
++            let x = &l.readings[r - self.readings.n];
++            KeyIds(&l.key_pool[x.key_off as usize..(x.key_off + x.key_len) as usize])
++        }
++    }
++}
++
+ /// Little-endian reads; a range past the end reads as zeros (a validated image never asks for one).
+ #[inline]
+ fn le32(b: &[u8], at: usize) -> u32 {
+@@ -234,7 +322,8 @@ struct Layer {
+     /// space, `Core::colloq_syls`), and every syllable name (the core's, then these) when there is one.
+     syl_ids: HashMap<String, u32>,
+     syl_names: Vec<String>,
+-    key_pool: Vec<u32>,
++    /// The keys of `readings`, each id as its 4 little-endian bytes (what `KeyIds` reads, like the core's pool).
++    key_pool: Vec<[u8; 4]>,
+     /// The readings only the packs have, sorted by syllable ids; `start` is an offset into `ents`.
+     readings: Vec<Reading>,
+     /// The core readings this layer replaces: (core reading index, start in `ents`, entry count), sorted by reading index; their entries come first in `ents`.
+@@ -890,8 +979,7 @@ impl Core {
+     }
+     #[inline]
+     fn reading_in(&self, t: Tab, i: usize) -> Reading {
+-        let (b, at) = (self.b(), t.off + i * 12);
+-        Reading { key_off: le32(b, at), key_len: le32(b, at + 4), start: le32(b, at + 8) }
++        reading_at(self.b(), t, i)
+     }
+     #[inline]
+     fn reading(&self, i: usize) -> Reading {
+@@ -933,14 +1021,16 @@ impl Core {
+         let e = self.ent(p);
+         self.pool_str(e.off, e.len)
+     }
+-    fn key_of(&self, r: &Reading) -> &[u32] {
+-        self.key_pool.get(r.key_off as usize..r.key_off as usize + r.key_len as usize).unwrap_or(&[])
++    /// The key of `r`, read in place from the image's key pool; empty for a range outside the pool (a validated image has none).
++    #[inline]
++    fn key_of(&self, r: &Reading) -> KeyIds<'_> {
++        key_at(self.b(), self.key_pool, r)
+     }
+     fn ids(&self, syls: &[String]) -> Vec<u32> {
+         syls.iter().map(|s| self.syl_ids.get(s).copied().unwrap_or(u32::MAX)).collect()
+     }
+     fn find(&self, ids: &[u32]) -> Option<usize> {
+-        search(self.readings.n, |i| self.key_of(&self.reading(i)).cmp(ids)).ok()
++        search(self.readings.n, |i| self.key_of(&self.reading(i)).cmp_ids(ids)).ok()
+     }
+     fn range(&self, r: usize) -> std::ops::Range<usize> {
+         let end = if r + 1 < self.readings.n { self.reading(r + 1).start as usize } else { self.main_ents };
+@@ -1090,8 +1180,8 @@ impl Lexicon {
+                 e += 1;
+             }
+             let k = key(order[s]);
+-            rp = gallop(rp, core.n_readings(), |i| core.key_of(&core.reading(i)) < k);
+-            if rp < core.n_readings() && core.key_of(&core.reading(rp)) == k {
++            rp = gallop(rp, core.n_readings(), |i| core.key_of(&core.reading(i)).cmp_ids(k).is_lt());
++            if rp < core.n_readings() && core.key_of(&core.reading(rp)).cmp_ids(k).is_eq() {
+                 over.insert(rp, order[s..e].to_vec());
+             } else {
+                 fresh.push(&order[s..e]);
+@@ -1168,7 +1258,7 @@ impl Lexicon {
+         for g in fresh {
+             let k = key(g[0]);
+             l.readings.push(Reading { key_off: l.key_pool.len() as u32, key_len: k.len() as u32, start: l.ents.len() as u32 });
+-            l.key_pool.extend_from_slice(k);
++            l.key_pool.extend(k.iter().map(|i| i.to_le_bytes()));
+             let h = key_hash(k);
+             l.filter[h / 64] |= 1 << (h % 64);
+             max_len = max_len.max(k.len());
+@@ -1359,6 +1449,12 @@ impl Lexicon {
+     pub fn core_source(&self) -> &'static str {
+         if self.core.is_mapped() { "mmap" } else { "text" }
+     }
++    /// The content hash in the header of the `lexicon-core.sjlx` this lexicon's core is mapped from; `None` for a core built from the text
++    /// (its in-memory image has no hash). What `predidx-core.sjpi` is bound to.
++    pub(crate) fn core_image_hash(&self) -> Option<[u8; 32]> {
++        let b = self.core.b();
++        self.core.is_mapped().then(|| b.get(lexbin::HASH_AT..lexbin::HASH_AT + 32).and_then(|h| h.try_into().ok())).flatten()
++    }
+     /// The reading indices whose entries are the layer's: the core readings it replaces, then its own.
+     pub(crate) fn layer_readings(&self) -> impl Iterator<Item = usize> + '_ {
+         let rc = self.core.n_readings();
+@@ -1391,15 +1487,14 @@ impl Lexicon {
+     pub(crate) fn n_readings(&self) -> usize {
+         self.core.n_readings() + self.layer.as_ref().map_or(0, |l| l.readings.len())
+     }
+-    pub(crate) fn key_of(&self, r: usize) -> &[u32] {
+-        let rc = self.core.n_readings();
+-        if r < rc {
+-            self.core.key_of(&self.core.reading(r))
+-        } else {
+-            let l = self.layer.as_ref().expect("a layer reading index");
+-            let x = &l.readings[r - rc];
+-            &l.key_pool[x.key_off as usize..(x.key_off + x.key_len) as usize]
+-        }
++    #[inline]
++    pub(crate) fn key_of(&self, r: usize) -> KeyIds<'_> {
++        self.keys().key_of(r)
++    }
++    /// The keys of this lexicon's readings, for a loop that reads many (`Keys`).
++    #[inline]
++    pub(crate) fn keys(&self) -> Keys<'_> {
++        Keys { b: self.core.b(), readings: self.core.readings, key_pool: self.core.key_pool, layer: self.layer.as_ref() }
+     }
+     pub(crate) fn syl_names(&self) -> &[String] {
+         match &self.layer {
+@@ -1416,8 +1511,8 @@ impl Lexicon {
+             return Some(r);
+         }
+         let l = self.layer.as_ref().filter(|l| bit(&l.filter, key_hash(ids)))?;
+-        let at = |x: &Reading| &l.key_pool[x.key_off as usize..(x.key_off + x.key_len) as usize];
+-        l.readings.binary_search_by(|x| at(x).cmp(ids)).ok().map(|i| self.core.n_readings() + i)
++        let at = |x: &Reading| KeyIds(&l.key_pool[x.key_off as usize..(x.key_off + x.key_len) as usize]);
++        l.readings.binary_search_by(|x| at(x).cmp_ids(ids)).ok().map(|i| self.core.n_readings() + i)
+     }
+     pub(crate) fn range(&self, r: usize) -> std::ops::Range<usize> {
+         let (c, n) = (&self.core, self.core.n_ents());
+@@ -1442,7 +1537,7 @@ impl Lexicon {
+         let c = &self.core;
+         // The core's own two syllable numberings: a syllable that only a pack has is no syllable of a colloquial row.
+         let ids: Vec<u32> = syls.iter().map(|s| c.syl_ids.get(s).or_else(|| c.colloq_syls.get(s)).copied().unwrap_or(u32::MAX)).collect();
+-        let i = search(c.n_colloq(), |i| c.key_of(&c.colloq_reading(i)).cmp(&ids)).ok()?;
++        let i = search(c.n_colloq(), |i| c.key_of(&c.colloq_reading(i)).cmp_ids(&ids)).ok()?;
+         Some(c.colloq_range_of(i))
+     }
+     /// Whether `w` came in through overlay-add.tsv or an enabled pack and mcbpmf-data.txt lacks it: the words the colloquial term's k counts
+@@ -1462,7 +1557,7 @@ impl Lexicon {
+         let c = &self.core;
+         let name = |s: u32| c.syl_names.get(s as usize).cloned().or_else(|| c.colloq_syls.iter().find(|&(_, &i)| i == s).map(|(n, _)| n.clone())).expect("a colloquial syllable");
+         let mut rows: Vec<(Vec<String>, String)> = self.colloq_ranges().enumerate().flat_map(|(i, range)| {
+-            let key: Vec<String> = c.key_of(&c.colloq_reading(i)).iter().map(|&s| name(s)).collect();
++            let key: Vec<String> = c.key_of(&c.colloq_reading(i)).iter().map(name).collect();
+             range.map(move |p| (key.clone(), self.word(p).to_string()))
+         }).collect();
+         // By the readings' text (the readings are in the order of their syllable numbers, which differ by design); a reading's own rows keep their order.
+@@ -1519,7 +1614,8 @@ impl Lexicon {
+             _ => c.word(c.by_word_at(wix) as usize),
+         }
+     }
+-    pub(crate) fn reading_syl_ids(&self, r: usize) -> &[u32] {
++    #[inline]
++    pub(crate) fn reading_syl_ids(&self, r: usize) -> KeyIds<'_> {
+         self.key_of(r)
+     }
+     /// The number of distinct words of the core (the length of the core's word bits, `CapMask`).
+@@ -1543,7 +1639,7 @@ impl Lexicon {
+     }
+     /// The one-syllable readings: (syllable id, entry positions).
+     pub(crate) fn single_readings(&self) -> impl Iterator<Item = (u32, std::ops::Range<usize>)> + '_ {
+-        (0..self.n_readings()).filter(|&r| self.key_of(r).len() == 1).map(|r| (self.key_of(r)[0], self.range(r)))
++        (0..self.n_readings()).filter_map(|r| Some((self.key_of(r).first().filter(|_| self.key_of(r).len() == 1)?, self.range(r))))
+     }
+     /// The word and the file score of the entry at `p`.
+     pub(crate) fn entry(&self, p: usize) -> (&str, f64) {
+@@ -1849,7 +1945,7 @@ impl Lexicon {
+     /// The syllables of reading `r` (`0..reading_count()`), for the exhaustive clean-typing test of docs/spec/english-mixed.md §13.1.
+     #[doc(hidden)]
+     pub fn reading_syllables(&self, r: usize) -> Vec<&str> {
+-        self.key_of(r).iter().map(|&i| self.syl_names()[i as usize].as_str()).collect()
++        self.key_of(r).iter().map(|i| self.syl_names()[i as usize].as_str()).collect()
+     }
+     /// Sorted (word, score) list of one reading; empty when the reading is unknown.
+     pub fn entries(&self, key: &[String]) -> Vec<(&str, f64)> {
+@@ -1867,7 +1963,7 @@ impl Lexicon {
+     /// by_word[word]: the winning reading and score.
+     pub fn word_info(&self, word: &str) -> Option<(Syls, f64)> {
+         let p = self.winner(word)?;
+-        Some((self.key_of(self.reading_of(p)).iter().map(|&i| self.syl_names()[i as usize].clone()).collect(), self.ent(p).score))
++        Some((self.key_of(self.reading_of(p)).iter().map(|i| self.syl_names()[i as usize].clone()).collect(), self.ent(p).score))
+     }
+ 
+     /// Score of the row (`syl`, `word`) of the one-syllable reading `syl`: the largest over duplicate rows (a reading's entries are sorted
+diff --git a/core/src/lm.rs b/core/src/lm.rs
+index 0194f89..74de5e3 100644
+--- a/core/src/lm.rs
++++ b/core/src/lm.rs
+@@ -765,6 +765,29 @@ impl Lm {
+         None
+     }
+ 
++    /// `word_id` of each of `words` (`u32::MAX`: not in the model), in their order. Words that come ascending by their bytes (a lexicon's
++    /// words by number) cost one walk of the vocabulary together: the ids from 2 on are strictly ascending by bytes (`parse` checks it), so a
++    /// word at or above every word before it has its id at or after where the walk stands. A word below an earlier one, or a sentence
++    /// marker, is looked up by `word_id` itself.
++    pub(crate) fn word_ids<'a>(&self, words: impl Iterator<Item = &'a str>) -> Vec<u32> {
++        let raw: &[u8] = &self.raw;
++        let word = |j: usize| &raw[self.voff[j] as usize + 2..self.voff[j + 1] as usize];
++        let (mut j, mut top) = (2usize, &b""[..]);
++        words
++            .map(|w| {
++                let wb = w.as_bytes();
++                if wb < top || w == "<s>" || w == "</s>" {
++                    return self.word_id(w).unwrap_or(u32::MAX);
++                }
++                top = wb;
++                while j < self.v && word(j) < wb {
++                    j += 1;
++                }
++                if j < self.v && word(j) == wb { j as u32 } else { u32::MAX }
++            })
++            .collect()
++    }
++
+     fn ctx_of(&self, id: Option<u32>) -> Ctx {
+         let idx = id.and_then(|id| {
+             LeU32Slice(&self.raw[self.ctx_id_off..self.ctx_id_off + 4 * self.c]).binary_search(&id).ok()
+@@ -1139,6 +1162,17 @@ pub struct CappedCore {
+     built_for: (u64, usize, usize),
+ }
+ 
++/// The bytes `CappedCore::cap_bits_sha256` hashes.
++pub(crate) fn cap_bits_bytes(overlay: &[u64], pack: &[u64], ceil: &[u64]) -> Vec<u8> {
++    let mut out = Vec::with_capacity(27 + (overlay.len() + pack.len() + ceil.len()) * 8);
++    for (tag, bits) in [(1u8, overlay), (2, pack), (3, ceil)] {
++        out.push(tag);
++        out.extend_from_slice(&(bits.len() as u64).to_le_bytes());
++        bits.iter().for_each(|w| out.extend_from_slice(&w.to_le_bytes()));
++    }
++    out
++}
++
+ /// The capped entries of the lexicon's layer, laid out like `Lexicon::layer_ents` (each reading re-sorted by the capped score).
+ #[derive(Default)]
+ struct CappedLayer {
+@@ -1428,6 +1462,39 @@ fn sort_packs(base: &Lexicon, packs: &mut Vec<(u32, u32)>) {
+ }
+ 
+ impl CappedCore {
++    /// The core's part of the prediction index built from this capped core; `base` is the core view it was capped on.
++    pub(crate) fn index_core(&self, base: Arc<Lexicon>, lm: &Lm) -> crate::predict::IndexCore {
++        crate::predict::IndexCore::new(base, |lex, r| main_list(lex, self, None, r, lm), lm)
++    }
++
++    /// Puts a core part of the prediction index that was read from a mapped file where `predict_index` would build one (`Engine::install_lm`,
++    /// before the first `predict_index`). False when there is one already (it is kept).
++    pub(crate) fn set_index(&self, index: crate::predict::IndexCore) -> bool {
++        self.index.set(Arc::new(index)).is_ok()
++    }
++
++    /// Where the core part of the prediction index came from: `mmap` (a mapped `predidx-core.sjpi`, `engine::attach_predidx`) or `text`
++    /// (built, or not built yet).
++    pub fn index_source(&self) -> &'static str {
++        self.index().map_or("text", |i| i.source())
++    }
++
++    /// The core part of the prediction index, when it is there already.
++    pub(crate) fn index(&self) -> Option<&Arc<crate::predict::IndexCore>> {
++        self.index.get()
++    }
++
++    pub(crate) fn unseen_ceil(&self) -> Option<f64> {
++        self.unseen_ceil
++    }
++
++    /// SHA-256 over the three capping bit vectors (`overlay_bits`, `pack_bits`, `ceil_bits`, in this order): for each, one tag byte (1, 2, 3),
++    /// its length in words as a little-endian u64, then its words little-endian. What `predidx-core.sjpi` binds (docs/spec/prediction-index-binary.md
++    /// §2): the bits say which entries the cap treated as overlay words, so any change to overlay-add.tsv, names-add.tsv, the pack rows of a
++    /// one-text lexicon or the evaluation CLI's extra rows that moves a score changes this value.
++    pub(crate) fn cap_bits_sha256(&self) -> [u8; 32] {
++        crate::eval::sha256(&cap_bits_bytes(&self.overlay_bits, &self.pack_bits, &self.ceil_bits))
++    }
+     /// The core of `base` (which has no layer) capped: every word of `overlay`'s second column at its corpus frequency, the rows of `pack_text`
+     /// (only when the core itself was parsed with pack rows) by their tag, as `CappedLexicon::with_packs_ceil` says. A row of the demotion table that
+     /// names no entry is `found[i] == false`.
+@@ -1571,7 +1638,7 @@ impl CappedLexicon {
+ 
+     /// The core's part of the prediction index, built from the capped core.
+     pub(crate) fn index_core(&self, lm: &Lm) -> crate::predict::IndexCore {
+-        crate::predict::IndexCore::new(Arc::new(self.base.core_view()), |lex, r| main_list(lex, &self.core, None, r, lm), lm)
++        self.core.index_core(Arc::new(self.base.core_view()), lm)
+     }
+ 
+     /// The constructor without packs (`with_packs` is the one with them). `overlay` is the text of overlay-add.tsv; every word in its second
+@@ -1675,7 +1742,7 @@ impl CappedLexicon {
+         let core = self.core.legal.get_or_init(|| {
+             let cv = self.base.core_view();
+             let strs = |r: usize| -> (Vec<&str>, Vec<(&str, f64)>) {
+-                (cv.key_of(r).iter().map(|&i| cv.syl_names()[i as usize].as_str()).collect(), main_list(&cv, &self.core, None, r, lm).into_iter().map(|e| (cv.str_at(e.off, e.len), e.score)).collect())
++                (cv.key_of(r).iter().map(|i| cv.syl_names()[i as usize].as_str()).collect(), main_list(&cv, &self.core, None, r, lm).into_iter().map(|e| (cv.str_at(e.off, e.len), e.score)).collect())
+             };
+             Arc::new(crate::digits::Legal::new((0..cv.n_readings()).map(strs)))
+         });
+@@ -1755,7 +1822,7 @@ impl CappedLexicon {
+     }
+ 
+     fn reading_strs(&self, r: usize, lm: &Lm) -> (Vec<&str>, Vec<(&str, f64)>) {
+-        let key = self.base.key_of(r).iter().map(|&i| self.base.syl_names()[i as usize].as_str()).collect();
++        let key = self.base.key_of(r).iter().map(|i| self.base.syl_names()[i as usize].as_str()).collect();
+         (key, self.main_list(r, lm).into_iter().map(|e| (self.base.str_at(e.off, e.len), e.score)).collect())
+     }
+ 
+@@ -2522,7 +2589,7 @@ pub fn decode_from_fuzzy_scored<'a>(
+ }
+ 
+ #[cfg(test)]
+-mod tests {
++pub(crate) mod tests {
+     use super::test_tri as tri_bytes;
+     use super::*;
+     use crate::Lexicon;
+@@ -3115,7 +3182,7 @@ mod tests {
+ 
+     /// A model file from vocabulary (ids from 0; `<s>`, `</s>`, then the words in byte order), unigram counts and
+     /// contexts `(id, total, [(next id, count)])` sorted by id. N 20, `</s>` total 4, D 0.75.
+-    fn lm_bytes(words: &[&str], uni: &[u64], ctxs: &[(u32, u64, &[(u32, u32)])]) -> Vec<u8> {
++    pub(crate) fn lm_bytes(words: &[&str], uni: &[u64], ctxs: &[(u32, u64, &[(u32, u32)])]) -> Vec<u8> {
+         let mut b = b"SJLM0001".to_vec();
+         b.extend((words.len() as u32).to_le_bytes());
+         b.extend(20u64.to_le_bytes());
+diff --git a/core/src/predict.rs b/core/src/predict.rs
+index 042ca39..55ec06d 100644
+--- a/core/src/predict.rs
++++ b/core/src/predict.rs
+@@ -5,7 +5,8 @@
+ use crate::digits::DigitTable;
+ use crate::english_next::Followers;
+ use crate::lm::{CappedLexicon, Lm, Scoring};
+-use crate::Lexicon;
++use crate::predidx::Image;
++use crate::{KeyIds, Lexicon};
+ use std::sync::Arc;
+ use std::collections::{HashMap, HashSet};
+ use std::cmp::Ordering;
+@@ -67,13 +68,14 @@ pub fn parse_units(s: &str) -> Option<Vec<Unit>> {
+         .collect()
+ }
+ 
+-struct Syl {
+-    chars: Vec<char>,
++#[derive(PartialEq, Debug)]
++pub(crate) struct Syl {
++    pub(crate) chars: Vec<char>,
+     tone: Option<char>,
+ }
+ 
+ /// predict.py `parse_syl`; a syllable without zhuyin characters is None.
+-fn parse_syl(s: &str) -> Option<Syl> {
++pub(crate) fn parse_syl(s: &str) -> Option<Syl> {
+     let mut chars: Vec<char> = s.chars().collect();
+     let tone = if chars.last().is_some_and(|c| TONES.contains(c)) {
+         chars.pop()
+@@ -120,29 +122,256 @@ fn syl_in<'a>(core: &'a [Option<Syl>], layer: &'a [Option<Syl>], s: u32) -> Opti
+ }
+ 
+ /// `syl` is the index's syllable table (`Index::syl`); an index only lists readings without a zhuyin-less syllable, so every slot a reading names is `Some`.
+-fn compat_prefix<'a>(units: &[Unit], syls: &[u32], syl: impl Fn(u32) -> Option<&'a Syl>) -> bool {
++fn compat_prefix<'a>(units: &[Unit], syls: KeyIds, syl: impl Fn(u32) -> Option<&'a Syl>) -> bool {
+     let Some((_, init)) = units.split_last() else { return false };
+-    syls.len() >= units.len() && init.iter().all(|u| u.done) && units.iter().zip(syls).all(|(u, &s)| syl(s).is_some_and(|y| unit_ok(u, y)))
++    syls.len() >= units.len() && init.iter().all(|u| u.done) && units.iter().zip(syls.iter()).all(|(u, s)| syl(s).is_some_and(|y| unit_ok(u, y)))
+ }
+ 
+-fn compat_abbr<'a>(units: &[Unit], syls: &[u32], syl: impl Fn(u32) -> Option<&'a Syl>) -> bool {
+-    !units.is_empty() && syls.len() == units.len() && units.iter().all(|u| !u.done) && units.iter().zip(syls).all(|(u, &s)| syl(s).is_some_and(|y| unit_ok(u, y)))
++fn compat_abbr<'a>(units: &[Unit], syls: KeyIds, syl: impl Fn(u32) -> Option<&'a Syl>) -> bool {
++    !units.is_empty() && syls.len() == units.len() && units.iter().all(|u| !u.done) && units.iter().zip(syls.iter()).all(|(u, s)| syl(s).is_some_and(|y| unit_ok(u, y)))
+ }
+ 
+ /// One lexicon entry of the index, 24 bytes with no padding on 32-bit and 64-bit targets (all fields are full `f64`/`u32`, nothing is packed).
+-struct Ent {
+-    lp: f64,
++#[derive(Clone, Copy, PartialEq, Debug)]
++pub(crate) struct Ent {
++    pub(crate) lp: f64,
+     /// Id in the language model (u32::MAX: not in it).
+-    wid: u32,
++    pub(crate) wid: u32,
+     /// The word's dense id, `Lexicon::find_wix` (equal for equal words): in the core's part also its sort rank, the core's `by_word` being
+     /// sorted by the word's bytes. The layer's words are numbered after the core's and are not in byte order across the two parts.
+-    wix: u32,
++    pub(crate) wix: u32,
+     /// Reading number in the entry's part; a part numbers its readings in the order of their `-`-joined text, so it is also the reading's sort
+     /// rank inside the part (`rd_to_lex` maps it back).
+-    rd: u32,
+-    wlen: u32,
++    pub(crate) rd: u32,
++    pub(crate) wlen: u32,
+ }
+ const _: () = assert!(std::mem::size_of::<Ent>() == 24 && std::mem::align_of::<Ent>() == 8);
++/// An entry's bytes in `predidx-core.sjpi` (docs/spec/prediction-index-binary.md §3): `lp` (f64 bits), `wid`, `wix`, `rd`, `wlen`, little-endian.
++pub(crate) const ENT_BYTES: usize = 24;
++
++impl Ent {
++    pub(crate) fn to_le(self) -> [u8; ENT_BYTES] {
++        let mut b = [0; ENT_BYTES];
++        b[..8].copy_from_slice(&self.lp.to_bits().to_le_bytes());
++        for (i, v) in [self.wid, self.wix, self.rd, self.wlen].into_iter().enumerate() {
++            b[8 + i * 4..12 + i * 4].copy_from_slice(&v.to_le_bytes());
++        }
++        b
++    }
++    #[inline]
++    fn from_le(b: &[u8; ENT_BYTES]) -> Ent {
++        let u = |at: usize| u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
++        Ent { lp: f64::from_bits(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])), wid: u(8), wix: u(12), rd: u(16), wlen: u(20) }
++    }
++}
++
++/// The index order of two entries of one part: (-lp, word length, reading, word). Shared by the build (the sort) and by the check of a mapped file.
++pub(crate) fn ent_order(a: &Ent, b: &Ent) -> Ordering {
++    b.lp.partial_cmp(&a.lp).unwrap_or(Ordering::Equal).then(a.wlen.cmp(&b.wlen)).then(a.rd.cmp(&b.rd)).then(a.wix.cmp(&b.wix))
++}
++
++/// The entries of the core's part: built on the heap, or the `ents` section of a mapped `predidx-core.sjpi`, each entry decoded little-endian
++/// where it is read (no `unsafe`, no reinterpreted slice). The mapped arm holds the image and takes its slice at every access.
++pub(crate) enum Ents {
++    Built(Vec<Ent>),
++    Mapped { image: Arc<Image>, off: usize, n: usize },
++}
++
++impl Ents {
++    #[inline]
++    pub(crate) fn len(&self) -> usize {
++        match self {
++            Ents::Built(v) => v.len(),
++            Ents::Mapped { n, .. } => *n,
++        }
++    }
++    /// Entry `i`; panics past the end, like a slice.
++    #[inline]
++    pub(crate) fn get(&self, i: usize) -> Ent {
++        self.view().get(i)
++    }
++    /// Every entry, with where they are found once (`EntsView`).
++    #[inline]
++    pub(crate) fn view(&self) -> EntsView<'_> {
++        match self {
++            Ents::Built(v) => EntsView::Native(v),
++            Ents::Mapped { image, off, n } => EntsView::Le(image[*off..off + n * ENT_BYTES].as_chunks::<ENT_BYTES>().0),
++        }
++    }
++    pub(crate) fn iter(&self) -> impl Iterator<Item = Ent> + '_ {
++        let (built, mapped) = match self {
++            Ents::Built(v) => (Some(v.iter().copied()), None),
++            Ents::Mapped { image, off, n } => (None, Some(image[*off..off + n * ENT_BYTES].as_chunks::<ENT_BYTES>().0.iter().map(Ent::from_le))),
++        };
++        built.into_iter().flatten().chain(mapped.into_iter().flatten())
++    }
++}
++
++/// The entries of an `Ents`: native values, or the little-endian bytes of each. What a scan holds (`Merge`), so that an entry costs one bounds
++/// check and its decoding, not the walk from the index to the image again.
++#[derive(Clone, Copy)]
++pub(crate) enum EntsView<'a> {
++    Native(&'a [Ent]),
++    Le(&'a [[u8; ENT_BYTES]]),
++}
++
++impl EntsView<'_> {
++    /// Entry `i`; panics past the end, like a slice.
++    #[inline]
++    pub(crate) fn get(self, i: usize) -> Ent {
++        match self {
++            EntsView::Native(v) => v[i],
++            EntsView::Le(v) => Ent::from_le(&v[i]),
++        }
++    }
++}
++
++/// A table of `u32`: built on the heap, or a section of a mapped `predidx-core.sjpi` read little-endian in place (see `Ents`).
++pub(crate) enum U32s {
++    Built(Vec<u32>),
++    Mapped { image: Arc<Image>, off: usize, n: usize },
++}
++
++impl U32s {
++    #[inline]
++    pub(crate) fn len(&self) -> usize {
++        match self {
++            U32s::Built(v) => v.len(),
++            U32s::Mapped { n, .. } => *n,
++        }
++    }
++    #[inline]
++    pub(crate) fn get(&self, i: usize) -> u32 {
++        self.view(i, 1).at(0)
++    }
++    /// The `len` values from `at`; panics past the end, like a slice.
++    #[inline]
++    pub(crate) fn view(&self, at: usize, len: usize) -> U32View<'_> {
++        match self {
++            U32s::Built(v) => U32View::Native(&v[at..at + len]),
++            U32s::Mapped { image, off, n } => {
++                assert!(at + len <= *n, "a range past the end");
++                U32View::Le(image[off + at * 4..off + (at + len) * 4].as_chunks::<4>().0)
++            }
++        }
++    }
++    pub(crate) fn all(&self) -> U32View<'_> {
++        self.view(0, self.len())
++    }
++}
++
++/// A run of a `U32s`: native values or little-endian bytes. Values compare as numbers (never as bytes).
++#[derive(Clone, Copy)]
++pub(crate) enum U32View<'a> {
++    Native(&'a [u32]),
++    Le(&'a [[u8; 4]]),
++}
++
++impl<'a> U32View<'a> {
++    #[inline]
++    pub(crate) fn len(self) -> usize {
++        match self {
++            U32View::Native(v) => v.len(),
++            U32View::Le(v) => v.len(),
++        }
++    }
++    #[inline]
++    pub(crate) fn at(self, i: usize) -> u32 {
++        match self {
++            U32View::Native(v) => v[i],
++            U32View::Le(v) => u32::from_le_bytes(v[i]),
++        }
++    }
++    pub(crate) fn iter(self) -> impl Iterator<Item = u32> + 'a {
++        (0..self.len()).map(move |i| self.at(i))
++    }
++}
++
++/// The buckets of the core's part: for every prefix of an entry's first syllable (its zhuyin characters), the positions of the entries that have
++/// it, ascending. A flat table sorted by the prefix (its characters as code points), searched by bisection: `chars` holds every key's characters
++/// one key after another, `pos` every bucket's positions likewise, and `tab` four numbers per key (where its characters start and how many, where its
++/// bucket starts and how long it is). The same three tables are the sections of `predidx-core.sjpi`, so a file's content is unique.
++pub(crate) struct Prefixes {
++    pub(crate) chars: U32s,
++    pub(crate) tab: U32s,
++    pub(crate) pos: U32s,
++}
++
++impl Prefixes {
++    fn from_buckets(map: HashMap<Vec<char>, Vec<u32>>) -> Prefixes {
++        let mut keys: Vec<(Vec<char>, Vec<u32>)> = map.into_iter().collect();
++        keys.sort_unstable_by(|a, b| a.0.cmp(&b.0));
++        let (mut chars, mut tab, mut pos) = (Vec::new(), Vec::with_capacity(keys.len() * 4), Vec::with_capacity(keys.iter().map(|k| k.1.len()).sum()));
++        for (k, v) in keys {
++            tab.extend([chars.len() as u32, k.len() as u32, pos.len() as u32, v.len() as u32]);
++            chars.extend(k.iter().map(|&c| c as u32));
++            pos.extend(v);
++        }
++        chars.shrink_to_fit();
++        Prefixes { chars: U32s::Built(chars), tab: U32s::Built(tab), pos: U32s::Built(pos) }
++    }
++    pub(crate) fn len(&self) -> usize {
++        self.tab.len() / 4
++    }
++    /// The characters of key `i` (code points).
++    pub(crate) fn key(&self, i: usize) -> U32View<'_> {
++        let t = self.tab.view(i * 4, 4);
++        self.chars.view(t.at(0) as usize, t.at(1) as usize)
++    }
++    /// The bucket of key `i`.
++    pub(crate) fn bucket(&self, i: usize) -> U32View<'_> {
++        let t = self.tab.view(i * 4, 4);
++        self.pos.view(t.at(2) as usize, t.at(3) as usize)
++    }
++    /// The number of the key `p`: a bisection over the sorted keys, comparing code points (the order `Vec<char>` sorts in).
++    fn find(&self, p: &[char]) -> Option<usize> {
++        crate::search(self.len(), |i| self.key(i).iter().cmp(p.iter().map(|&c| c as u32))).ok()
++    }
++    /// The bucket of the prefix `p`, `None` when no entry has it.
++    pub(crate) fn get(&self, p: &[char]) -> Option<U32View<'_>> {
++        self.find(p).map(|i| self.bucket(i))
++    }
++    /// Every key, in order.
++    fn keys(&self) -> Vec<Vec<char>> {
++        (0..self.len()).map(|i| self.key(i).iter().map(|c| char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER)).collect()).collect()
++    }
++}
++
++/// The syllable tables the core's part is built from and a mapped file is checked against: each syllable of the lexicon's core parsed
++/// (`None`: no zhuyin character), and its rank among the syllable names by their text.
++pub(crate) struct SylTables {
++    pub(crate) syls: Vec<Option<Syl>>,
++    rank: Vec<u32>,
++}
++
++impl SylTables {
++    pub(crate) fn new(base: &Lexicon) -> SylTables {
++        let names = base.syllables();
++        let syls: Vec<Option<Syl>> = names.iter().map(|s| parse_syl(s)).collect();
++        let mut by_name: Vec<u32> = (0..names.len() as u32).collect();
++        by_name.sort_unstable_by_key(|&i| names[i as usize].as_str());
++        let mut rank = vec![0u32; names.len()];
++        for (k, &i) in by_name.iter().enumerate() {
++            rank[i as usize] = k as u32;
++        }
++        SylTables { syls, rank }
++    }
++    /// Whether the index lists reading `r`: every syllable of it has a zhuyin character.
++    pub(crate) fn listed(&self, base: &Lexicon, r: u32) -> bool {
++        base.reading_syl_ids(r as usize).iter().all(|s| self.syls.get(s as usize).is_some_and(Option::is_some))
++    }
++    /// The order the readings are numbered in: joined text compares like the syllable sequence because `-` sorts below every syllable
++    /// character, so it is the lexicographic order of the syllables' text ranks (not of their ids).
++    pub(crate) fn reading_cmp(&self, base: &Lexicon, a: u32, b: u32) -> Ordering {
++        let ranks = |r: u32| base.reading_syl_ids(r as usize).iter().map(|s| self.rank.get(s as usize).copied().unwrap_or(u32::MAX));
++        ranks(a).cmp(ranks(b))
++    }
++    /// The characters of the first syllable of reading `r` (`None`: the reading has no syllable, or one the index does not list).
++    pub(crate) fn first_chars(&self, base: &Lexicon, r: u32) -> Option<&[char]> {
++        let s = base.reading_syl_ids(r as usize).first()?;
++        self.syls.get(s as usize)?.as_ref().map(|y| &y.chars[..])
++    }
++}
+ 
+ /// Entries sorted by (-lp, word length, reading, word) and bucketed by every prefix of the first syllable's characters (predict.py `Index`).
+ fn buckets<'s>(ents: &[Ent], first: impl Fn(&Ent) -> &'s [char]) -> HashMap<Vec<char>, Vec<u32>> {
+@@ -166,14 +395,17 @@ fn buckets<'s>(ents: &[Ent], first: impl Fn(&Ent) -> &'s [char]) -> HashMap<Vec<
+ /// index over the same capped core. Lexicon entries sorted by (-lp, word length, reading, word) and bucketed by every prefix of the first syllable's
+ /// characters (predict.py `Index`). Entries with a syllable that has no zhuyin character are left out. Words and readings are read from the shared
+ /// lexicon (`base`, the core's view), not copied.
++///
++/// The three large tables (`ents`, `rd_to_lex`, `by_prefix`) are built here (`new`) or read in place from a mapped `predidx-core.sjpi`
++/// (`predidx::load`, docs/spec/prediction-index-binary.md); the rest is built at load time either way.
+ pub struct IndexCore {
+     base: Arc<Lexicon>,
+-    ents: Vec<Ent>,
++    ents: Ents,
+     /// Indexed by the lexicon's syllable id; `None` for a syllable with no zhuyin character (the four bare tones).
+     syls: Vec<Option<Syl>>,
+     /// Reading number `rd` (text order, readings with a `None` syllable left out) -> the lexicon's reading index.
+-    rd_to_lex: Vec<u32>,
+-    by_prefix: HashMap<Vec<char>, Vec<u32>>,
++    rd_to_lex: U32s,
++    by_prefix: Prefixes,
+     toneless: HashSet<Vec<char>>,
+     /// `digit_words` of this part alone, per word set (`Index::digit_words_shared`'s key).
+     words: std::sync::Mutex<Vec<((usize, u64, u64), Arc<HashMap<String, DigitWord>>)>>,
+@@ -184,19 +416,9 @@ pub struct IndexCore {
+ impl IndexCore {
+     /// The part of the core of `base` (a lexicon without a layer); `list(base, r)` gives reading `r`'s entries as main caps them (`CappedLexicon::main_list`).
+     pub(crate) fn new(base: Arc<Lexicon>, list: impl Fn(&Lexicon, usize) -> Vec<crate::Ent>, lm: &Lm) -> IndexCore {
+-        let syls: Vec<Option<Syl>> = base.syllables().iter().map(|s| parse_syl(s)).collect();
+-        // Joined text compares like the syllable sequence because `-` sorts below every syllable character, so readings are
+-        // numbered by the lexicographic order of their syllables' text ranks.
+-        let names = base.syllables();
+-        let mut by_name: Vec<u32> = (0..names.len() as u32).collect();
+-        by_name.sort_unstable_by_key(|&i| names[i as usize].as_str());
+-        let mut syl_rank = vec![0u32; names.len()];
+-        for (k, &i) in by_name.iter().enumerate() {
+-            syl_rank[i as usize] = k as u32;
+-        }
+-        let ranks = |r: u32| base.reading_syl_ids(r as usize).iter().map(|&s| syl_rank[s as usize]);
+-        let mut rd_to_lex: Vec<u32> = (0..base.reading_count() as u32).filter(|&r| base.reading_syl_ids(r as usize).iter().all(|&s| syls[s as usize].is_some())).collect();
+-        rd_to_lex.sort_unstable_by(|&a, &b| ranks(a).cmp(ranks(b)));
++        let t = SylTables::new(&base);
++        let mut rd_to_lex: Vec<u32> = (0..base.reading_count() as u32).filter(|&r| t.listed(&base, r)).collect();
++        rd_to_lex.sort_unstable_by(|&a, &b| t.reading_cmp(&base, a, b));
+         let mut lex_to_rd = vec![u32::MAX; base.reading_count()];
+         for (k, &r) in rd_to_lex.iter().enumerate() {
+             lex_to_rd[r as usize] = k as u32;
+@@ -215,21 +437,105 @@ impl IndexCore {
+         }
+         ents.shrink_to_fit();
+         // `wix` order is the word's byte order.
+-        ents.sort_by(|a, b| b.lp.partial_cmp(&a.lp).unwrap_or(Ordering::Equal).then(a.wlen.cmp(&b.wlen)).then(a.rd.cmp(&b.rd)).then(a.wix.cmp(&b.wix)));
+-        let by_prefix = buckets(&ents, |e| &syls[base.reading_syl_ids(rd_to_lex[e.rd as usize] as usize)[0] as usize].as_ref().expect("a listed reading has only zhuyin syllables").chars[..]);
++        ents.sort_by(ent_order);
++        let by_prefix = Prefixes::from_buckets(buckets(&ents, |e| t.first_chars(&base, rd_to_lex[e.rd as usize]).expect("a listed reading has only zhuyin syllables")));
++        IndexCore::assemble(base, Ents::Built(ents), t.syls, U32s::Built(rd_to_lex), by_prefix, lm)
++    }
++
++    /// The part over its three large tables (built by `new`, or the checked sections of a mapped file): the small tables and the `lp_z` tables
++    /// are built here, from the tables given and the models loaded now.
++    pub(crate) fn assemble(base: Arc<Lexicon>, ents: Ents, syls: Vec<Option<Syl>>, rd_to_lex: U32s, by_prefix: Prefixes, lm: &Lm) -> IndexCore {
+         let toneless: HashSet<Vec<char>> = syls.iter().flatten().map(|s| s.chars.clone()).collect();
+         let mut core = IndexCore { base, ents, syls, rd_to_lex, by_prefix, toneless, words: Default::default(), lpz: LpzCore::default() };
+         core.lpz = LpzCore::build(&core, lm);
+         core
+     }
+ 
++    /// Where the three large tables came from: `mmap` (a mapped `predidx-core.sjpi`) or `text` (built at load time).
++    pub fn source(&self) -> &'static str {
++        if matches!(self.ents, Ents::Mapped { .. }) { "mmap" } else { "text" }
++    }
++
++    /// The three large tables, for `predidx::encode`.
++    pub(crate) fn tables(&self) -> (&Ents, &U32s, &Prefixes) {
++        (&self.ents, &self.rd_to_lex, &self.by_prefix)
++    }
++
+     fn word(&self, e: &Ent) -> &str {
+         self.base.word_by_wix(e.wix)
+     }
+ 
++    /// The heap bytes of each field (the step-0 sum of the predidx contract; `core_size` prints it), each with `map` when it is read from a
++    /// mapped file instead. A `HashMap`'s share is hashbrown's layout: buckets = the next power of two of capacity·8/7, one control byte each
++    /// plus the group's 16. `by_prefix` was a `HashMap<Vec<char>, Vec<u32>>` when step 0 was measured (4.83 MiB with the map's own share);
++    /// it is the flat table now, which is what is counted here.
++    #[cfg(test)]
++    pub(crate) fn field_bytes(&self) -> Vec<(&'static str, usize, &'static str)> {
++        fn buckets(cap: usize) -> usize {
++            if cap == 0 { 0 } else { (cap * 8 / 7).next_power_of_two().max(4) }
++        }
++        let u32s = |t: &U32s| match t {
++            U32s::Built(v) => (v.capacity() * 4, "heap"),
++            U32s::Mapped { n, .. } => (n * 4, "map"),
++        };
++        let ents = match &self.ents {
++            Ents::Built(v) => (v.capacity() * ENT_BYTES, "heap"),
++            Ents::Mapped { n, .. } => (n * ENT_BYTES, "map"),
++        };
++        let (rd, p) = (u32s(&self.rd_to_lex), &self.by_prefix);
++        let by_prefix = (u32s(&p.chars).0 + u32s(&p.tab).0 + u32s(&p.pos).0, u32s(&p.pos).1);
++        let syls = self.syls.capacity() * std::mem::size_of::<Option<Syl>>() + self.syls.iter().flatten().map(|s| s.chars.capacity() * 4).sum::<usize>();
++        let toneless = buckets(self.toneless.capacity()) * (std::mem::size_of::<Vec<char>>() + 1) + 16 + self.toneless.iter().map(|k| k.capacity() * 4).sum::<usize>();
++        let cache = self.words.lock().unwrap();
++        let words = cache.iter().map(|(_, m)| buckets(m.capacity()) * (std::mem::size_of::<(String, DigitWord)>() + 1) + 16 + m.iter().map(|(k, d)| k.capacity() + d.reading.capacity() * 24 + d.reading.iter().map(|s| s.capacity()).sum::<usize>()).sum::<usize>()).sum::<usize>();
++        let c = &self.lpz;
++        let lpz = c.tabs.iter().map(PrefixTab::bytes).sum::<usize>() + c.ids.keys().map(|k| k.capacity() * 4 + 24 + 8).sum::<usize>() + c.parent.capacity() * 4 + c.depth.capacity() * 2
++            + c.leaf_by_wid.capacity() * 2 + c.pos_by_wid.capacity() * 4 + c.first_by_wix.capacity() * 4 + c.chain.capacity() * 8;
++        vec![("ents", ents.0, ents.1), ("rd_to_lex", rd.0, rd.1), ("by_prefix", by_prefix.0, by_prefix.1), ("syls", syls, "heap"), ("toneless", toneless, "heap"), ("lpz", lpz, "heap"), ("words", words, "heap")]
++    }
++
++    /// Whether `o` is this part field by field (scores and sums bit for bit; the `words` cache, made at run time, aside): the first field
++    /// that differs.
++    #[cfg(test)]
++    pub(crate) fn same_as(&self, o: &IndexCore) -> Result<(), String> {
++        fn eq<T: PartialEq>(name: &str, a: T, b: T) -> Result<(), String> {
++            if a == b { Ok(()) } else { Err(name.to_string()) }
++        }
++        let ent = |e: Ent| (e.lp.to_bits(), e.wid, e.wix, e.rd, e.wlen);
++        eq("ents.len", self.ents.len(), o.ents.len())?;
++        if let Some(i) = self.ents.iter().zip(o.ents.iter()).position(|(a, b)| ent(a) != ent(b)) {
++            return Err(format!("ents[{i}]"));
++        }
++        let all = |t: &U32s| t.all().iter().collect::<Vec<u32>>();
++        eq("rd_to_lex", all(&self.rd_to_lex), all(&o.rd_to_lex))?;
++        eq("by_prefix.chars", all(&self.by_prefix.chars), all(&o.by_prefix.chars))?;
++        eq("by_prefix.tab", all(&self.by_prefix.tab), all(&o.by_prefix.tab))?;
++        eq("by_prefix.pos", all(&self.by_prefix.pos), all(&o.by_prefix.pos))?;
++        eq("syls", &self.syls, &o.syls)?;
++        eq("toneless", &self.toneless, &o.toneless)?;
++        let (a, b) = (&self.lpz, &o.lpz);
++        eq("lpz.ids", &a.ids, &b.ids)?;
++        eq("lpz.parent", &a.parent, &b.parent)?;
++        eq("lpz.depth", &a.depth, &b.depth)?;
++        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
++        let tab = |t: &PrefixTab| (t.n, bits(&t.all), bits(&t.nocls), bits(&t.cls), t.ecw.clone(), bits(&t.ev));
++        eq("lpz.tabs", a.tabs.iter().map(tab).collect::<Vec<_>>(), b.tabs.iter().map(tab).collect::<Vec<_>>())?;
++        eq("lpz.leaf_by_wid", &a.leaf_by_wid, &b.leaf_by_wid)?;
++        eq("lpz.pos_by_wid", &a.pos_by_wid, &b.pos_by_wid)?;
++        eq("lpz.first_by_wix", &a.first_by_wix, &b.first_by_wix)?;
++        eq("lpz.chain", &a.chain, &b.chain)?;
++        eq("lpz.fast", a.fast, b.fast)
++    }
++
++    /// Step 0: (entries, readings listed, prefixes, total bucket length).
++    #[cfg(test)]
++    pub(crate) fn field_counts(&self) -> (usize, usize, usize, usize) {
++        (self.ents.len(), self.rd_to_lex.len(), self.by_prefix.len(), self.by_prefix.pos.len())
++    }
++
+     /// The syllable ids of the entry's reading.
+-    fn syl_ids(&self, e: &Ent) -> &[u32] {
+-        self.base.reading_syl_ids(self.rd_to_lex[e.rd as usize] as usize)
++    fn syl_ids(&self, e: &Ent) -> KeyIds<'_> {
++        self.base.reading_syl_ids(self.rd_to_lex.get(e.rd as usize) as usize)
+     }
+ }
+ 
+@@ -259,11 +565,11 @@ impl IndexLayer {
+         let (ncs, names) = (core.syls.len(), lex.syl_names());
+         let syls: Vec<Option<Syl>> = names[ncs..].iter().map(|s| parse_syl(s)).collect();
+         let syl = |s: u32| syl_in(&core.syls, &syls, s);
+-        let by_text = |a: &[u32], b: &[u32]| a.iter().map(|&s| names[s as usize].as_str()).cmp(b.iter().map(|&s| names[s as usize].as_str()));
+-        let mut kept: Vec<usize> = lex.layer_readings().filter(|&r| lex.key_of(r).iter().all(|&s| syl(s).is_some())).collect();
++        let by_text = |a: KeyIds, b: KeyIds| a.iter().map(|s| names[s as usize].as_str()).cmp(b.iter().map(|s| names[s as usize].as_str()));
++        let mut kept: Vec<usize> = lex.layer_readings().filter(|&r| lex.key_of(r).iter().all(|s| syl(s).is_some())).collect();
+         kept.sort_by(|&a, &b| by_text(lex.key_of(a), lex.key_of(b)));
+         let n_core = core.rd_to_lex.len();
+-        let core_key = |i: usize| core.base.reading_syl_ids(core.rd_to_lex[i] as usize);
++        let core_key = |i: usize| core.base.reading_syl_ids(core.rd_to_lex.get(i) as usize);
+         let (mut rd_to_lex, mut ents, mut ins, mut dead) = (Vec::new(), Vec::new(), Vec::new(), vec![0u64; n_core.div_ceil(64)]);
+         let mut lo = 0;
+         for (rank, &r) in kept.iter().enumerate() {
+@@ -284,7 +590,7 @@ impl IndexLayer {
+         // Equal in score, word length and reading: the word's bytes decide (the `wix` of the layer's words is not in byte order against the core's).
+         ents.sort_by(|a, b| b.lp.partial_cmp(&a.lp).unwrap_or(Ordering::Equal).then(a.wlen.cmp(&b.wlen)).then(a.rd.cmp(&b.rd)).then_with(|| lex.word_by_wix(a.wix).cmp(lex.word_by_wix(b.wix))));
+         ents.shrink_to_fit();
+-        let by_prefix = buckets(&ents, |e| &syl(lex.key_of(rd_to_lex[e.rd as usize] as usize)[0]).expect("a listed reading has only zhuyin syllables").chars[..]);
++        let by_prefix = buckets(&ents, |e| &lex.key_of(rd_to_lex[e.rd as usize] as usize).first().and_then(syl).expect("a listed reading has only zhuyin syllables").chars[..]);
+         let mut dead_ents = vec![0u64; core.ents.len().div_ceil(64)];
+         for (i, e) in core.ents.iter().enumerate() {
+             dead_ents[i / 64] |= (dead[e.rd as usize / 64] >> (e.rd % 64) & 1) << (i % 64);
+@@ -311,27 +617,34 @@ impl std::ops::Deref for Index {
+     }
+ }
+ 
+-/// An entry of the index and whether it is the layer's.
++/// An entry of the index (a copy: the core's may be decoded from a mapped file) and whether it is the layer's.
++#[derive(Clone, Copy)]
++struct Hit(Ent, bool);
++
++/// Where an entry is: its position in its part's entries and whether the part is the layer's. 8 bytes where a `Hit` is 32: what a scan
++/// keeps of every word it lists (`tiered`), the entry being read again from its place where the order needs it.
+ #[derive(Clone, Copy)]
+-struct Hit<'i>(&'i Ent, bool);
++struct Pos(u32, bool);
+ 
+ /// Entry positions of one part, in index order: a bucket's list, or every position.
+ #[derive(Clone, Copy)]
+ enum Positions<'i> {
+-    List(&'i [u32]),
++    List(U32View<'i>),
+     All(usize),
+ }
+ 
+ impl Positions<'_> {
++    #[inline]
+     fn len(&self) -> usize {
+         match self {
+             Positions::List(v) => v.len(),
+             Positions::All(n) => *n,
+         }
+     }
++    #[inline]
+     fn at(&self, k: usize) -> usize {
+         match self {
+-            Positions::List(v) => v[k] as usize,
++            Positions::List(v) => v.at(k) as usize,
+             Positions::All(_) => k,
+         }
+     }
+@@ -342,6 +655,10 @@ impl Positions<'_> {
+ /// then handed out without a comparison.
+ struct Merge<'i> {
+     idx: &'i Index,
++    /// The core's entries, its `rd_to_lex` and the lexicon's keys, each found once for the whole scan.
++    ents: EntsView<'i>,
++    rds: U32View<'i>,
++    keys: crate::Keys<'i>,
+     a: Positions<'i>,
+     b: Positions<'i>,
+     ai: usize,
+@@ -351,23 +668,54 @@ struct Merge<'i> {
+ }
+ 
+ impl<'i> Iterator for Merge<'i> {
+-    type Item = Hit<'i>;
+-    fn next(&mut self) -> Option<Hit<'i>> {
+-        let idx = self.idx;
+-        let core = &idx.core;
++    type Item = Hit;
++    #[inline]
++    fn next(&mut self) -> Option<Hit> {
++        self.next_pos().map(|p| self.hit(p))
++    }
++}
++
++impl<'i> Merge<'i> {
++    fn new(idx: &'i Index, a: Positions<'i>, b: Positions<'i>) -> Merge<'i> {
++        Merge { idx, ents: idx.core.ents.view(), rds: idx.core.rd_to_lex.all(), keys: idx.lex.keys(), a, b, ai: 0, bi: 0, run: 0 }
++    }
++
++    /// The entry at `p`.
++    #[inline]
++    fn hit(&self, p: Pos) -> Hit {
++        match (&self.idx.layer, p.1) {
++            (Some(l), true) => Hit(l.ents[p.0 as usize], true),
++            _ => Hit(self.ents.get(p.0 as usize), false),
++        }
++    }
++
++    /// The syllable ids of the entry's reading (`Index::hsyl_ids`).
++    #[inline]
++    fn syl_ids(&self, h: &Hit) -> KeyIds<'i> {
++        let r = match (&self.idx.layer, h.1) {
++            (Some(l), true) => l.rd_to_lex[h.0.rd as usize],
++            _ => self.rds.at(h.0.rd as usize),
++        };
++        self.keys.key_of(r as usize)
++    }
++
++    /// The place of the next entry, in index order (`hit` reads the entry).
++    fn next_pos(&mut self) -> Option<Pos> {
++        let (idx, ents) = (self.idx, self.ents);
+         let Some(l) = &idx.layer else {
+             let k = self.ai;
+             self.ai += 1;
+-            return (k < self.a.len()).then(|| Hit(&core.ents[self.a.at(k)], false));
++            return (k < self.a.len()).then(|| Pos(self.a.at(k) as u32, false));
+         };
+         loop {
+             if self.run == 0 {
+                 let n = self.a.len();
+                 if self.bi < self.b.len() {
+-                    let y = &l.ents[self.b.at(self.bi)];
++                    let yi = self.b.at(self.bi);
++                    let y = l.ents[yi];
+                     // The same order as inside a part; two entries of different parts never share a reading, so the reading decides before the word.
+                     let before = |k: usize| {
+-                        let x = &core.ents[self.a.at(k)];
++                        let x = ents.get(self.a.at(k));
+                         y.lp.partial_cmp(&x.lp).unwrap_or(Ordering::Equal).then(x.wlen.cmp(&y.wlen)).then(if x.rd < l.ins[y.rd as usize] { Ordering::Less } else { Ordering::Greater }) == Ordering::Less
+                     };
+                     // Gallop: `lo` is before the layer's entry, `hi` is not (or is the end); then a binary search between them.
+@@ -389,7 +737,7 @@ impl<'i> Iterator for Merge<'i> {
+                     self.run = end - self.ai;
+                     if self.run == 0 {
+                         self.bi += 1;
+-                        return Some(Hit(y, true));
++                        return Some(Pos(yi as u32, true));
+                     }
+                 } else if self.ai < n {
+                     self.run = n - self.ai;
+@@ -401,7 +749,7 @@ impl<'i> Iterator for Merge<'i> {
+             self.ai += 1;
+             self.run -= 1;
+             if l.dead_ents[i / 64] >> (i % 64) & 1 == 0 {
+-                return Some(Hit(&core.ents[i], false));
++                return Some(Pos(i as u32, false));
+             }
+         }
+     }
+@@ -424,25 +772,29 @@ impl Index {
+         self.core.toneless.contains(chars) || self.layer.as_ref().is_some_and(|l| l.toneless.contains(chars))
+     }
+ 
++    #[inline]
+     fn syl(&self, s: u32) -> Option<&Syl> {
+         syl_in(&self.core.syls, self.layer.as_ref().map_or(&[], |l| &l.syls), s)
+     }
+ 
++    #[inline]
+     fn hword(&self, h: Hit) -> &str {
+         self.lex.word_by_wix(h.0.wix)
+     }
+ 
+     /// The syllable ids of the entry's reading.
+-    fn hsyl_ids(&self, h: Hit) -> &[u32] {
++    #[inline]
++    fn hsyl_ids(&self, h: Hit) -> KeyIds<'_> {
+         let r = match (&self.layer, h.1) {
+             (Some(l), true) => l.rd_to_lex[h.0.rd as usize],
+-            _ => self.core.rd_to_lex[h.0.rd as usize],
++            _ => self.core.rd_to_lex.get(h.0.rd as usize),
+         };
+         self.lex.reading_syl_ids(r as usize)
+     }
+ 
+     /// The entry's reading as a sort key over both parts: the place among the core's readings first, a layer reading before the core reading
+     /// at its place.
++    #[inline]
+     fn rk(&self, h: Hit) -> u64 {
+         match (&self.layer, h.1) {
+             (Some(l), true) => (l.ins[h.0.rd as usize] as u64) << 32 | h.0.rd as u64,
+@@ -451,19 +803,20 @@ impl Index {
+     }
+ 
+     fn reading_names(&self, h: Hit) -> Vec<String> {
+-        self.hsyl_ids(h).iter().map(|&s| self.lex.syl_names()[s as usize].clone()).collect()
++        self.hsyl_ids(h).iter().map(|s| self.lex.syl_names()[s as usize].clone()).collect()
+     }
+ 
+     /// The entries of the bucket of `prefix`, in index order.
+-    fn bucket<'i>(&'i self, prefix: &[char]) -> Option<impl Iterator<Item = Hit<'i>>> {
+-        let a = self.core.by_prefix.get(prefix).map(|v| &v[..]);
+-        let b = self.layer.as_ref().and_then(|l| l.by_prefix.get(prefix)).map(|v| &v[..]);
+-        (a.is_some() || b.is_some()).then(|| Merge { idx: self, a: Positions::List(a.unwrap_or(&[])), b: Positions::List(b.unwrap_or(&[])), ai: 0, bi: 0, run: 0 })
++    fn bucket<'i>(&'i self, prefix: &[char]) -> Option<Merge<'i>> {
++        let a = self.core.by_prefix.get(prefix);
++        let b = self.layer.as_ref().and_then(|l| l.by_prefix.get(prefix)).map(|v| U32View::Native(&v[..]));
++        let none = U32View::Native(&[]);
++        (a.is_some() || b.is_some()).then(|| Merge::new(self, Positions::List(a.unwrap_or(none)), Positions::List(b.unwrap_or(none))))
+     }
+ 
+     /// Every entry, in index order.
+-    fn all(&self) -> impl Iterator<Item = Hit<'_>> {
+-        Merge { idx: self, a: Positions::All(self.core.ents.len()), b: Positions::All(self.layer.as_ref().map_or(0, |l| l.ents.len())), ai: 0, bi: 0, run: 0 }
++    fn all(&self) -> impl Iterator<Item = Hit> + '_ {
++        Merge::new(self, Positions::All(self.core.ents.len()), Positions::All(self.layer.as_ref().map_or(0, |l| l.ents.len())))
+     }
+ }
+ 
+@@ -567,18 +920,18 @@ impl LpzCore {
+ 
+     fn build(core: &IndexCore, lm: &Lm) -> LpzCore {
+         let ents = &core.ents;
+-        let mut keys: Vec<&Vec<char>> = core.by_prefix.keys().collect();
+-        keys.sort();
++        // Sorted, as the table keeps them.
++        let keys = core.by_prefix.keys();
+         if keys.len() >= 0x7FFF || ents.len() >= NO_ENT as usize || keys.iter().any(|k| k.len() > 255) {
+             return LpzCore::default();
+         }
+         let np = keys.len();
+-        let ids: HashMap<Vec<char>, u32> = keys.iter().enumerate().map(|(i, k)| ((*k).clone(), i as u32)).collect();
++        let ids: HashMap<Vec<char>, u32> = keys.iter().enumerate().map(|(i, k)| (k.clone(), i as u32)).collect();
+         let parent: Vec<u32> = keys.iter().map(|k| if k.len() > 1 { ids.get(&k[..k.len() - 1]).copied().unwrap_or(NO_ENT) } else { NO_ENT }).collect();
+         let depth: Vec<u16> = keys.iter().map(|k| k.len() as u16).collect();
+         // The number of an entry's full first syllable (without tone): every prefix of it is a key of `by_prefix`.
+         let syl_leaf: Vec<u32> = core.syls.iter().map(|y| y.as_ref().and_then(|y| ids.get(&y.chars)).copied().unwrap_or(NO_ENT)).collect();
+-        let leaf_of: Vec<u32> = ents.iter().map(|e| syl_leaf[core.syl_ids(e)[0] as usize]).collect();
++        let leaf_of: Vec<u32> = ents.iter().map(|e| core.syl_ids(&e).first().map_or(NO_ENT, |s| syl_leaf[s as usize])).collect();
+         if leaf_of.contains(&NO_ENT) {
+             return LpzCore::default();
+         }
+@@ -686,7 +1039,7 @@ impl LayerLpz {
+         }
+         let n0 = c.tabs.len() as u32;
+         let syl = |s: u32| syl_in(&core.syls, syls, s);
+-        let chars_of = |e: &Ent| -> &[char] { &syl(lex.key_of(rd_to_lex[e.rd as usize] as usize)[0]).expect("a listed reading has only zhuyin syllables").chars[..] };
++        let chars_of = |e: &Ent| -> &[char] { &lex.key_of(rd_to_lex[e.rd as usize] as usize).first().and_then(syl).expect("a listed reading has only zhuyin syllables").chars[..] };
+         let mut by_wix: Vec<(u32, u32)> = ents.iter().enumerate().map(|(i, e)| (e.wix, i as u32)).collect();
+         by_wix.sort_unstable();
+         let mut by_wid: Vec<(u32, u32)> = ents.iter().enumerate().filter(|(_, e)| e.wid != u32::MAX).map(|(i, e)| (e.wid, i as u32)).collect();
+@@ -700,7 +1053,7 @@ impl LayerLpz {
+         for (k, &word) in dead_ents.iter().enumerate() {
+             let mut bits = word;
+             while bits != 0 {
+-                affected.push(core.ents[k * 64 + bits.trailing_zeros() as usize].wix);
++                affected.push(core.ents.get(k * 64 + bits.trailing_zeros() as usize).wix);
+                 bits &= bits - 1;
+             }
+         }
+@@ -729,10 +1082,10 @@ impl LayerLpz {
+             if let Some(&f) = c.first_by_wix.get(w as usize).filter(|&&f| f != NO_ENT) {
+                 let mut pos = f;
+                 loop {
+-                    let e = &core.ents[pos as usize];
++                    let e = &core.ents.get(pos as usize);
+                     wid = wid.or((e.wid != u32::MAX).then_some(e.wid));
+                     let dead = dead_ents[pos as usize / 64] >> (pos % 64) & 1 == 1;
+-                    let chars = &core.syls[core.syl_ids(e)[0] as usize].as_ref().expect("a listed reading has only zhuyin syllables").chars;
++                    let chars = &core.syl_ids(e).first().and_then(|s| core.syls[s as usize].as_ref()).expect("a listed reading has only zhuyin syllables").chars;
+                     for j in 1..=chars.len() {
+                         let pid = *c.ids.get(&chars[..j]).expect("every prefix of a core entry's first syllable is a bucket");
+                         best(&mut old, pid, e.lp);
+@@ -832,7 +1185,7 @@ impl Index {
+     /// Every prefix that has a bucket (tests).
+     #[cfg(test)]
+     pub(crate) fn prefixes(&self) -> Vec<Vec<char>> {
+-        let mut v: Vec<Vec<char>> = self.core.by_prefix.keys().chain(self.layer.iter().flat_map(|l| l.by_prefix.keys())).cloned().collect();
++        let mut v: Vec<Vec<char>> = self.core.by_prefix.keys().into_iter().chain(self.layer.iter().flat_map(|l| l.by_prefix.keys().cloned())).collect();
+         v.sort();
+         v.dedup();
+         v
+@@ -875,7 +1228,7 @@ impl Index {
+ 
+     /// Whether the entry's first syllable starts with `p`, and then its score.
+     fn first_syllable_lp(&self, h: Hit, p: &[char]) -> Option<f64> {
+-        self.syl(self.hsyl_ids(h)[0]).is_some_and(|y| y.chars.starts_with(p)).then_some(h.0.lp)
++        self.hsyl_ids(h).first().and_then(|s| self.syl(s)).is_some_and(|y| y.chars.starts_with(p)).then_some(h.0.lp)
+     }
+ 
+     /// The best score of the live core entries of the word whose best entry is at `first`, among those whose first syllable starts with `p`.
+@@ -884,7 +1237,7 @@ impl Index {
+         loop {
+             let dead = self.layer.as_ref().is_some_and(|l| l.dead_ents[pos as usize / 64] >> (pos % 64) & 1 == 1);
+             if !dead {
+-                if let Some(lp) = self.first_syllable_lp(Hit(&self.core.ents[pos as usize], false), p) {
++                if let Some(lp) = self.first_syllable_lp(Hit(self.core.ents.get(pos as usize), false), p) {
+                     return Some(lp);
+                 }
+             }
+@@ -894,7 +1247,7 @@ impl Index {
+ 
+     fn layer_lp(&self, l: &IndexLayer, poss: impl Iterator<Item = u32>, p: &[char]) -> Option<f64> {
+         // The layer's entries are in index order: the first match is the best.
+-        poss.filter_map(|i| self.first_syllable_lp(Hit(&l.ents[i as usize], true), p)).next()
++        poss.filter_map(|i| self.first_syllable_lp(Hit(l.ents[i as usize], true), p)).next()
+     }
+ 
+     /// The score `compat_words` gives the word with model id `wid` for the unit `p` (number `pid`): the best of its live entries whose first
+@@ -925,7 +1278,7 @@ impl Index {
+     /// The numbers of the prefixes the live entries of the word `wix` have (every prefix of the first syllable's characters), each once, pushed to `out`.
+     pub(crate) fn word_pids(&self, wix: u32, out: &mut Vec<u32>) {
+         let mut push = |this: &Index, h: Hit| {
+-            if let Some(y) = this.syl(this.hsyl_ids(h)[0]) {
++            if let Some(y) = this.hsyl_ids(h).first().and_then(|s| this.syl(s)) {
+                 for j in 1..=y.chars.len() {
+                     if let Some(pid) = this.pid(&y.chars[..j]) {
+                         if !out.contains(&pid) {
+@@ -940,7 +1293,7 @@ impl Index {
+             loop {
+                 let dead = self.layer.as_ref().is_some_and(|l| l.dead_ents[pos as usize / 64] >> (pos % 64) & 1 == 1);
+                 if !dead {
+-                    push(self, Hit(&self.core.ents[pos as usize], false));
++                    push(self, Hit(self.core.ents.get(pos as usize), false));
+                 }
+                 match self.core.lpz.next(pos) {
+                     Some(n) => pos = n,
+@@ -950,7 +1303,7 @@ impl Index {
+         }
+         if let Some(l) = &self.layer {
+             for i in l.lpz.of_wix(wix) {
+-                push(self, Hit(&l.ents[i as usize], true));
++                push(self, Hit(l.ents[i as usize], true));
+             }
+         }
+     }
+@@ -1081,7 +1434,7 @@ pub(crate) fn predict_capped(
+ ) -> Vec<(String, f64, bool, Vec<String>)> {
+     let cfg = cfg.into();
+     let (succ, ctx) = (lm.successor_ids(v), lm.context_of(v));
+-    let classify = |e: &Ent, _: &str| {
++    let classify = |Hit(e, _): Hit| {
+         let wid = (e.wid != u32::MAX).then_some(e.wid);
+         (!wid.is_some_and(|w| succ.binary_search(&w).is_ok()) as usize, lm.word_by_id(cfg, ctx, wid, e.lp))
+     };
+@@ -1089,7 +1442,8 @@ pub(crate) fn predict_capped(
+ }
+ 
+ /// The words compatible with `units` (prefix reading, or also the abbreviation reading in `Mode::PA`), one entry per word in bucket order,
+-/// split into tiers by `classify` (tier, score), each tier ordered by (-score, word length, reading, word) and cut to `limit`, the tiers
++/// split into tiers by `classify` (tier, score) from the entry (its word, `Index::hword`, is a walk into the lexicon that only a `classify`
++/// that needs it pays), each tier ordered by (-score, word length, reading, word) and cut to `limit`, the tiers
+ /// in order, at most `limit` in all: (entry, score, tier). When `max_chars` is `Some(mc)`, words longer than `mc` characters are skipped
+ /// during the scan before `limit`. Shared by `predict`, `predict_digits` and `predict_english`.
+ fn tiered<'i>(
+@@ -1098,29 +1452,32 @@ fn tiered<'i>(
+     mode: Mode,
+     limit: usize,
+     max_chars: Option<usize>,
+-    mut classify: impl FnMut(&Ent, &str) -> (usize, f64),
+-) -> Vec<(Hit<'i>, f64, usize)> {
+-    let Some(bucket) = units.first().and_then(|u| idx.bucket(u.chars.as_slice())) else { return Vec::new() };
++    mut classify: impl FnMut(Hit) -> (usize, f64),
++) -> Vec<(Hit, f64, usize)> {
++    let Some(mut bucket) = units.first().and_then(|u| idx.bucket(u.chars.as_slice())) else { return Vec::new() };
+     let mut seen = HashSet::new();
+-    let mut tiers: [Vec<(f64, Hit)>; 3] = Default::default();
++    // A tier keeps each word's score and the place of its entry, not the entry: a bucket lists tens of thousands of words.
++    let mut tiers: [Vec<(f64, Pos)>; 3] = Default::default();
+     let syl = |s: u32| idx.syl(s);
+-    for h in bucket {
+-        let e = h.0;
++    while let Some(p) = bucket.next_pos() {
++        let h = bucket.hit(p);
++        let e = &h.0;
+         if max_chars.is_some_and(|mc| e.wlen as usize > mc) {
+             continue;
+         }
+-        let syls = idx.hsyl_ids(h);
++        let syls = bucket.syl_ids(&h);
+         if (compat_prefix(units, syls, syl) || (mode == Mode::PA && compat_abbr(units, syls, syl))) && seen.insert(e.wix) {
+-            let (t, s) = classify(e, idx.hword(h));
+-            tiers[t].push((s, h));
++            let (t, s) = classify(h);
++            tiers[t].push((s, p));
+         }
+     }
+     let mut out: Vec<(Hit, f64, usize)> = Vec::new();
+     for (t, tier) in tiers.iter_mut().enumerate() {
+         // Equal in score, word length and reading: the word's bytes (the `wix` order is the byte order inside the core's part only).
+-        let order = |a: &(f64, Hit), b: &(f64, Hit)| {
+-            b.0.partial_cmp(&a.0).unwrap_or(Ordering::Equal).then(a.1.0.wlen.cmp(&b.1.0.wlen)).then_with(|| idx.rk(a.1).cmp(&idx.rk(b.1))).then_with(|| {
+-                if !a.1.1 && !b.1.1 { a.1.0.wix.cmp(&b.1.0.wix) } else { idx.hword(a.1).cmp(idx.hword(b.1)) }
++        let order = |a: &(f64, Pos), b: &(f64, Pos)| {
++            b.0.partial_cmp(&a.0).unwrap_or(Ordering::Equal).then_with(|| {
++                let (x, y) = (bucket.hit(a.1), bucket.hit(b.1));
++                x.0.wlen.cmp(&y.0.wlen).then_with(|| idx.rk(x).cmp(&idx.rk(y))).then_with(|| if !x.1 && !y.1 { x.0.wix.cmp(&y.0.wix) } else { idx.hword(x).cmp(idx.hword(y)) })
+             })
+         };
+         if tier.len() > limit && limit > 0 {
+@@ -1128,7 +1485,7 @@ fn tiered<'i>(
+             tier.truncate(limit);
+         }
+         tier.sort_by(order);
+-        out.extend(tier.iter().map(|&(s, h)| (h, s, t)));
++        out.extend(tier.iter().map(|&(s, p)| (bucket.hit(p), s, t)));
+     }
+     out.truncate(limit);
+     out
+@@ -1146,11 +1503,11 @@ impl Index {
+ /// The words compatible (prefix reading) with `units`, one entry per word in bucket order: (word, score, model id). The first compatible
+ /// entry of a word is its best, so the score is the word's best compatible lp (predict3.reference of the Python baseline).
+ pub fn compat_words<'i>(idx: &'i Index, units: &[Unit]) -> Vec<(&'i str, f64, Option<u32>)> {
+-    let Some(bucket) = units.first().and_then(|u| idx.bucket(u.chars.as_slice())) else { return Vec::new() };
++    let Some(mut bucket) = units.first().and_then(|u| idx.bucket(u.chars.as_slice())) else { return Vec::new() };
+     let mut seen = HashSet::new();
+     let mut out = Vec::new();
+-    for h in bucket {
+-        if compat_prefix(units, idx.hsyl_ids(h), |s| idx.syl(s)) && seen.insert(h.0.wix) {
++    while let Some(h) = bucket.next() {
++        if compat_prefix(units, bucket.syl_ids(&h), |s| idx.syl(s)) && seen.insert(h.0.wix) {
+             out.push((idx.hword(h), h.0.lp, (h.0.wid != u32::MAX).then_some(h.0.wid)));
+         }
+     }
+@@ -1233,11 +1590,11 @@ impl Index {
+                 Some((_, m)) => m.clone(),
+                 None => {
+                     let mut m: HashMap<String, DigitWord> = HashMap::new();
+-                    for e in &cpart.ents {
+-                        let w = cpart.word(e);
++                    for e in cpart.ents.iter() {
++                        let (e, w) = (&e, cpart.word(&e));
+                         if words.contains(w) && !m.contains_key(w) {
+                             // The core part's own key and reading (no layer in sight).
+-                            let reading = cpart.syl_ids(e).iter().map(|&s| cpart.base.syllables()[s as usize].clone()).collect();
++                            let reading = cpart.syl_ids(e).iter().map(|s| cpart.base.syllables()[s as usize].clone()).collect();
+                             m.insert(w.to_string(), DigitWord { lp: e.lp, rk: (e.rd as u64) << 32 | u32::MAX as u64, wlen: e.wlen, wid: (e.wid != u32::MAX).then_some(e.wid), reading, wix: e.wix });
+                         }
+                     }
+@@ -1253,7 +1610,7 @@ impl Index {
+             let better = |a: &DigitWord, b: &DigitWord| b.lp.partial_cmp(&a.lp).unwrap_or(Ordering::Equal).then(a.wlen.cmp(&b.wlen)).then(a.rk.cmp(&b.rk)) == Ordering::Less;
+             // A word whose core answer sits in a replaced reading: the core's next entry of it has to be looked for.
+             let mut again: HashMap<&str, DigitWord> = HashMap::new();
+-            for e in &l.ents {
++            for &e in &l.ents {
+                 let (h, w) = (Hit(e, true), self.hword(Hit(e, true)));
+                 if !words.contains(w) || layer.contains_key(w) || again.contains_key(w) {
+                     continue;
+@@ -1271,8 +1628,18 @@ impl Index {
+             }
+             if !again.is_empty() {
+                 let mut found: HashSet<&str> = HashSet::new();
+-                for e in cpart.ents.iter().filter(|e| l.dead[e.rd as usize / 64] >> (e.rd % 64) & 1 == 0) {
+-                    let w = cpart.word(e);
++                // The words looked for, by number: `wix` is equal for equal words over both parts and each of these words is the core's
++                // (it has a core answer), so a core entry's word is one of them exactly when its number is. The walk over every core entry
++                // then compares numbers; the word is read only for a hit.
++                let mut wanted: Vec<u32> = again.values().map(|d| d.wix).collect();
++                wanted.sort_unstable();
++                let wanted = |e: &Ent| {
++                    let hit = wanted.binary_search(&e.wix).is_ok();
++                    debug_assert!(hit || !again.contains_key(cpart.word(e)), "a wanted word is found by its number");
++                    hit
++                };
++                for e in cpart.ents.iter().filter(|e| wanted(e) && l.dead[e.rd as usize / 64] >> (e.rd % 64) & 1 == 0) {
++                    let w = cpart.word(&e);
+                     if let (Some(mine), false) = (again.get(w), found.contains(w)) {
+                         found.insert(w);
+                         let c = self.digit_word(Hit(e, false));
+@@ -1316,7 +1683,8 @@ pub(crate) fn predict_digits_capped(
+         });
+         return known_row(rows, limit);
+     }
+-    let classify = |e: &Ent, word: &str| {
++    let classify = |h: Hit| {
++        let (e, word) = (h.0, idx.hword(h));
+         let p = table.p_w_given_vd(word, v, lm.unigram_back(cfg, (e.wid != u32::MAX).then_some(e.wid), e.lp));
+         (!table.is_successor(v, word) as usize, if p > 0.0 { cfg.lam * p.log10() + (1.0 - cfg.lam) * e.lp } else { f64::NEG_INFINITY })
+     };
+@@ -1361,7 +1729,8 @@ pub(crate) fn predict_english_capped(
+         return known_row(rows, limit);
+     }
+     let (succ, ctx) = (lm.successor_ids(v), lm.context_of(v));
+-    let classify = |e: &Ent, word: &str| {
++    let classify = |h: Hit| {
++        let (e, word) = (h.0, idx.hword(h));
+         let wid = (e.wid != u32::MAX).then_some(e.wid);
+         if f.contains(word) {
+             (0, cfg.lam * f.p_w_given_e(word, lm.unigram_back(cfg, wid, e.lp)).log10() + (1.0 - cfg.lam) * e.lp)
+@@ -1390,23 +1759,26 @@ mod tests {
+     }
+ 
+     fn words(idx: &Index) -> Vec<&str> {
+-        idx.ents.iter().map(|e| idx.word(e)).collect()
++        idx.ents.iter().map(|e| idx.word(&e)).collect()
+     }
+ 
+     /// `rd_to_lex` lists readings by the byte order of their `-`-joined text, none of them with a bare-tone syllable, and `ents`,
+     /// `by_prefix` and `toneless` hold nothing of the left-out ones.
+     fn check_reading_order(idx: &Index) {
+         let joined = |r: u32| idx.base.reading_syllables(r as usize).join("-");
+-        assert!(idx.rd_to_lex.windows(2).all(|w| joined(w[0]) < joined(w[1])), "rd_to_lex is not in the order of the joined text");
+-        let kept: HashSet<u32> = idx.rd_to_lex.iter().copied().collect();
++        let rds: Vec<u32> = idx.rd_to_lex.all().iter().collect();
++        assert!(rds.windows(2).all(|w| joined(w[0]) < joined(w[1])), "rd_to_lex is not in the order of the joined text");
++        let kept: HashSet<u32> = rds.iter().copied().collect();
+         for r in 0..idx.base.reading_count() as u32 {
+-            let bare = idx.base.reading_syl_ids(r as usize).iter().any(|&s| idx.syls[s as usize].is_none());
++            let bare = idx.base.reading_syl_ids(r as usize).iter().any(|s| idx.syls[s as usize].is_none());
+             assert_eq!(kept.contains(&r), !bare, "reading {}", joined(r));
+         }
+-        assert!(idx.ents.iter().all(|e| kept.contains(&idx.rd_to_lex[e.rd as usize])));
+-        assert!(idx.ents.iter().all(|e| idx.syl_ids(e).iter().all(|&s| idx.syls[s as usize].is_some())));
++        assert!(idx.ents.iter().all(|e| kept.contains(&idx.rd_to_lex.get(e.rd as usize))));
++        assert!(idx.ents.iter().all(|e| idx.syl_ids(&e).iter().all(|s| idx.syls[s as usize].is_some())));
+         assert!(!idx.toneless.contains(&Vec::new()));
+-        assert_eq!(idx.ents.capacity(), idx.ents.len());
++        // The build route: a `Vec`, exactly allocated. (The mapped route's own check is `predidx`'s round trip: a view as long as the section.)
++        let Ents::Built(v) = &idx.ents else { panic!("an index built here holds its entries on the heap") };
++        assert_eq!(v.capacity(), v.len());
+     }
+ 
+     #[test]
+@@ -1425,12 +1797,12 @@ mod tests {
+             &lm,
+         );
+         check_reading_order(&idx);
+-        let order: Vec<String> = idx.rd_to_lex.iter().map(|&r| idx.base.reading_syllables(r as usize).join("-")).collect();
++        let order: Vec<String> = idx.rd_to_lex.all().iter().map(|r| idx.base.reading_syllables(r as usize).join("-")).collect();
+         assert_eq!(order, ["˙ㄅㄚ", "ㄅ", "ㄅ-ㄚ", "ㄅㄚ", "ㄅㄚ-ㄅㄚ", "ㄅㄚˋ"]);
+         let left_out = ["嗯", "把嗯", "嗯爸"];
+         assert!(words(&idx).iter().all(|w| !left_out.contains(w)));
+-        let first = &idx.by_prefix[&vec!['ㄅ']];
+-        assert!(first.iter().all(|&i| !left_out.contains(&idx.word(&idx.ents[i as usize]))));
++        let first = idx.by_prefix.get(&['ㄅ']).expect("the bucket of ㄅ");
++        assert!(first.len() > 0 && first.iter().all(|i| !left_out.contains(&idx.word(&idx.ents.get(i as usize)))));
+         assert!(!idx.has_toneless_syllable(&['ˇ']) && !idx.has_toneless_syllable(&['ˊ']));
+         assert!(idx.has_toneless_syllable(&['ㄅ', 'ㄚ']) && idx.has_toneless_syllable(&['ㄅ']));
+     }
+@@ -1445,7 +1817,7 @@ mod tests {
+         // Same score: shorter word first; then the reading in text order (ㄅㄚ before ㄅㄚˋ, though 丁 sorts below the words of ㄅㄚ);
+         // then the word's bytes (丙 U+4E19 < 乙 U+4E59 < 甲 U+7532).
+         assert_eq!(words(&idx), ["丙", "乙", "甲", "丁", long_word.as_str(), "不"]);
+-        assert_eq!(idx.ents[4].wlen, 300);
++        assert_eq!(idx.ents.get(4).wlen, 300);
+         let order: Vec<&str> = compat_words(&idx, &units_of("ㄅ")).into_iter().map(|x| x.0).collect();
+         assert_eq!(order, ["丙", "乙", "甲", "丁", long_word.as_str(), "不"]);
+         check_reading_order(&idx);
+@@ -1467,6 +1839,29 @@ mod tests {
+         assert_eq!(left_out, 4, "the four bare-tone readings");
+     }
+ 
++    /// A word whose best core entry is in a reading the layer replaces: `digit_words_shared` walks the core's entries for its next one, by
++    /// word number, and gives what `digit_words` gives over the same rows parsed as one text. In a build with debug assertions the walk also
++    /// checks that no entry it passes over by number is a word it looks for.
++    #[test]
++    fn the_digit_words_of_a_replaced_reading_are_found_by_word_number() {
++        let lm = lm();
++        let (base, pack) = ("ㄅㄚ 八 -3\nㄅㄚˊ 八 -3.5\nㄅㄚˊ 拔 -3\nㄇㄚ 媽 -3\n", "ㄅㄚ\t㐀\t-4\tacg\n");
++        let core = Arc::new(Lexicon::parse(base).unwrap());
++        let one = Arc::new(Lexicon::parse_with(base, Some(pack)).unwrap());
++        let layered = Arc::new(core.with_layer(pack).unwrap());
++        let cap = |l: &Arc<Lexicon>| CappedLexicon::with_packs(l.clone(), pack, "", &lm, None).unwrap();
++        let (ca, cb) = (cap(&one), cap(&layered));
++        let (ia, ib) = (ca.predict_index(&lm), cb.predict_index(&lm));
++        let l = ib.layer.as_ref().expect("premise: a layer");
++        let ba = ib.core.ents.iter().find(|e| ib.core.word(e) == "八" && e.wlen == 1).expect("premise: 八 in the core");
++        assert!(l.dead[ba.rd as usize / 64] >> (ba.rd % 64) & 1 == 1, "premise: the best core entry of 八 is in the replaced reading");
++        assert_eq!(ib.core.ents.iter().filter(|e| ib.core.word(e) == "八").count(), 2, "premise: the core has another entry of 八");
++        let set: HashSet<&str> = ["八", "拔", "媽", "㐀", "無"].into_iter().collect();
++        let (wa, wb) = (ia.digit_words(&set), ib.digit_words_shared(&set));
++        assert_eq!(wa.rows().len(), 4);
++        assert_eq!(wa.rows(), wb.rows());
++    }
++
+     /// The probe counts the entries `compat_words` walks. A pack layer that replaces a reading leaves the core's entries of that reading out and
+     /// brings its own in, so the count equals the bucket of the index built from one text.
+     #[cfg(feature = "pred-probe")]
+@@ -1482,7 +1877,7 @@ mod tests {
+         let (ca, cb) = (cap(&one), cap(&layered));
+         let (ia, ib) = (ca.predict_index(&lm), cb.predict_index(&lm));
+         let u = [Unit { chars: vec!['ㄅ'], done: false, tone: None }];
+-        let n = ia.by_prefix.get(&['ㄅ'][..]).map_or(0, Vec::len);
++        let n = ia.by_prefix.get(&['ㄅ'][..]).map_or(0, |b| b.len());
+         assert_eq!(n, 3, "premise: 八, 䶵 and 㐀 in the one-text bucket");
+         assert_eq!(ia.probe_first_bucket_len(&u), n, "one text");
+         assert_eq!(ib.probe_first_bucket_len(&u), n, "layered: the core's replaced entries out, the layer's in");
+diff --git a/core/src/predidx.rs b/core/src/predidx.rs
+new file mode 100644
+index 0000000..3ec644e
+--- /dev/null
++++ b/core/src/predidx.rs
+@@ -0,0 +1,530 @@
++//! The core's part of the prediction index precompiled (docs/spec/prediction-index-binary.md): `predidx-core.sjpi`, format `SJPI0001`,
++//! little-endian. `encode` writes the three large tables of a built `IndexCore` (`ents`, `rd_to_lex`, the `by_prefix` table) into one image;
++//! `load` is the loader's order on an image: the header's bounds, the content hash, the binding to this run's lexicon file, model and cap,
++//! then every structural check, every time, and only then an `IndexCore` that reads the tables in place. The engine maps the file read-only
++//! (`open`). A file that fails anything is an error: the caller never builds the tables instead. R2: errors carry a kind only.
++
++use crate::lm::{CappedCore, Lm};
++use crate::predict::{ent_order, Ent, Ents, IndexCore, Prefixes, SylTables, U32s, ENT_BYTES};
++use crate::{le32, le64, Lexicon};
++use std::cmp::Ordering;
++use std::path::Path;
++use std::sync::Arc;
++
++pub const MAGIC: &[u8; 8] = b"SJPI0001";
++pub const VERSION: u32 = 1;
++/// The file's name in the lexicon's data folder, beside `lexicon-core.sjlx`.
++pub const FILE: &str = "predidx-core.sjpi";
++/// The builder's version string in the header (no date or host: two builds of one commit are the same bytes).
++pub const TOOL: &str = concat!("shanjie predidx ", env!("CARGO_PKG_VERSION"));
++/// The version of the derivation: of everything that decides the tables' content for given inputs. Add one when any of this changes: the
++/// file format; `IndexCore::new` (which readings are listed, their numbering, the entries' fields, `ent_order`, the buckets); `parse_syl`;
++/// `Lexicon::find_wix`'s numbering; and what `main_list` reads to score a reading's entries (`cap_part`, `capped_score`,
++/// `UNSEEN_OVERLAY_PENALTY`, `CappedCore::with_word_masks`, `engine::capped_core_streamed`, the variant-order step and `VARIANT_GAP`). A file
++/// of another version is refused. The test `the_fixed_input_builds_the_pinned_image` fails when the derivation changes and this does not.
++pub const DERIVE_VERSION: u32 = 1;
++/// The largest file accepted, 64 MiB: 3.3 times the shipped file (20,491,768 bytes when this format was made).
++pub const MAX_FILE: u64 = 64 << 20;
++// An entry position is a `u32` and `u32::MAX` is `LpzCore`'s "no entry": a file within the cap holds fewer entries than that.
++const _: () = assert!(MAX_FILE / (ENT_BYTES as u64) < u32::MAX as u64);
++/// The longest prefix key, in characters: a prefix of a syllable name, which the lexicon file holds to this many bytes.
++pub const MAX_KEY_CHARS: usize = crate::lexbin::MAX_SYL_BYTES;
++/// `LpzCore::build` numbers the prefixes in 15 bits.
++pub const MAX_KEYS: usize = 0x7FFF;
++
++const TOOL_AT: usize = 16;
++const TOOL_MAX: usize = 64;
++const DERIVE_AT: usize = 80;
++const CEIL_AT: usize = 84;
++const LEX_HASH_AT: usize = 88;
++const LM_HASH_AT: usize = 120;
++const CAP_HASH_AT: usize = 152;
++const SEGS_AT: usize = 184;
++pub(crate) const HASH_AT: usize = 264;
++pub(crate) const HEADER_LEN: usize = 296;
++
++/// The sections, in their fixed order, with the size of one element.
++pub(crate) const SEG_ENTS: usize = 0;
++pub(crate) const SEG_RD_TO_LEX: usize = 1;
++pub(crate) const SEG_KEY_CHARS: usize = 2;
++pub(crate) const SEG_KEY_TAB: usize = 3;
++pub(crate) const SEG_BUCKETS: usize = 4;
++pub(crate) const NSEG: usize = 5;
++pub(crate) const ELEM: [usize; NSEG] = [ENT_BYTES, 4, 4, 16, 4];
++
++/// Why an image or its file was refused: one kind per check of docs/spec/prediction-index-binary.md §4.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum PredidxError {
++    /// The file cannot be opened (a dangling link too), is not a regular file, or the mapping failed.
++    Io,
++    /// Shorter than the header or longer than `MAX_FILE`.
++    Size,
++    Magic,
++    Version,
++    /// The tool string or the unseen-ceiling field has a value no builder writes.
++    Header,
++    /// A section not where the fixed layout puts it, a length that is no whole number of elements, a nonzero padding byte, bytes after the
++    /// last section.
++    Layout,
++    /// The content hash.
++    Hash,
++    /// Built by another version of the derivation.
++    DeriveVersion,
++    /// The header says the file was built with an unseen ceiling, or this run has one.
++    UnseenCeil,
++    /// The header's lexicon hash is all zeros.
++    ZeroLexHash,
++    /// This run's always-on lexicon was built from the text, not mapped from a `lexicon-core.sjlx`: nothing to hold the file against.
++    LexiconNotMapped,
++    /// Built from another `lexicon-core.sjlx`.
++    LexHash,
++    /// Built with another n-gram model.
++    LmHash,
++    /// Built with other capping bits (overlay-add.tsv, names-add.tsv or evaluation-only rows differ).
++    CapBits,
++    /// `rd_to_lex`: an index that is no main reading.
++    RdRange,
++    /// `rd_to_lex`: a reading with a syllable that has no zhuyin character.
++    RdSyllable,
++    /// `rd_to_lex`: not strictly ascending in the readings' text order.
++    RdOrder,
++    /// `rd_to_lex`: not every reading the index lists.
++    RdCount,
++    /// An entry's reading number is not in `rd_to_lex`.
++    EntReading,
++    /// An entry's word number is not a word of the lexicon.
++    EntWord,
++    /// An entry's score is not finite.
++    EntScore,
++    /// An entry's word length is 0 or not its reading's syllable count.
++    EntWordLen,
++    /// The entries are not in index order.
++    EntOrder,
++    /// An entry's model id is not the model's id of its word.
++    EntModelId,
++    /// A reading's entries are not the words the lexicon lists under it, each as often.
++    EntWords,
++    /// `MAX_KEYS` prefixes or more.
++    PrefixCount,
++    /// The keys' characters or the buckets do not tile their pools in order.
++    PrefixLayout,
++    /// A key that is empty or longer than `MAX_KEY_CHARS`.
++    PrefixKeyLen,
++    /// A key character that is no Unicode scalar value.
++    PrefixKeyChar,
++    /// The keys are not strictly ascending.
++    PrefixOrder,
++    BucketEmpty,
++    /// A bucket position past the entries.
++    BucketRange,
++    /// A bucket's positions are not strictly ascending.
++    BucketOrder,
++    /// A bucket holds an entry whose first syllable does not start with the key.
++    BucketMember,
++    /// The buckets together do not hold every entry once per prefix of its first syllable.
++    BucketTotal,
++}
++
++impl std::fmt::Display for PredidxError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        write!(f, "bad {FILE} ({self:?})")
++    }
++}
++impl std::error::Error for PredidxError {}
++
++type R<T> = Result<T, PredidxError>;
++
++/// The bytes a mapped index reads: a file mapped read-only, or an image in memory (the builder's own check, the tests). Unmapped with the
++/// last table that holds it.
++pub(crate) enum Image {
++    Owned(Box<[u8]>),
++    Mapped(crate::mmap::Mapped),
++}
++
++impl std::ops::Deref for Image {
++    type Target = [u8];
++    #[inline]
++    fn deref(&self) -> &[u8] {
++        match self {
++            Image::Owned(b) => b,
++            Image::Mapped(m) => m,
++        }
++    }
++}
++
++/// What a file is bound to (docs/spec/prediction-index-binary.md §2), taken from what this run loaded.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub(crate) struct Bind {
++    /// The content hash in the header of the mapped `lexicon-core.sjlx`; `None` for a lexicon built from the text.
++    pub(crate) lex_hash: Option<[u8; 32]>,
++    /// SHA-256 of the n-gram model file.
++    pub(crate) lm_hash: [u8; 32],
++    /// `CappedCore::cap_bits_sha256`.
++    pub(crate) cap_hash: [u8; 32],
++    /// Whether the capped core has an unseen ceiling.
++    pub(crate) unseen_ceil: bool,
++}
++
++impl Bind {
++    pub(crate) fn of(base: &Lexicon, lm: &Lm, capped: &CappedCore) -> Bind {
++        let mut lm_hash = [0u8; 32];
++        // `Lm::sha256` is 64 hex digits, taken when the model was parsed; anything else leaves zeros, which no file's field equals by accident
++        // of this code (the builder writes the same value).
++        for (i, pair) in lm.sha256().as_bytes().chunks_exact(2).take(32).enumerate() {
++            lm_hash[i] = std::str::from_utf8(pair).ok().and_then(|h| u8::from_str_radix(h, 16).ok()).unwrap_or(0);
++        }
++        Bind { lex_hash: base.core_image_hash(), lm_hash, cap_hash: capped.cap_bits_sha256(), unseen_ceil: capped.unseen_ceil().is_some() }
++    }
++}
++
++fn align8(x: u64) -> Option<u64> {
++    x.checked_add(7).map(|v| v & !7)
++}
++
++/// The content hash: SHA-256 of the whole image with its hash field read as zeros.
++pub(crate) fn content_hash(b: &[u8]) -> [u8; 32] {
++    crate::eval::sha256_zeroed(b, HASH_AT..HASH_AT + 32)
++}
++
++/// The image of the three large tables of `idx` with the binding `bind` and the tool string `tool`, its content hash filled in. The same
++/// tables, binding and tool give the same bytes.
++pub(crate) fn encode(idx: &IndexCore, bind: &Bind, tool: &str) -> Vec<u8> {
++    let (ents, rd_to_lex, prefixes) = idx.tables();
++    encode_tables(ents, rd_to_lex, prefixes, bind, tool)
++}
++
++/// `encode` of the three tables given.
++pub(crate) fn encode_tables(ents: &Ents, rd_to_lex: &U32s, prefixes: &Prefixes, bind: &Bind, tool: &str) -> Vec<u8> {
++    let lens: [usize; NSEG] = [ents.len() * ENT_BYTES, rd_to_lex.len() * 4, prefixes.chars.len() * 4, prefixes.tab.len() * 4, prefixes.pos.len() * 4];
++    let total = lens.iter().fold(HEADER_LEN, |at, len| at.next_multiple_of(8) + len);
++    let mut out = Vec::with_capacity(total);
++    out.resize(HEADER_LEN, 0);
++    out[..8].copy_from_slice(MAGIC);
++    out[8..12].copy_from_slice(&VERSION.to_le_bytes());
++    let tool = &tool.as_bytes()[..tool.len().min(TOOL_MAX)];
++    out[12..16].copy_from_slice(&(tool.len() as u32).to_le_bytes());
++    out[TOOL_AT..TOOL_AT + tool.len()].copy_from_slice(tool);
++    out[DERIVE_AT..DERIVE_AT + 4].copy_from_slice(&DERIVE_VERSION.to_le_bytes());
++    out[CEIL_AT..CEIL_AT + 4].copy_from_slice(&(bind.unseen_ceil as u32).to_le_bytes());
++    out[LEX_HASH_AT..LEX_HASH_AT + 32].copy_from_slice(&bind.lex_hash.unwrap_or([0; 32]));
++    out[LM_HASH_AT..LM_HASH_AT + 32].copy_from_slice(&bind.lm_hash);
++    out[CAP_HASH_AT..CAP_HASH_AT + 32].copy_from_slice(&bind.cap_hash);
++    let begin = |out: &mut Vec<u8>, i: usize| {
++        let off = out.len().next_multiple_of(8);
++        out.resize(off, 0);
++        out[SEGS_AT + i * 16..SEGS_AT + i * 16 + 8].copy_from_slice(&(off as u64).to_le_bytes());
++        out[SEGS_AT + i * 16 + 8..SEGS_AT + i * 16 + 16].copy_from_slice(&(lens[i] as u64).to_le_bytes());
++    };
++    begin(&mut out, SEG_ENTS);
++    ents.iter().for_each(|e| out.extend_from_slice(&e.to_le()));
++    for (i, t) in [(SEG_RD_TO_LEX, rd_to_lex), (SEG_KEY_CHARS, &prefixes.chars), (SEG_KEY_TAB, &prefixes.tab), (SEG_BUCKETS, &prefixes.pos)] {
++        begin(&mut out, i);
++        t.all().iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
++    }
++    debug_assert_eq!(out.len(), total, "the image is exactly the length computed up front");
++    let hash = content_hash(&out);
++    out[HASH_AT..HASH_AT + 32].copy_from_slice(&hash);
++    out
++}
++
++/// The header's bounds on an image: the length, the magic and version, the header fields, and the fixed layout (each section starts where the
++/// one before ends, rounded up to 8, the padding is zeros, the last section ends the file). The sections as (offset, length). Every offset and
++/// length is added in 64 bits with overflow checked before it becomes a `usize`.
++pub(crate) fn container(b: &[u8]) -> R<[(usize, usize); NSEG]> {
++    use PredidxError as E;
++    if b.len() < HEADER_LEN || b.len() as u64 > MAX_FILE {
++        return Err(E::Size);
++    }
++    if &b[..8] != MAGIC {
++        return Err(E::Magic);
++    }
++    if le32(b, 8) != VERSION {
++        return Err(E::Version);
++    }
++    let tool_len = le32(b, 12) as usize;
++    if tool_len > TOOL_MAX || !b[TOOL_AT..TOOL_AT + tool_len].iter().all(|c| c.is_ascii_graphic() || *c == b' ') || b[TOOL_AT + tool_len..TOOL_AT + TOOL_MAX].iter().any(|&c| c != 0) || le32(b, CEIL_AT) > 1 {
++        return Err(E::Header);
++    }
++    let bad = E::Layout;
++    let mut segs = [(0usize, 0usize); NSEG];
++    let mut expect = align8(HEADER_LEN as u64).ok_or(bad)?;
++    for (i, seg) in segs.iter_mut().enumerate() {
++        let (off, len) = (le64(b, SEGS_AT + i * 16), le64(b, SEGS_AT + i * 16 + 8));
++        if off != expect || len % ELEM[i] as u64 != 0 {
++            return Err(bad);
++        }
++        let end = off.checked_add(len).ok_or(bad)?;
++        let next = if i + 1 == NSEG { end } else { align8(end).ok_or(bad)? };
++        if next > b.len() as u64 {
++            return Err(bad);
++        }
++        let (off, len, end, next) = (usize::try_from(off).map_err(|_| bad)?, usize::try_from(len).map_err(|_| bad)?, usize::try_from(end).map_err(|_| bad)?, usize::try_from(next).map_err(|_| bad)?);
++        if b[end..next].iter().any(|&c| c != 0) {
++            return Err(bad);
++        }
++        *seg = (off, len);
++        expect = next as u64;
++    }
++    if expect != b.len() as u64 {
++        return Err(bad);
++    }
++    Ok(segs)
++}
++
++/// The header's binding fields against this run's (`bind`), one kind per field.
++fn check_bind(b: &[u8], bind: &Bind) -> R<()> {
++    use PredidxError as E;
++    let field = |at: usize| &b[at..at + 32];
++    if le32(b, DERIVE_AT) != DERIVE_VERSION {
++        return Err(E::DeriveVersion);
++    }
++    if le32(b, CEIL_AT) != 0 || bind.unseen_ceil {
++        return Err(E::UnseenCeil);
++    }
++    if field(LEX_HASH_AT).iter().all(|&c| c == 0) {
++        return Err(E::ZeroLexHash);
++    }
++    let Some(lex_hash) = bind.lex_hash else { return Err(E::LexiconNotMapped) };
++    if field(LEX_HASH_AT) != lex_hash {
++        return Err(E::LexHash);
++    }
++    if field(LM_HASH_AT) != bind.lm_hash {
++        return Err(E::LmHash);
++    }
++    if field(CAP_HASH_AT) != bind.cap_hash {
++        return Err(E::CapBits);
++    }
++    Ok(())
++}
++
++/// `rd_to_lex` is exactly the main readings the index lists, in the order the build numbers them (`SylTables::reading_cmp`, the one comparison
++/// the build sorts with): every index a main reading, every syllable of it with a zhuyin character, strictly ascending (so none twice), and
++/// as many as the lexicon has of that kind. O(the keys' total length); nothing allocated.
++fn check_rd_to_lex(rd: &U32s, base: &Lexicon, t: &SylTables) -> R<()> {
++    use PredidxError as E;
++    let n_readings = base.reading_count();
++    let mut prev = None;
++    for r in rd.all().iter() {
++        if r as usize >= n_readings {
++            return Err(E::RdRange);
++        }
++        if !t.listed(base, r) {
++            return Err(E::RdSyllable);
++        }
++        if prev.is_some_and(|p| t.reading_cmp(base, p, r) != Ordering::Less) {
++            return Err(E::RdOrder);
++        }
++        prev = Some(r);
++    }
++    if rd.len() != (0..n_readings as u32).filter(|&r| t.listed(base, r)).count() {
++        return Err(E::RdCount);
++    }
++    Ok(())
++}
++
++/// The entries against the lexicon and the model (`rd_to_lex` checked before): the fields' ranges, the index order (not strict: two rows of one
++/// word under one reading may tie), each model id the model's own for the word, and per reading the words the lexicon lists under it, each as
++/// often (so a word has exactly the entries the build gives it, which bounds the chains `LpzCore::build` walks). The sum of the first
++/// syllables' character counts over the entries is returned for the buckets' check. O(N + W + V) but for the readings with several entries,
++/// whose words are sorted; the allocations are sized by the sections' lengths and the lexicon's word count.
++fn check_ents(ents: &Ents, rd: &U32s, base: &Lexicon, lm: &Lm, t: &SylTables) -> R<u64> {
++    use PredidxError as E;
++    let (n_rd, n_words) = (rd.len(), base.core_word_count());
++    // The model's id of every word of the lexicon, by word number: one walk of the two sorted vocabularies (`Lm::word_ids`) instead of a
++    // search of the model's per entry. The same function of the word as `Lm::word_id`.
++    let wids = lm.word_ids((0..n_words as u32).map(|w| base.word_by_wix(w)));
++    let mut ends = vec![0u32; n_rd];
++    let (mut first_total, mut prev) = (0u64, None::<Ent>);
++    for e in ents.iter() {
++        if e.rd as usize >= n_rd {
++            return Err(E::EntReading);
++        }
++        if e.wix as usize >= n_words {
++            return Err(E::EntWord);
++        }
++        if !e.lp.is_finite() {
++            return Err(E::EntScore);
++        }
++        let r = rd.get(e.rd as usize);
++        if e.wlen == 0 || e.wlen as usize != base.reading_syl_ids(r as usize).len() {
++            return Err(E::EntWordLen);
++        }
++        if prev.is_some_and(|p| ent_order(&p, &e) == Ordering::Greater) {
++            return Err(E::EntOrder);
++        }
++        if e.wid != wids[e.wix as usize] {
++            return Err(E::EntModelId);
++        }
++        ends[e.rd as usize] += 1;
++        first_total += t.first_chars(base, r).ok_or(E::RdSyllable)?.len() as u64;
++        prev = Some(e);
++    }
++    drop(wids);
++    // A counting sort of the words by reading: `ends[rd]` becomes where the group of `rd` starts, then (as it is filled) where it ends.
++    let mut at = 0u32;
++    for c in ends.iter_mut() {
++        (*c, at) = (at, at + *c);
++    }
++    let mut wixs = vec![0u32; ents.len()];
++    for e in ents.iter() {
++        wixs[ends[e.rd as usize] as usize] = e.wix;
++        ends[e.rd as usize] += 1;
++    }
++    // Per reading, the entries' words against the lexicon's rows of it, as multisets of the words themselves: a word number is its word
++    // (`word_by_wix`, read in place) and `find_wix` is the inverse of that, so this is the multiset of `find_wix` of the rows without a search
++    // per row. A row whose word has no number equals no entry's word.
++    let (mut start, mut got, mut want) = (0usize, Vec::<&str>::new(), Vec::<&str>::new());
++    for (k, &end) in ends.iter().enumerate() {
++        let (group, rows) = (&wixs[start..end as usize], base.range(rd.get(k) as usize));
++        start = end as usize;
++        if group.len() != rows.len() {
++            return Err(E::EntWords);
++        }
++        if let [one] = group {
++            if base.word_by_wix(*one) != base.entry(rows.start).0 {
++                return Err(E::EntWords);
++            }
++            continue;
++        }
++        (got.clear(), want.clear());
++        got.extend(group.iter().map(|&w| base.word_by_wix(w)));
++        want.extend(rows.map(|p| base.entry(p).0));
++        (got.sort_unstable(), want.sort_unstable());
++        if got != want {
++            return Err(E::EntWords);
++        }
++    }
++    Ok(first_total)
++}
++
++/// The prefix table (the entries and `rd_to_lex` checked before): the keys and the buckets tile their pools in order; fewer than `MAX_KEYS`
++/// keys, each 1 to `MAX_KEY_CHARS` Unicode scalar values, strictly ascending; every bucket non-empty, its positions strictly ascending and
++/// entries, each with a first syllable that starts with the key; and the buckets' lengths sum to `first_total`. A bucket that passes holds only
++/// entries of its key, each once, so the sum being that of the whole says every prefix of every entry's first syllable has its key and every
++/// bucket is complete: what loading and every key rely on (`LpzCore::build`'s `parent`, `LayerLpz::build`). O(the buckets' total length);
++/// one key's characters are the only allocation.
++fn check_prefixes(p: &Prefixes, ents: &Ents, rd: &U32s, base: &Lexicon, t: &SylTables, first_total: u64) -> R<()> {
++    use PredidxError as E;
++    let k = p.len();
++    if k >= MAX_KEYS {
++        return Err(E::PrefixCount);
++    }
++    let (mut c_at, mut b_at) = (0u64, 0u64);
++    for i in 0..k {
++        let row = p.tab.view(i * 4, 4);
++        if row.at(0) as u64 != c_at || row.at(2) as u64 != b_at {
++            return Err(E::PrefixLayout);
++        }
++        (c_at, b_at) = (c_at + row.at(1) as u64, b_at + row.at(3) as u64);
++        if c_at > p.chars.len() as u64 || b_at > p.pos.len() as u64 {
++            return Err(E::PrefixLayout);
++        }
++    }
++    if c_at != p.chars.len() as u64 || b_at != p.pos.len() as u64 {
++        return Err(E::PrefixLayout);
++    }
++    let mut key: Vec<char> = Vec::with_capacity(MAX_KEY_CHARS);
++    for i in 0..k {
++        let kv = p.key(i);
++        if kv.len() == 0 || kv.len() > MAX_KEY_CHARS {
++            return Err(E::PrefixKeyLen);
++        }
++        key.clear();
++        for c in kv.iter() {
++            key.push(char::from_u32(c).ok_or(E::PrefixKeyChar)?);
++        }
++        // Numbers against numbers, as the lookup compares them.
++        if i > 0 && p.key(i - 1).iter().cmp(kv.iter()) != Ordering::Less {
++            return Err(E::PrefixOrder);
++        }
++        let bucket = p.bucket(i);
++        if bucket.len() == 0 {
++            return Err(E::BucketEmpty);
++        }
++        let mut last = None;
++        for pos in bucket.iter() {
++            if pos as usize >= ents.len() {
++                return Err(E::BucketRange);
++            }
++            if last.is_some_and(|l| l >= pos) {
++                return Err(E::BucketOrder);
++            }
++            let e = ents.get(pos as usize);
++            if !t.first_chars(base, rd.get(e.rd as usize)).is_some_and(|c| c.starts_with(&key)) {
++                return Err(E::BucketMember);
++            }
++            last = Some(pos);
++        }
++    }
++    if b_at != first_total {
++        return Err(E::BucketTotal);
++    }
++    Ok(())
++}
++
++/// The core's part of the prediction index over `image` (docs/spec/prediction-index-binary.md §4), for the lexicon core `base` (a lexicon
++/// without a layer), the model `lm` and the capped core `capped` that this run loaded: the header's bounds, the content hash, the binding,
++/// then every structural check, in this order and every time (a matching hash skips nothing); then the small tables and the `lp_z` tables are
++/// built from the checked tables. Nothing here panics or loops on any bytes.
++pub(crate) fn load(image: Arc<Image>, base: Arc<Lexicon>, lm: &Lm, capped: &CappedCore) -> R<IndexCore> {
++    let segs = container(&image)?;
++    if image[HASH_AT..HASH_AT + 32] != content_hash(&image) {
++        return Err(PredidxError::Hash);
++    }
++    crate::lap!("predidx_hash");
++    check_bind(&image, &Bind::of(&base, lm, capped))?;
++    let table = |i: usize| U32s::Mapped { image: image.clone(), off: segs[i].0, n: segs[i].1 / 4 };
++    let ents = Ents::Mapped { image: image.clone(), off: segs[SEG_ENTS].0, n: segs[SEG_ENTS].1 / ENT_BYTES };
++    let rd_to_lex = table(SEG_RD_TO_LEX);
++    let prefixes = Prefixes { chars: table(SEG_KEY_CHARS), tab: table(SEG_KEY_TAB), pos: table(SEG_BUCKETS) };
++    let t = SylTables::new(&base);
++    check_rd_to_lex(&rd_to_lex, &base, &t)?;
++    crate::lap!("predidx_rd");
++    let first_total = check_ents(&ents, &rd_to_lex, &base, lm, &t)?;
++    crate::lap!("predidx_ents");
++    check_prefixes(&prefixes, &ents, &rd_to_lex, &base, &t, first_total)?;
++    crate::lap!("predidx_validate");
++    Ok(IndexCore::assemble(base, ents, t.syls, rd_to_lex, prefixes, lm))
++}
++
++/// `load` of the file at `path`, mapped read-only.
++pub(crate) fn open(path: &Path, base: Arc<Lexicon>, lm: &Lm, capped: &CappedCore) -> R<IndexCore> {
++    // SAFETY: as for `lexbin::open`: the file must not be rewritten in place or truncated while it is mapped. The App's copy is replaced with
++    // the whole bundle, by rename, and `lexbin::write_atomic` (the only writer here) renames a new file over it; a file given to
++    // `--predidx-bin` is the operator's promise. Breaking it is a SIGBUS, or bytes that change after `load` checked them: every read of the
++    // tables is bounds-checked, so that is a panic, never a read outside the mapping. The mapping is checked in full before anything reads it.
++    let m = unsafe { crate::mmap::Mapped::open_bounded(path, Some(MAX_FILE)) }.map_err(|e| match e {
++        crate::mmap::MapError::Io => PredidxError::Io,
++        crate::mmap::MapError::Empty | crate::mmap::MapError::TooLarge => PredidxError::Size,
++    })?;
++    crate::lap!("predidx_map");
++    load(Arc::new(Image::Mapped(m)), base, lm, capped)
++}
++
++/// The image of the core's part of the prediction index of `data_dir` and the model at `lm_path`, built by the engine's own code: the
++/// always-on lexicon mapped from `data_dir`'s `lexicon-core.sjlx` as the engine maps it (no such file is an error: the image is bound to that
++/// file's hash), capped as `Engine::load_lm` caps it (`capped_core_streamed`: overlay-add.tsv and names-add.tsv, no pack), `IndexCore::new`;
++/// checked by `load` (the same checks as loading) before it is returned.
++pub fn build_image(data_dir: &Path, lm_path: &Path) -> Result<Vec<u8>, String> {
++    let lm = Lm::load(lm_path).map_err(|e| format!("cannot load the model {}: {e}", lm_path.display()))?;
++    build_image_with(data_dir, &lm, TOOL)
++}
++
++/// `build_image` with the model loaded and the header's tool string given (a test pins the bytes of a fixed input, whatever the crate's version).
++pub(crate) fn build_image_with(data_dir: &Path, lm: &Lm, tool: &str) -> Result<Vec<u8>, String> {
++    let lex_path = data_dir.join(crate::engine::LEXICON_BIN_FILE);
++    if matches!(std::fs::symlink_metadata(&lex_path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
++        return Err(format!("no {} in {}: build it first (shanjie-eval lexbin build)", crate::engine::LEXICON_BIN_FILE, data_dir.display()));
++    }
++    let core = crate::lexbin::open(&lex_path, data_dir, true, crate::tone3::neutral_delta(), false).map_err(|e| format!("{}: {e}", lex_path.display()))?;
++    let base = Arc::new(Lexicon::over(Arc::new(core)));
++    let demote = std::fs::read_to_string(data_dir.join("demote.tsv")).map_err(|e| format!("cannot read {} ({:?})", data_dir.join("demote.tsv").display(), e.kind()))?;
++    let demote = crate::lm::Demote::parse(&demote).ok_or("cannot parse demote.tsv")?;
++    let capped = crate::engine::capped_core_streamed(&base, data_dir, lm, Some(&demote)).map_err(|_| "cannot read overlay-add.tsv or names-add.tsv")?;
++    let image = encode(&capped.index_core(base.clone(), lm), &Bind::of(&base, lm, &capped), tool);
++    load(Arc::new(Image::Owned(image.clone().into_boxed_slice())), base, lm, &capped).map_err(|e| format!("the built image fails its own checks: {e}"))?;
++    Ok(image)
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/core/src/predidx/tests.rs b/core/src/predidx/tests.rs
+new file mode 100644
+index 0000000..5e334cd
+--- /dev/null
++++ b/core/src/predidx/tests.rs
+@@ -0,0 +1,640 @@
++//! docs/spec/prediction-index-binary.md §7: the round trip (the mapped tables against the built ones, field by field), one bad file per check
++//! (the content hash recomputed, so each case reaches the check it is about, and the exact error kind asserted), the binding refusals, random
++//! mutations with queries run on every accepted image under a time limit, the file cases (mapped, dangling link, a lexicon built from the text),
++//! the pinned image of a fixed input, and the shipped data. The small cases use a model made here, so they do not move with the shipped one.
++
++use super::*;
++use crate::lm::CappedLexicon;
++use crate::predict::{compat_words, predict, units_of, Mode};
++use std::path::PathBuf;
++
++/// The first syllable met gets the lowest id: `ㄇㄚ` is id 0 and `ㄅㄚ` id 1, the reverse of their names' order (the lexicon file sorts readings
++/// by id, the index numbers them by name). `ㄅㄚ 八` is listed twice (a base may repeat a row under one reading); `打` has two readings; `ˇ` is a
++/// syllable without a zhuyin character, alone and inside a reading.
++const BASE: &str = "ㄇㄚ 媽 -3\nㄇㄚ 馬 -3.2\nㄅㄚ 八 -3\nㄅㄚ 巴 -3.5\nㄅㄚ 八 -3.4\nㄅㄚ-ㄇㄚ 巴媽 -5\nㄉㄚ 大 -2.9\nㄉㄚ 打 -3.1\nㄉㄚˇ 打 -3.0\nˇ 嗯 -4\nㄅㄚ-ˇ 八嗯 -6\nㄇㄚ˙ 嗎 -3\n";
++/// Capped words: `的` the model saw, `䶵` and `叭` it did not.
++const OVERLAY: &str = "ㄅㄚ\t叭\t-4.5\tmanual\nㄇㄚ\t的\t-2\twikt\nㄇㄚ\t䶵\t-4\twikt\n";
++const VARIANTS: &str = "ㄉㄚ\t打\t大\tx\n";
++const TOOL_FIXED: &str = "shanjie predidx test";
++
++fn scratch(name: &str) -> PathBuf {
++    let d = std::env::temp_dir().join(format!("shanjie-predidx-{name}-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&d);
++    std::fs::create_dir_all(&d).unwrap();
++    d
++}
++
++/// A model of six of the lexicon's words (ids in byte order after the two markers).
++fn toy_lm_with(count_of_ba: u64) -> Lm {
++    let mut words = vec!["八", "媽", "馬", "大", "打", "的"];
++    words.sort_unstable();
++    let all: Vec<&str> = ["<s>", "</s>"].into_iter().chain(words.iter().copied()).collect();
++    let id = |w: &str| all.iter().position(|x| *x == w).unwrap() as u32;
++    let uni: Vec<u64> = all.iter().map(|w| if *w == "八" { count_of_ba } else if w.starts_with('<') { 0 } else { 2 }).collect();
++    let mut succ = vec![(id("八"), 2u32), (id("媽"), 1)];
++    succ.sort_unstable();
++    Lm::parse(&crate::lm::tests::lm_bytes(&all, &uni, &[(0, 3, &succ)])).unwrap()
++}
++
++/// A data folder of the small lexicon with its `lexicon-core.sjlx`, the lexicon mapped from it, and the engine's capped core and built index.
++struct Toy {
++    dir: PathBuf,
++    base: Arc<Lexicon>,
++    lm: Lm,
++    capped: CappedCore,
++    built: IndexCore,
++    image: Vec<u8>,
++}
++
++impl Drop for Toy {
++    fn drop(&mut self) {
++        let _ = std::fs::remove_dir_all(&self.dir);
++    }
++}
++
++fn write_dir(name: &str, base: &str) -> PathBuf {
++    let d = scratch(name);
++    for (f, t) in [("mcbpmf-data.txt", base), ("overlay-add.tsv", OVERLAY), ("sandhi-add.tsv", ""), ("names-add.tsv", "ㄉㄚ\t達\t-6\t0\n"), ("variant-order.tsv", VARIANTS), ("rerank-protect.tsv", ""), ("demote.tsv", "")] {
++        std::fs::write(d.join(f), t).unwrap();
++    }
++    // `lexbin::build_image` with a fixed tool string: the lexicon file's hash, which the index binds to, then does not move with the crate's
++    // version (and neither does the pinned image below).
++    let lex = crate::engine::load_lexicon_core_text(&d, true).unwrap();
++    let mut meta = crate::lexbin::Meta { tool: "shanjie lexbin test".into(), neutral_delta_bits: crate::tone3::neutral_delta().to_bits(), ..Default::default() };
++    for (i, file) in crate::lexbin::SOURCES.iter().enumerate() {
++        let text = std::fs::read(d.join(file)).unwrap();
++        meta.sources[i] = (text.len() as u64, crate::eval::sha256(&text));
++    }
++    crate::lexbin::write_atomic(&d.join(crate::engine::LEXICON_BIN_FILE), &crate::lexbin::encode(lex.core.to_parts(), &meta)).unwrap();
++    d
++}
++
++fn mapped_base(dir: &Path) -> Arc<Lexicon> {
++    let core = crate::lexbin::open(&dir.join(crate::engine::LEXICON_BIN_FILE), dir, true, crate::tone3::neutral_delta(), true).unwrap();
++    Arc::new(Lexicon::over(Arc::new(core)))
++}
++
++fn capped_of(base: &Lexicon, dir: &Path, lm: &Lm) -> CappedCore {
++    crate::engine::capped_core_streamed(base, dir, lm, Some(&crate::lm::Demote::parse("").unwrap())).unwrap()
++}
++
++fn toy(name: &str) -> Toy {
++    let dir = write_dir(name, BASE);
++    let (base, lm) = (mapped_base(&dir), toy_lm_with(2));
++    assert_eq!(base.core_source(), "mmap");
++    let capped = capped_of(&base, &dir, &lm);
++    let built = capped.index_core(base.clone(), &lm);
++    let image = encode(&built, &Bind::of(&base, &lm, &capped), TOOL_FIXED);
++    Toy { dir, base, lm, capped, built, image }
++}
++
++impl Toy {
++    fn load(&self, image: Vec<u8>) -> R<IndexCore> {
++        load(Arc::new(Image::Owned(image.into_boxed_slice())), self.base.clone(), &self.lm, &self.capped)
++    }
++    /// The image changed by `f` at the byte level, its hash recomputed: the error loading it gives.
++    fn raw(&self, f: impl FnOnce(&mut Vec<u8>)) -> Option<PredidxError> {
++        let mut b = self.image.clone();
++        f(&mut b);
++        rehash(&mut b);
++        self.load(b).err()
++    }
++    /// The tables changed by `f`, written again with the same binding: the error loading them gives.
++    fn case(&self, f: impl FnOnce(&mut Parts)) -> Option<PredidxError> {
++        let mut p = Parts::of(&self.built);
++        f(&mut p);
++        self.load(p.image(&Bind::of(&self.base, &self.lm, &self.capped))).err()
++    }
++}
++
++fn rehash(b: &mut [u8]) {
++    if b.len() >= HEADER_LEN {
++        let h = content_hash(b);
++        b[HASH_AT..HASH_AT + 32].copy_from_slice(&h);
++    }
++}
++
++fn seg(b: &[u8], i: usize) -> (usize, usize) {
++    (le64(b, SEGS_AT + i * 16) as usize, le64(b, SEGS_AT + i * 16 + 8) as usize)
++}
++
++fn put32(b: &mut [u8], at: usize, v: u32) {
++    b[at..at + 4].copy_from_slice(&v.to_le_bytes());
++}
++
++fn put64(b: &mut [u8], at: usize, v: u64) {
++    b[at..at + 8].copy_from_slice(&v.to_le_bytes());
++}
++
++/// The three tables on the heap, the prefix table as (key, bucket) pairs; `tail_chars` and `tail_pos` are values put after the pools' last key.
++struct Parts {
++    ents: Vec<Ent>,
++    rd: Vec<u32>,
++    keys: Vec<(Vec<u32>, Vec<u32>)>,
++    tail_chars: Vec<u32>,
++    tail_pos: Vec<u32>,
++}
++
++impl Parts {
++    fn of(idx: &IndexCore) -> Parts {
++        let (ents, rd, p) = idx.tables();
++        Parts { ents: ents.iter().collect(), rd: rd.all().iter().collect(), keys: (0..p.len()).map(|i| (p.key(i).iter().collect(), p.bucket(i).iter().collect())).collect(), tail_chars: Vec::new(), tail_pos: Vec::new() }
++    }
++    fn image(&self, bind: &Bind) -> Vec<u8> {
++        let (mut chars, mut tab, mut pos) = (Vec::new(), Vec::new(), Vec::new());
++        for (k, v) in &self.keys {
++            tab.extend([chars.len() as u32, k.len() as u32, pos.len() as u32, v.len() as u32]);
++            chars.extend(k);
++            pos.extend(v);
++        }
++        chars.extend(&self.tail_chars);
++        pos.extend(&self.tail_pos);
++        encode_tables(&Ents::Built(self.ents.clone()), &U32s::Built(self.rd.clone()), &Prefixes { chars: U32s::Built(chars), tab: U32s::Built(tab), pos: U32s::Built(pos) }, bind, TOOL_FIXED)
++    }
++    fn key(&mut self, k: &str) -> &mut (Vec<u32>, Vec<u32>) {
++        let k: Vec<u32> = k.chars().map(|c| c as u32).collect();
++        self.keys.iter_mut().find(|x| x.0 == k).expect("a key of the small index")
++    }
++}
++
++/// What the engine reads of an index: both prediction modes and the compatible words for several typed prefixes, the shared word lookup, without
++/// and with a pack layer over the core (the layer's tables are built from the core's).
++fn queries(t: &Toy, core: IndexCore) {
++    let capped = Arc::new(capped_of(&t.base, &t.dir, &t.lm));
++    assert!(capped.set_index(core));
++    for layer in [None, Some("ㄅㄚ-ㄇㄚ\t八馬\t-2\tacg\nㄆㄧㄚ\t啪\t-5\tacg\nㄇㄚ\t碼\t-3\tacg\n")] {
++        let lex = match layer {
++            None => t.base.clone(),
++            Some(text) => Arc::new(t.base.with_layer(text).unwrap()),
++        };
++        let cl = CappedLexicon::layered(lex, capped.clone(), &t.lm, None).unwrap();
++        let idx = cl.predict_index(&t.lm);
++        for keys in ["ㄅ", "ㄅㄚ", "ㄇ", "ㄇㄚ", "ㄉㄚˇ", "ㄅㄚ ㄇ", "ㄉ", "ㄓ", "ㄆㄧ"] {
++            let units = units_of(keys);
++            for mode in [Mode::P, Mode::PA] {
++                let _ = predict(idx, &t.lm, 0.5, "<s>", &units, mode, 10);
++            }
++            let _ = compat_words(idx, &units);
++        }
++        let _ = idx.digit_words_shared(&["八", "媽", "打", "啪"].into_iter().collect());
++    }
++}
++
++#[test]
++fn the_small_index_round_trips_and_a_mapped_file_reads_like_the_built_one() {
++    let t = toy("roundtrip");
++    let p = Parts::of(&t.built);
++    // The premises the fixed input is there for.
++    let names = |r: u32| t.base.reading_syllables(r as usize).join("-");
++    let (ma, ba) = (t.base.find(&t.base.ids(&["ㄇㄚ".into()])).unwrap(), t.base.find(&t.base.ids(&["ㄅㄚ".into()])).unwrap());
++    assert!(ma < ba, "premise: the lexicon orders readings by syllable id, ㄇㄚ (met first) before ㄅㄚ");
++    let rd_of = |r: usize| p.rd.iter().position(|&x| x as usize == r).unwrap();
++    assert!(rd_of(ba) < rd_of(ma), "premise: the index numbers them by name, ㄅㄚ first");
++    assert_eq!(t.base.range(ba).filter(|&q| t.base.entry(q).0 == "八").count(), 2, "premise: 八 is listed twice under ㄅㄚ");
++    assert_eq!(p.ents.iter().filter(|e| e.rd as usize == rd_of(ba) && t.base.word_by_wix(e.wix) == "八").count(), 2, "and has two entries");
++    assert!(p.rd.iter().all(|&r| !names(r).contains('ˇ') || names(r) == "ㄉㄚˇ"), "the two readings with the bare tone are left out");
++    assert_eq!(p.rd.len() + 2, t.base.reading_count());
++    assert!(p.ents.iter().any(|e| e.wid == u32::MAX) && p.ents.iter().any(|e| e.wid != u32::MAX), "words the model has and words it lacks");
++    assert!(p.keys.iter().any(|k| k.0.len() == 2) && p.keys.len() >= 5);
++
++    // In memory: the image loads, reads like the built index, and writes back the same bytes.
++    let loaded = t.load(t.image.clone()).unwrap();
++    assert_eq!(loaded.source(), "mmap");
++    t.built.same_as(&loaded).unwrap();
++    assert_eq!(encode(&loaded, &Bind::of(&t.base, &t.lm, &t.capped), TOOL_FIXED), t.image, "serialize(load(f)) == f");
++    assert_eq!(p.image(&Bind::of(&t.base, &t.lm, &t.capped)), t.image, "the tables written from the heap are the same bytes");
++    queries(&t, loaded);
++
++    // From a file, through the engine's own entry: mapped, a view as long as the section.
++    let path = t.dir.join(FILE);
++    crate::lexbin::write_atomic(&path, &t.image).unwrap();
++    let mapped = open(&path, t.base.clone(), &t.lm, &t.capped).unwrap();
++    let Ents::Mapped { n, .. } = mapped.tables().0 else { panic!("a mapped index reads its entries from the image") };
++    assert_eq!(*n, seg(&t.image, SEG_ENTS).1 / ENT_BYTES);
++    t.built.same_as(&mapped).unwrap();
++    let capped = capped_of(&t.base, &t.dir, &t.lm);
++    crate::engine::attach_predidx(&t.base, &capped, &t.dir, &t.lm).unwrap();
++    assert_eq!(capped.index().map(|i| i.source()), Some("mmap"));
++
++    // A lexicon built from the text with the file there: refused, not skipped.
++    let text = Arc::new(crate::engine::load_lexicon_core_text(&t.dir, true).unwrap());
++    let text_capped = capped_of(&text, &t.dir, &t.lm);
++    assert_eq!(crate::engine::attach_predidx(&text, &text_capped, &t.dir, &t.lm), Err(PredidxError::LexiconNotMapped));
++    assert!(text_capped.index().is_none());
++
++    // No file: nothing attached, the index is built on first use. A dangling link of that name is a file that cannot be opened.
++    std::fs::remove_file(&path).unwrap();
++    let capped = capped_of(&t.base, &t.dir, &t.lm);
++    crate::engine::attach_predidx(&t.base, &capped, &t.dir, &t.lm).unwrap();
++    assert!(capped.index().is_none());
++    #[cfg(unix)]
++    {
++        std::os::unix::fs::symlink(t.dir.join("no-such.sjpi"), &path).unwrap();
++        assert_eq!(crate::engine::attach_predidx(&t.base, &capped, &t.dir, &t.lm), Err(PredidxError::Io), "a dangling link");
++        std::fs::remove_file(&path).unwrap();
++    }
++    std::fs::write(&path, b"").unwrap();
++    assert_eq!(crate::engine::attach_predidx(&t.base, &capped, &t.dir, &t.lm), Err(PredidxError::Size), "an empty file");
++}
++
++#[test]
++fn container_hash_and_binding_cases() {
++    use PredidxError as E;
++    let t = toy("container");
++    assert_eq!(t.raw(|b| b.truncate(HEADER_LEN - 1)), Some(E::Size));
++    assert_eq!(t.raw(|b| b[0] = b'X'), Some(E::Magic));
++    assert_eq!(t.raw(|b| put32(b, 8, VERSION + 1)), Some(E::Version));
++    assert_eq!(t.raw(|b| b[TOOL_AT] = 1), Some(E::Header), "a control character in the tool string");
++    assert_eq!(t.raw(|b| b[TOOL_AT + TOOL_MAX - 1] = b'x'), Some(E::Header), "a byte after the tool string");
++    assert_eq!(t.raw(|b| put32(b, 12, TOOL_MAX as u32 + 1)), Some(E::Header), "a tool string longer than its field");
++    assert_eq!(t.raw(|b| put32(b, CEIL_AT, 2)), Some(E::Header), "an unseen-ceiling field that is neither 0 nor 1");
++    // The layout: each section where the one before ends (rounded up to 8), zero padding, the last one ending the file.
++    assert_eq!(t.raw(|b| { let v = seg(b, 1).0 as u64 + 8; put64(b, SEGS_AT + 16, v) }), Some(E::Layout), "a section not where the last one ends");
++    assert_eq!(t.raw(|b| { let v = seg(b, 0).1 as u64 + 4; put64(b, SEGS_AT + 8, v) }), Some(E::Layout), "a length that is no whole number of entries");
++    assert_eq!(t.raw(|b| put64(b, SEGS_AT + 4 * 16 + 8, u64::MAX - 3)), Some(E::Layout), "a length that overflows");
++    let odd = (0..NSEG - 1).find(|&i| seg(&t.image, i).1 % 8 != 0).expect("premise: a section followed by padding");
++    assert_eq!(t.raw(|b| { let at = seg(b, odd).0 + seg(b, odd).1; b[at] = 1 }), Some(E::Layout), "a nonzero padding byte");
++    assert_eq!(t.raw(|b| b.extend([0; 8])), Some(E::Layout), "bytes after the last section");
++    assert_eq!(t.raw(|b| b.truncate(b.len() - 4)), Some(E::Layout), "the last section cut short");
++    // The hash guards the whole file, the header too.
++    for at in [HEADER_LEN + 3, LM_HASH_AT, t.image.len() - 1] {
++        let mut b = t.image.clone();
++        b[at] ^= 0x10;
++        assert_eq!(t.load(b).err(), Some(E::Hash), "byte {at} changed, the hash not recomputed");
++    }
++    // The binding, one kind per field (the hash recomputed).
++    assert_eq!(t.raw(|b| put32(b, DERIVE_AT, DERIVE_VERSION + 1)), Some(E::DeriveVersion));
++    assert_eq!(t.raw(|b| put32(b, CEIL_AT, 1)), Some(E::UnseenCeil), "built with an unseen ceiling");
++    assert_eq!(t.raw(|b| b[LEX_HASH_AT..LEX_HASH_AT + 32].fill(0)), Some(E::ZeroLexHash));
++    assert_eq!(t.raw(|b| b[LEX_HASH_AT] ^= 1), Some(E::LexHash));
++    assert_eq!(t.raw(|b| b[LM_HASH_AT + 31] ^= 1), Some(E::LmHash));
++    assert_eq!(t.raw(|b| b[CAP_HASH_AT + 7] ^= 1), Some(E::CapBits));
++    // The same fields against what another run loaded.
++    let image = || Arc::new(Image::Owned(t.image.clone().into_boxed_slice()));
++    let text = Arc::new(crate::engine::load_lexicon_core_text(&t.dir, true).unwrap());
++    assert_eq!(load(image(), text.clone(), &t.lm, &capped_of(&text, &t.dir, &t.lm)).err(), Some(E::LexiconNotMapped), "a lexicon built from the text");
++    let other_dir = write_dir("container-other", &format!("{BASE}ㄆㄚ 怕 -3\n"));
++    let other = mapped_base(&other_dir);
++    assert_eq!(load(image(), other.clone(), &t.lm, &capped_of(&other, &other_dir, &t.lm)).err(), Some(E::LexHash), "another lexicon file");
++    std::fs::remove_dir_all(&other_dir).unwrap();
++    let lm2 = toy_lm_with(3);
++    assert_eq!(load(image(), t.base.clone(), &lm2, &capped_of(&t.base, &t.dir, &lm2)).err(), Some(E::LmHash), "another model");
++    // The capping bits: the engine's streamed cap and the cap built from the files' text are the same bits; one more overlay word (what the
++    // evaluation CLI's --extra-overlay adds) is not, and neither is an unseen ceiling.
++    let demote = crate::lm::Demote::parse("").unwrap();
++    let overlay = crate::engine::capping_overlay(&t.dir, "").unwrap();
++    let same = CappedCore::build(&t.base, &overlay, "", &t.lm, Some(&demote), None);
++    assert_eq!(same.cap_bits_sha256(), t.capped.cap_bits_sha256());
++    assert!(load(image(), t.base.clone(), &t.lm, &same).is_ok());
++    let extra = CappedCore::build(&t.base, &format!("{overlay}ㄅㄚ\t巴\t-3\tx\n"), "", &t.lm, Some(&demote), None);
++    assert_eq!(load(image(), t.base.clone(), &t.lm, &extra).err(), Some(E::CapBits), "an extra overlay word");
++    let ceil = CappedCore::build(&t.base, &overlay, "", &t.lm, Some(&demote), Some(0.5));
++    assert_eq!(load(image(), t.base.clone(), &t.lm, &ceil).err(), Some(E::UnseenCeil), "this run has an unseen ceiling");
++}
++
++/// The serialization the capping bits are hashed in is fixed: tag, length, words, for the three vectors in order.
++#[test]
++fn the_capping_bits_hash_of_fixed_vectors() {
++    let bytes = crate::lm::cap_bits_bytes(&[1, 0x8000_0000_0000_0000], &[], &[5]);
++    let mut want = vec![1u8, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80];
++    want.extend([2u8, 0, 0, 0, 0, 0, 0, 0, 0]);
++    want.extend([3u8, 1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0]);
++    assert_eq!(bytes, want);
++    assert_eq!(crate::eval::sha256_hex(&bytes), "4f1ce07dcaa226e4ba86d977e1cefe33f7600c5d5f6c90563f986f5c98396460");
++}
++
++#[test]
++fn rd_to_lex_cases() {
++    use PredidxError as E;
++    let t = toy("rd");
++    let n = t.base.reading_count() as u32;
++    let bare = (0..n).find(|&r| t.base.reading_syllables(r as usize) == ["ˇ"]).unwrap();
++    assert_eq!(t.case(|p| p.rd[0] = n), Some(E::RdRange));
++    assert_eq!(t.case(|p| p.rd[0] = bare), Some(E::RdSyllable), "a reading that is a bare tone");
++    assert_eq!(t.case(|p| p.rd.swap(0, 1)), Some(E::RdOrder));
++    assert_eq!(t.case(|p| p.rd[1] = p.rd[0]), Some(E::RdOrder), "a reading twice");
++    assert_eq!(t.case(|p| { p.rd.pop(); }), Some(E::RdCount), "one reading short");
++}
++
++#[test]
++fn entry_cases() {
++    use PredidxError as E;
++    let t = toy("ents");
++    let p = Parts::of(&t.built);
++    let (n_rd, n_words, last) = (p.rd.len() as u32, t.base.core_word_count() as u32, p.ents.len() - 1);
++    assert_eq!(t.case(|p| p.ents[last].rd = n_rd), Some(E::EntReading));
++    assert_eq!(t.case(|p| p.ents[last].wix = n_words), Some(E::EntWord));
++    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
++        assert_eq!(t.case(|p| p.ents[0].lp = bad), Some(E::EntScore));
++    }
++    assert_eq!(t.case(|p| p.ents[0].wlen = 0), Some(E::EntWordLen));
++    assert_eq!(t.case(|p| p.ents[0].wlen += 1), Some(E::EntWordLen), "not the reading's syllable count");
++    assert!(p.ents[0].lp > p.ents[last].lp, "premise: the first and the last entry differ in score");
++    assert_eq!(t.case(|p| p.ents.swap(0, last)), Some(E::EntOrder));
++    // A model id that is another word's, and one for a word the model lacks.
++    let seen = p.ents.iter().position(|e| e.wid != u32::MAX).unwrap();
++    let unseen = p.ents.iter().position(|e| e.wid == u32::MAX).unwrap();
++    let other = p.ents.iter().map(|e| e.wid).find(|&w| w != u32::MAX && w != p.ents[seen].wid).unwrap();
++    assert_eq!(t.case(|p| p.ents[seen].wid = other), Some(E::EntModelId), "another legal model id");
++    assert_eq!(t.case(|p| p.ents[seen].wid = u32::MAX), Some(E::EntModelId));
++    assert_eq!(t.case(|p| p.ents[unseen].wid = other), Some(E::EntModelId));
++    // Another word under the reading (its model id given too, the order kept): not the words the lexicon lists there.
++    let lone = (1..last).find(|&i| p.ents[i - 1].lp > p.ents[i].lp && p.ents[i].lp > p.ents[i + 1].lp).expect("premise: an entry that ties with neither neighbour");
++    let word = (p.ents[lone].wix + 1) % n_words;
++    let wid = t.lm.word_id(t.base.word_by_wix(word)).unwrap_or(u32::MAX);
++    assert_eq!(t.case(|p| (p.ents[lone].wix, p.ents[lone].wid) = (word, wid)), Some(E::EntWords));
++    // The same in a reading with several entries (as many words as the lexicon lists, one of them another word).
++    let multi = (1..last)
++        .find(|&i| p.ents[i - 1].lp > p.ents[i].lp && p.ents[i].lp > p.ents[i + 1].lp && p.ents.iter().filter(|e| e.rd == p.ents[i].rd).count() > 1)
++        .expect("premise: such an entry in a reading with several");
++    let word = (0..n_words).find(|&w| p.ents.iter().all(|e| e.rd != p.ents[multi].rd || e.wix != w)).expect("premise: a word the reading lacks");
++    let wid = t.lm.word_id(t.base.word_by_wix(word)).unwrap_or(u32::MAX);
++    assert_eq!(t.case(|p| (p.ents[multi].wix, p.ents[multi].wid) = (word, wid)), Some(E::EntWords));
++    // Every entry the same word, everything else by the rules: refused by the same check (and at once: see the shipped data's test).
++    let w0 = p.ents[0].wix;
++    let wid0 = p.ents[0].wid;
++    assert_eq!(t.case(|p| p.ents.iter_mut().for_each(|e| (e.wix, e.wid) = (w0, wid0))), Some(E::EntWords));
++    // An entry of a repeated row dropped (the buckets left as they are): the reading no longer lists the word twice.
++    assert_eq!(t.case(|p| { p.ents.pop(); }), Some(E::EntWords), "an entry short");
++}
++
++/// `Lm::word_ids` is `Lm::word_id` word by word, whatever the order of the words: ascending (the lexicon's words by number, one walk),
++/// descending, repeated, the markers, words the model lacks.
++#[test]
++fn word_ids_are_word_id_of_each_word() {
++    let t = toy("wids");
++    let by_wix: Vec<&str> = (0..t.base.core_word_count() as u32).map(|w| t.base.word_by_wix(w)).collect();
++    assert!(by_wix.windows(2).all(|p| p[0].as_bytes() < p[1].as_bytes()), "premise: the lexicon's words ascend with their numbers");
++    let mut rev = by_wix.clone();
++    rev.reverse();
++    let mixed = ["馬", "", "<s>", "八", "八", "</s>", "的", "不在", "\u{10ffff}", "大", "<", "馬"];
++    for words in [&by_wix[..], &rev[..], &mixed[..], &[][..]] {
++        let want: Vec<u32> = words.iter().map(|w| t.lm.word_id(w).unwrap_or(u32::MAX)).collect();
++        assert_eq!(t.lm.word_ids(words.iter().copied()), want, "{words:?}");
++    }
++    assert!(t.lm.word_ids(by_wix.iter().copied()).iter().any(|&i| i != u32::MAX), "premise: the model has some of the words");
++}
++
++#[test]
++fn prefix_and_bucket_cases() {
++    use PredidxError as E;
++    let t = toy("prefix");
++    let p = Parts::of(&t.built);
++    let n = p.ents.len() as u32;
++    let first_of = |e: &Ent| t.base.reading_syllables(p.rd[e.rd as usize] as usize)[0].to_string();
++    assert_eq!(t.case(|p| p.keys = vec![(Vec::new(), Vec::new()); MAX_KEYS]), Some(E::PrefixCount));
++    // The pools are tiled by the keys in order.
++    let tab = seg(&t.image, SEG_KEY_TAB).0;
++    assert_eq!(t.raw(|b| { let v = le32(b, tab + 16) + 1; put32(b, tab + 16, v) }), Some(E::PrefixLayout), "a key that does not start where the last one ends");
++    assert_eq!(t.raw(|b| { let v = le32(b, tab + 16 + 8) + 1; put32(b, tab + 16 + 8, v) }), Some(E::PrefixLayout), "a bucket that does not start where the last one ends");
++    assert_eq!(t.raw(|b| put32(b, tab + 4, u32::MAX)), Some(E::PrefixLayout), "a key longer than the pool");
++    assert_eq!(t.raw(|b| put32(b, tab + 12, u32::MAX)), Some(E::PrefixLayout), "a bucket longer than the pool");
++    assert_eq!(t.case(|p| p.tail_chars.push('ㄅ' as u32)), Some(E::PrefixLayout), "characters after the last key");
++    assert_eq!(t.case(|p| p.tail_pos.push(0)), Some(E::PrefixLayout), "positions after the last bucket");
++    // The keys.
++    assert_eq!(t.case(|p| p.keys.insert(0, (Vec::new(), vec![0]))), Some(E::PrefixKeyLen), "an empty key");
++    assert_eq!(t.case(|p| p.keys.push((vec!['ㄅ' as u32; MAX_KEY_CHARS + 1], vec![0]))), Some(E::PrefixKeyLen), "a key of 33 characters");
++    assert_eq!(t.case(|p| p.keys.push((vec![0xD800], vec![0]))), Some(E::PrefixKeyChar), "a surrogate");
++    assert_eq!(t.case(|p| p.keys.push((vec![0x11_0000], vec![0]))), Some(E::PrefixKeyChar), "past the last code point");
++    assert_eq!(t.case(|p| p.keys.swap(0, 1)), Some(E::PrefixOrder));
++    assert_eq!(t.case(|p| { let k = p.keys[0].clone(); p.keys.insert(1, k); }), Some(E::PrefixOrder), "a key twice");
++    // The buckets.
++    assert_eq!(t.case(|p| p.keys[0].1.clear()), Some(E::BucketEmpty));
++    assert_eq!(t.case(|p| p.keys.last_mut().unwrap().1.push(n)), Some(E::BucketRange));
++    assert_eq!(t.case(|p| { let b = &mut p.keys[0].1; b.push(*b.last().unwrap()); }), Some(E::BucketOrder), "a position twice");
++    assert!(p.keys[0].1.len() >= 2, "premise: the first bucket has two entries");
++    assert_eq!(t.case(|p| p.keys[0].1.swap(0, 1)), Some(E::BucketOrder));
++    // One entry too many, of another syllable (in order, so only the membership is wrong).
++    let stranger = p.ents.iter().position(|e| first_of(e).starts_with('ㄇ')).unwrap() as u32;
++    assert_eq!(t.case(|p| { let b = &mut p.key("ㄅ").1; b.push(stranger); b.sort_unstable(); b.dedup(); }), Some(E::BucketMember));
++    // One entry short; a prefix between two others missing; the full syllable's key missing: each leaves the total short.
++    assert_eq!(t.case(|p| { p.key("ㄅㄚ").1.pop(); }), Some(E::BucketTotal), "a bucket one entry short");
++    assert_eq!(t.case(|p| p.keys.retain(|k| k.0 != ['ㄅ' as u32])), Some(E::BucketTotal), "ㄅㄚ without ㄅ");
++    assert_eq!(t.case(|p| p.keys.retain(|k| k.0 != ['ㄅ' as u32, 'ㄚ' as u32])), Some(E::BucketTotal), "ㄅ without ㄅㄚ");
++    assert_eq!(t.case(|_| ()), None, "the unchanged tables load");
++}
++
++/// The values of a mapped table compare as numbers. 1 and 256 are `01 00 00 00` and `00 01 00 00` in the file: as bytes the second sorts
++/// first. A reading key (`KeyIds`), a mapped `u32` table and the prefix lookup all order them 1 before 256.
++#[test]
++fn little_endian_views_compare_by_number() {
++    let bytes: Vec<u8> = [1u32, 256].iter().flat_map(|v| v.to_le_bytes()).collect();
++    assert!(bytes[..4] > bytes[4..], "premise: as bytes, 1 sorts after 256");
++    let (one, big) = (crate::KeyIds::of(&bytes[..4]), crate::KeyIds::of(&bytes[4..]));
++    assert!(one < big && one.cmp_ids(&[256]).is_lt() && big.cmp_ids(&[1]).is_gt() && one.cmp_ids(&[1]).is_eq());
++    assert_eq!(crate::KeyIds::of(&bytes).iter().collect::<Vec<_>>(), [1, 256]);
++    // A prefix table read from little-endian bytes, with the keys U+0001 and U+0100 in that (numeric) order.
++    let image = |v: &[u32]| Arc::new(Image::Owned(v.iter().flat_map(|x| x.to_le_bytes()).collect()));
++    let table = |v: &[u32]| U32s::Mapped { image: image(v), off: 0, n: v.len() };
++    let p = Prefixes { chars: table(&[1, 256]), tab: table(&[0, 1, 0, 1, 1, 1, 1, 1]), pos: table(&[7, 9]) };
++    assert_eq!(p.get(&['\u{1}']).map(|b| b.iter().collect::<Vec<_>>()), Some(vec![7]));
++    assert_eq!(p.get(&['\u{100}']).map(|b| b.iter().collect::<Vec<_>>()), Some(vec![9]));
++    assert!(p.get(&['\u{2}']).is_none());
++    assert!(p.key(0).iter().cmp(p.key(1).iter()).is_lt());
++}
++
++/// xorshift64*: a fixed seed, the same mutations every run.
++struct Rng(u64);
++impl Rng {
++    fn next(&mut self) -> u64 {
++        self.0 ^= self.0 >> 12;
++        self.0 ^= self.0 << 25;
++        self.0 ^= self.0 >> 27;
++        self.0.wrapping_mul(0x2545F4914F6CDD1D)
++    }
++    fn below(&mut self, n: usize) -> usize {
++        (self.next() % n as u64) as usize
++    }
++}
++
++/// 2,000 images with one to three random bits changed (the hash recomputed): each is refused, or loads into an index that answers the
++/// queries. Every image (load, the tables built at load time, the queries) is handled on another thread and this one waits at most 5 s for it:
++/// a loop that does not end, or a panic, fails the test.
++#[test]
++fn random_mutations_are_refused_or_safe_within_the_time_limit() {
++    let (tx, rx) = std::sync::mpsc::channel::<(bool, bool)>();
++    let worker = std::thread::spawn(move || {
++        let t = toy("random");
++        let mut rng = Rng(0x5eed_5a91_0001);
++        for _ in 0..2000 {
++            let mut b = t.image.clone();
++            for _ in 0..1 + rng.below(3) {
++                let i = rng.below(b.len());
++                b[i] ^= 1 << rng.below(8);
++            }
++            rehash(&mut b);
++            let changed = b != t.image;
++            let accepted = match t.load(b) {
++                Ok(core) => {
++                    queries(&t, core);
++                    true
++                }
++                Err(_) => false,
++            };
++            if tx.send((accepted, changed)).is_err() {
++                return;
++            }
++        }
++    });
++    // The first answer also covers building the small folder.
++    let (mut accepted, mut changed) = (0, 0);
++    for i in 0..2000 {
++        let (a, c) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|e| panic!("mutation {i}: no answer within 5 s ({e:?}: a loop that does not end, or a panic)"));
++        accepted += a as usize;
++        changed += (a && c) as usize;
++    }
++    worker.join().unwrap();
++    println!("predidx random mutations: 2000 tried, {accepted} accepted, {changed} of them changed");
++    assert!(accepted < 2000, "most mutations are refused");
++}
++
++/// The derivation is pinned: the image of the fixed input (the small lexicon, the model made here, a fixed tool string) is these bytes. A
++/// change to how the tables are derived or laid out moves this hash; then `DERIVE_VERSION` goes up by one with it (and files of the old
++/// version are refused). Built twice, the same bytes.
++#[test]
++fn the_fixed_input_builds_the_pinned_image() {
++    let t = toy("pinned");
++    let image = build_image_with(&t.dir, &t.lm, TOOL_FIXED).unwrap();
++    assert_eq!(image, build_image_with(&t.dir, &t.lm, TOOL_FIXED).unwrap(), "two builds, the same bytes");
++    assert_eq!(image, t.image);
++    // The scores are log10 of counts: pinned where the other float goldens are made (macOS); elsewhere the last bit is the platform's.
++    if cfg!(target_os = "macos") {
++        assert_eq!((DERIVE_VERSION, crate::eval::sha256_hex(&image).as_str()), (1, "c296b646c1e70a5db33ebca04cb6f98c000d58a9050092ed23c2ec71a2e50aed"), "the derivation changed: add one to DERIVE_VERSION and pin the new hash");
++    }
++    // Without the lexicon file there is nothing to bind to.
++    std::fs::remove_file(t.dir.join(crate::engine::LEXICON_BIN_FILE)).unwrap();
++    assert!(build_image_with(&t.dir, &t.lm, TOOL_FIXED).unwrap_err().starts_with("no lexicon-core.sjlx in "));
++}
++
++// ---- the shipped data ----
++
++fn root() -> PathBuf {
++    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
++}
++
++/// A data folder of links to data/lexicon's files plus its `lexicon-core.sjlx` (the image never goes into data/lexicon itself).
++#[cfg(unix)]
++fn shipped_dir(name: &str) -> PathBuf {
++    let (dir, d) = (root().join("data/lexicon"), scratch(name));
++    for e in std::fs::read_dir(&dir).unwrap() {
++        let e = e.unwrap();
++        std::os::unix::fs::symlink(e.path(), d.join(e.file_name())).unwrap();
++    }
++    let bin = d.join(crate::engine::LEXICON_BIN_FILE);
++    let _ = std::fs::remove_file(&bin);
++    let _ = std::fs::remove_file(d.join(FILE));
++    crate::lexbin::write_atomic(&bin, &crate::lexbin::build_image(&dir).unwrap()).unwrap();
++    d
++}
++
++/// docs/spec/prediction-index-binary.md §7: the shipped index built and mapped from its image are the same, field by field; the image is built
++/// the same twice; the mapped entries are a view as long as the section; every entry given one word is refused within 5 s.
++#[cfg(unix)]
++#[test]
++#[cfg_attr(debug_assertions, ignore = "builds the shipped lexicon and index: the release core job and make test-rust run it")]
++fn the_shipped_index_mapped_equals_the_index_built() {
++    let d = shipped_dir("shipped");
++    let lm_path = root().join("data/lm/bigram.sjlm");
++    let lm = Lm::load(&lm_path).expect("data/lm/bigram.sjlm and classes.sjc are required");
++    let base = mapped_base(&d);
++    let demote = crate::lm::Demote::parse(&std::fs::read_to_string(d.join("demote.tsv")).unwrap()).unwrap();
++    let capped = crate::engine::capped_core_streamed(&base, &d, &lm, Some(&demote)).unwrap();
++    let built = capped.index_core(base.clone(), &lm);
++    let by_wix = || (0..base.core_word_count() as u32).map(|w| base.word_by_wix(w));
++    assert_eq!(lm.word_ids(by_wix()), by_wix().map(|w| lm.word_id(w).unwrap_or(u32::MAX)).collect::<Vec<u32>>(), "the one walk gives every word its model id");
++    let image = build_image(&d, &lm_path).unwrap();
++    assert_eq!(image, encode(&built, &Bind::of(&base, &lm, &capped), TOOL), "two builds, the same bytes");
++    println!("predidx: the shipped image is {} bytes", image.len());
++    for (name, (off, len)) in ["ents", "rd_to_lex", "key_chars", "key_tab", "buckets"].iter().zip(container(&image).unwrap()) {
++        println!("predidx: section {name} at {off}, {len} bytes");
++    }
++    assert!((image.len() as u64) * 2 <= MAX_FILE, "the cap stays at least twice the shipped file");
++    let path = d.join(FILE);
++    crate::lexbin::write_atomic(&path, &image).unwrap();
++    let start = std::time::Instant::now();
++    let mapped = open(&path, base.clone(), &lm, &capped).unwrap();
++    println!("predidx: the shipped file opened and checked in {:?}", start.elapsed());
++    let Ents::Mapped { n, .. } = mapped.tables().0 else { panic!("a mapped index reads its entries from the image") };
++    assert_eq!(*n, seg(&image, SEG_ENTS).1 / ENT_BYTES);
++    assert_eq!(mapped.source(), "mmap");
++    built.same_as(&mapped).unwrap();
++    drop(mapped);
++    // Every entry one word (its model id with it; score, length, reading and so the order untouched), the hash recomputed: on another
++    // thread, refused within 5 s.
++    let mut p = Parts::of(&built);
++    let (w0, wid0) = (p.ents[0].wix, p.ents[0].wid);
++    p.ents.iter_mut().for_each(|e| (e.wix, e.wid) = (w0, wid0));
++    let bad = p.image(&Bind::of(&base, &lm, &capped));
++    let (tx, rx) = std::sync::mpsc::channel();
++    let worker = std::thread::spawn(move || {
++        let _ = tx.send(load(Arc::new(Image::Owned(bad.into_boxed_slice())), base, &lm, &capped).err());
++    });
++    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(5)).expect("an answer within 5 s"), Some(PredidxError::EntWords));
++    worker.join().unwrap();
++    std::fs::remove_dir_all(&d).unwrap();
++}
++
++/// The engine over a data folder with both files: `load_lm` maps the index (`predidx_source`), with the demote switch off and with an empty
++/// demote table too; an engine built from its shared parts reports the same source; a refused file fails `load_lm` with its kind kept
++/// (`predidx_error`), and without the file the tables are built as before.
++#[cfg(unix)]
++#[test]
++#[cfg_attr(debug_assertions, ignore = "loads the shipped lexicon and model several times: the release core job and make test-rust run it")]
++fn the_engine_maps_the_file_of_its_data_folder_or_fails_the_load() {
++    use crate::engine::{Engine, Layout};
++    let d = shipped_dir("engine");
++    let lm_path = root().join("data/lm/bigram.sjlm");
++    let (path, lex_bin) = (d.join(FILE), d.join(crate::engine::LEXICON_BIN_FILE));
++    let image = build_image(&d, &lm_path).unwrap();
++    crate::lexbin::write_atomic(&path, &image).unwrap();
++    let loaded = |demote: bool| {
++        let mut e = Engine::new(&d, Layout::Standard).unwrap();
++        e.set_demote(demote).unwrap();
++        let r = e.load_lm(&lm_path);
++        (r, e)
++    };
++    let (r, e) = loaded(true);
++    r.unwrap();
++    assert_eq!((e.lexicon_source(), e.predidx_source(), e.predidx_error()), ("mmap", "mmap", None));
++    let shared = Engine::new_shared(&e.share().unwrap(), Layout::Standard, Some((&root().join("data/packs"), 29))).unwrap();
++    assert_eq!(shared.predidx_source(), "mmap", "an engine built from shared parts keeps the source");
++    drop((shared, e));
++    let (r, e) = loaded(false);
++    r.unwrap();
++    assert_eq!(e.predidx_source(), "mmap", "the demote switch off");
++    drop(e);
++    // An empty demote table.
++    std::fs::remove_file(d.join("demote.tsv")).unwrap();
++    std::fs::write(d.join("demote.tsv"), "").unwrap();
++    let (r, e) = loaded(true);
++    r.unwrap();
++    assert_eq!(e.predidx_source(), "mmap", "an empty demote.tsv");
++    drop(e);
++    // A damaged file, a dangling link: the load fails and says why.
++    let mut bad = image.clone();
++    let at = bad.len() / 2;
++    bad[at] ^= 1;
++    crate::lexbin::write_atomic(&path, &bad).unwrap();
++    let (r, e) = loaded(true);
++    assert_eq!((r, e.predidx_error()), (Err(crate::engine::EngineError::LoadFailed), Some(PredidxError::Hash)));
++    drop(e);
++    std::fs::remove_file(&path).unwrap();
++    std::os::unix::fs::symlink(d.join("no-such.sjpi"), &path).unwrap();
++    let (r, e) = loaded(true);
++    assert_eq!((r, e.predidx_error()), (Err(crate::engine::EngineError::LoadFailed), Some(PredidxError::Io)));
++    drop(e);
++    std::fs::remove_file(&path).unwrap();
++    // The lexicon built from the text with the file there: refused.
++    crate::lexbin::write_atomic(&path, &image).unwrap();
++    std::fs::remove_file(&lex_bin).unwrap();
++    let (r, e) = loaded(true);
++    assert_eq!((e.lexicon_source(), r, e.predidx_error()), ("text", Err(crate::engine::EngineError::LoadFailed), Some(PredidxError::LexiconNotMapped)));
++    drop(e);
++    // Neither file: built as before.
++    std::fs::remove_file(&path).unwrap();
++    let (r, e) = loaded(true);
++    r.unwrap();
++    assert_eq!((e.lexicon_source(), e.predidx_source(), e.predidx_error()), ("text", "text", None));
++    drop(e);
++    std::fs::remove_dir_all(&d).unwrap();
++}
+diff --git a/core/tests/engine_auto_english.rs b/core/tests/engine_auto_english.rs
+index 6ecf161..6214569 100644
+--- a/core/tests/engine_auto_english.rs
++++ b/core/tests/engine_auto_english.rs
+@@ -7,8 +7,21 @@ use core::engine::{Engine, Key, KeyKind, Layout, Output, Revert};
+ use core::english_auto::{lp_z, takes_english, AutoTable, Params, KAPPA, KAPPA_DUP, KAPPA_REV, THETA};
+ use std::path::{Path, PathBuf};
+ 
++/// The checkout; or `SHANJIE_TEST_ROOT` (scripts/test-predidx-mapped.sh): a mirror of it whose data/lexicon also holds `lexicon-core.sjlx` and
++/// `predidx-core.sjpi`, so every engine of this file maps the lexicon and the core part of the prediction index (docs/spec/prediction-index-binary.md §7).
+ fn root() -> PathBuf {
+-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
++    std::env::var_os("SHANJIE_TEST_ROOT").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf(), PathBuf::from)
++}
++
++/// With `SHANJIE_TEST_ROOT` (the mapped run) the engines of this file read a mapped index: a run that built its tables would prove nothing.
++#[test]
++fn the_mapped_run_maps_the_prediction_index() {
++    if std::env::var_os("SHANJIE_TEST_ROOT").is_none() {
++        return;
++    }
++    let mut e = Engine::new(&root().join("data/lexicon"), Layout::Standard).unwrap();
++    e.load_lm(&root().join("data/lm/bigram.sjlm")).unwrap();
++    assert_eq!((e.lexicon_source(), e.predidx_source()), ("mmap", "mmap"));
+ }
+ fn fixture() -> PathBuf {
+     root().join("core/tests/fixtures/english-tiny.tsv")
+diff --git a/core/tests/engine_digits.rs b/core/tests/engine_digits.rs
+index 2ea5cfa..a9ce852 100644
+--- a/core/tests/engine_digits.rs
++++ b/core/tests/engine_digits.rs
+@@ -11,8 +11,22 @@ use core::Lexicon;
+ use std::path::{Path, PathBuf};
+ use std::sync::{Arc, OnceLock};
+ 
++/// The checkout; or `SHANJIE_TEST_ROOT` (scripts/test-predidx-mapped.sh): a mirror of it whose data/lexicon also holds `lexicon-core.sjlx` and
++/// `predidx-core.sjpi`, so every engine of this file maps the lexicon and the core part of the prediction index (docs/spec/prediction-index-binary.md §7).
+ fn root() -> PathBuf {
+-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
++    std::env::var_os("SHANJIE_TEST_ROOT").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf(), PathBuf::from)
++}
++
++/// With `SHANJIE_TEST_ROOT` (the mapped run) the engines of this file read a mapped index: a run that built its tables would prove nothing.
++#[test]
++fn the_mapped_run_maps_the_prediction_index() {
++    if std::env::var_os("SHANJIE_TEST_ROOT").is_none() {
++        return;
++    }
++    let mut e = Engine::new(&root().join("data/lexicon"), Layout::Standard).unwrap();
++    e.load_lm(&root().join("data/lm/bigram.sjlm")).unwrap();
++    assert_eq!((e.lexicon_source(), e.predidx_source()), ("mmap", "mmap"));
++    assert_eq!(eng().predidx_source(), "mmap");
+ }
+ 
+ struct Shared {
+@@ -31,7 +45,16 @@ fn shared() -> &'static Shared {
+         let dir = root().join("data/lexicon");
+         let (lex, pack_text) = load_lexicon_packs(&dir, None).unwrap();
+         let overlay = capping_overlay(&dir, &pack_text).unwrap();
+-        let capped = Arc::new(CappedLexicon::new(lex.clone(), &overlay, &lm, None).unwrap());
++        // The mapped run (`root`): capped the engine's way, over the core with the mapped index, as `load_lm` does.
++        let capped = if dir.join(PREDIDX_BIN_FILE).exists() {
++            let core_lex = lex.core_view();
++            let core = capped_core_streamed(&core_lex, &dir, &lm, None).unwrap();
++            attach_predidx(&core_lex, &core, &dir, &lm).unwrap();
++            assert_eq!(core.index_source(), "mmap");
++            Arc::new(CappedLexicon::layered(lex.clone(), Arc::new(core), &lm, None).unwrap())
++        } else {
++            Arc::new(CappedLexicon::new(lex.clone(), &overlay, &lm, None).unwrap())
++        };
+         let table = Arc::new(DigitTable::parse(&std::fs::read_to_string(dir.join("digits.tsv")).unwrap()).expect("data/lexicon/digits.tsv parses"));
+         Shared { lex, lm: Arc::new(lm), capped, table }
+     })
+diff --git a/core/tests/engine_predict.rs b/core/tests/engine_predict.rs
+index 7187d2e..e110531 100644
+--- a/core/tests/engine_predict.rs
++++ b/core/tests/engine_predict.rs
+@@ -12,8 +12,22 @@ use std::path::{Path, PathBuf};
+ use std::sync::{Arc, OnceLock};
+ use std::time::{Duration, Instant};
+ 
++/// The checkout; or `SHANJIE_TEST_ROOT` (scripts/test-predidx-mapped.sh): a mirror of it whose data/lexicon also holds `lexicon-core.sjlx` and
++/// `predidx-core.sjpi`, so every engine of this file maps the lexicon and the core part of the prediction index (docs/spec/prediction-index-binary.md §7).
+ fn root() -> PathBuf {
+-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
++    std::env::var_os("SHANJIE_TEST_ROOT").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf(), PathBuf::from)
++}
++
++/// With `SHANJIE_TEST_ROOT` (the mapped run) the engines of this file read a mapped index: a run that built its tables would prove nothing.
++#[test]
++fn the_mapped_run_maps_the_prediction_index() {
++    if std::env::var_os("SHANJIE_TEST_ROOT").is_none() {
++        return;
++    }
++    let mut e = Engine::new(&root().join("data/lexicon"), Layout::Standard).unwrap();
++    e.load_lm(&root().join("data/lm/bigram.sjlm")).unwrap();
++    assert_eq!((e.lexicon_source(), e.predidx_source()), ("mmap", "mmap"));
++    assert_eq!(engine().predidx_source(), "mmap");
+ }
+ fn lm_path() -> PathBuf {
+     let p = root().join("data/lm/bigram.sjlm");
+@@ -39,7 +53,16 @@ fn shared() -> &'static Shared {
+         let packs = packs.or_else(|| packs_from_env().map(|(d, m)| (&*Box::leak(d.into_boxed_path()), m)));
+         let (lex, pack_text) = load_lexicon_packs(&dir, packs).unwrap();
+         let overlay = capping_overlay(&dir, &pack_text).unwrap();
+-        let capped = Arc::new(CappedLexicon::new(lex.clone(), &overlay, &lm, None).unwrap());
++        // The mapped run (`root`): capped the engine's way, over the core with the mapped index, as `load_lm` does.
++        let capped = if dir.join(PREDIDX_BIN_FILE).exists() {
++            let core_lex = lex.core_view();
++            let core = capped_core_streamed(&core_lex, &dir, &lm, None).unwrap();
++            attach_predidx(&core_lex, &core, &dir, &lm).unwrap();
++            assert_eq!(core.index_source(), "mmap");
++            Arc::new(CappedLexicon::layered(lex.clone(), Arc::new(core), &lm, None).unwrap())
++        } else {
++            Arc::new(CappedLexicon::new(lex.clone(), &overlay, &lm, None).unwrap())
++        };
+         Shared { lex, lm: Arc::new(lm), capped }
+     })
+ }
+diff --git a/core/tests/pack_layer.rs b/core/tests/pack_layer.rs
+index 0ad77ea..522b3c9 100644
+--- a/core/tests/pack_layer.rs
++++ b/core/tests/pack_layer.rs
+@@ -200,8 +200,10 @@ fn a_colloquial_word_the_model_never_saw_is_capped_on_every_path() {
+ 
+ // ---- the real data and random lexicons: one text against core + layer ----
+ 
++/// The checkout; or `SHANJIE_TEST_ROOT` (scripts/test-predidx-mapped.sh): a mirror of it whose data/lexicon also holds `lexicon-core.sjlx` and
++/// `predidx-core.sjpi`, so every engine of this file maps the lexicon and the core part of the prediction index (docs/spec/prediction-index-binary.md §7).
+ fn root() -> PathBuf {
+-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
++    std::env::var_os("SHANJIE_TEST_ROOT").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf(), PathBuf::from)
+ }
+ 
+ fn join(mut a: String, b: &str) -> String {
+@@ -414,6 +416,10 @@ fn real_with(core_lex: Lexicon) -> Real {
+     let demote = Demote::parse(&read(dir.join("demote.tsv"))).unwrap();
+     let core_capped_text = Arc::new(CappedCore::build(&core_lex, &capping_overlay(&dir, "").unwrap(), "", &lm, Some(&demote), None));
+     let core_capped = Arc::new(capped_core_streamed(&core_lex, &dir, &lm, Some(&demote)).unwrap());
++    // The mapped run (`root`): the mapped core gets the mapped index, as `load_lm` gives it; without the file this does nothing.
++    if core_lex.core_source() == "mmap" {
++        core::engine::attach_predidx(&core_lex, &core_capped, &dir, &lm).unwrap();
++    }
+     let colloq_table = Arc::new(core::colloquial::ColloquialTable::load(&lmdir.join("colloquial.sjlm")).unwrap());
+     let rd_core = load_reading_decode(&core_lex, &dir).unwrap();
+     Real { protect: read(dir.join("rerank-protect.tsv")), digits: DigitTable::parse(&read(dir.join("digits.tsv"))).expect("digits.tsv"), dir, base, always, variants, demote, lm, core_lex, core_capped, core_capped_text, colloq_table, rd_core }
+@@ -498,6 +504,7 @@ fn every_pack_mask_reads_as_the_lexicon_parsed_from_one_text() {
+ #[cfg_attr(debug_assertions, ignore = "builds 64 lexicons of the real data and walks every prediction bucket: far too slow in an opt-level 1 debug build; the release core job and make test-rust run it")]
+ fn every_pack_mask_reads_as_the_lexicon_parsed_from_one_text_over_the_mapped_core() {
+     let r = real_with(mapped_core());
++    assert_eq!(r.core_capped.index_source(), if std::env::var_os("SHANJIE_TEST_ROOT").is_some() { "mmap" } else { "text" });
+     let dir = root().join("data/lexicon");
+     let always: Vec<(String, OverlayLayer)> = vec![(read(dir.join("overlay-add.tsv")), OverlayLayer::Overlay), (read(dir.join("sandhi-add.tsv")), OverlayLayer::Sandhi), (read(dir.join("names-add.tsv")), OverlayLayer::Names)];
+     let text = Lexicon::parse_layers(&r.base, &always.iter().map(|(t, l)| (t.as_str(), *l)).collect::<Vec<_>>(), Some(&r.variants)).unwrap();

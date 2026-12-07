@@ -44,7 +44,8 @@ $sourceHashes = foreach ($asset in $bundle.assets) {
     # Get-VerifiedAsset has just checked this exact SHA-256; reuse it instead of hashing a large model twice.
     "$($asset.role)=$($asset.sha256.ToLowerInvariant())"
 }
-$cachePaths = @("$Output/$($bundle.folder)")
+# prepare-data builds the prediction index after the model and lexicon are available.
+$cachePaths = @($bundle.assets | ForEach-Object { "$Output/$($bundle.folder)/$($_.filename)" })
 $cacheManifest = Join-Path $cache "$($bundle.id)-copy-cache.json"
 $cacheInputs = @('MODEL-SOURCES.json','UPSTREAM.json','scripts/prepare-models.ps1')
 $cacheValues = @($pin,$bundle.id,$Output,'copy')+@($sourceHashes)
