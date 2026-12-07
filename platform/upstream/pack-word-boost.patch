@@ -1,8 +1,8 @@
 diff --git a/core/include/shanjie.h b/core/include/shanjie.h
-index cc5854b..5a01efa 100644
+index a0ddbbc..f1b511f 100644
 --- a/core/include/shanjie.h
 +++ b/core/include/shanjie.h
-@@ -128,17 +128,22 @@ int32_t shanjie_engine_new(const char *data_dir, uint32_t layout, ShanjieEngine
+@@ -133,17 +133,22 @@ int32_t shanjie_engine_new(const char *data_dir, uint32_t layout, ShanjieEngine
  #define SHANJIE_PACK_IT  4u     // bit2: the IT+AI pack, docs/spec/lexicon-and-packs.md §4.1
  #define SHANJIE_PACK_MEME 8u    // bit3: the meme and livestream slang pack, docs/spec/lexicon-and-packs.md §4.1, §9
  #define SHANJIE_PACK_BEAUTY 16u // bit4: the beauty and skincare pack, docs/spec/lexicon-and-packs.md §4.1, §8
@@ -29,7 +29,7 @@ index cc5854b..5a01efa 100644
  int32_t shanjie_engine_new_packs(const char *data_dir, uint32_t layout, const char *packs_dir, uint32_t packs, ShanjieEngine **out);
  void    shanjie_engine_free(ShanjieEngine *engine);
  int32_t shanjie_engine_key(ShanjieEngine *engine, ShanjieKey key, ShanjieOutput **out);
-@@ -709,10 +714,13 @@ int32_t shanjie_engine_share(ShanjieEngine *engine, ShanjieShared **out);
+@@ -714,10 +719,13 @@ int32_t shanjie_engine_share(ShanjieEngine *engine, ShanjieShared **out);
  //   reading them: only the packs' layer over the shared always-on lexicon is built (the layer, its capped entries, its part of the
  //   prediction index and of the digit tables). It reads the enabled pack files (whole, into one temporary text that is freed before the
  //   engine is returned; the layer keeps what the cap and the colloquial term need of its rows, not the text), demote.tsv,
@@ -46,7 +46,7 @@ index cc5854b..5a01efa 100644
  //   1 shared or out NULL (or packs_dir NULL with a non-zero mask); 2 layout or packs out of range, or packs_dir not UTF-8; 3 a
  //   file cannot be read or parsed; 4 internal. The new engine is in the state new_packs plus the three load calls leave: default
 diff --git a/core/src/engine.rs b/core/src/engine.rs
-index 7ba19d0..e9aaa00 100644
+index 4a21c72..fd259ac 100644
 --- a/core/src/engine.rs
 +++ b/core/src/engine.rs
 @@ -1059,8 +1059,8 @@ pub struct Shared {
@@ -60,7 +60,7 @@ index 7ba19d0..e9aaa00 100644
      word_boost: Option<Arc<WordBoost>>,
  }
  
-@@ -1219,9 +1219,11 @@ pub struct Engine {
+@@ -1221,9 +1221,11 @@ pub struct Engine {
      /// Whether the decoder adds the reading term (docs/spec/decoder.md §5; default on, the App's behavior). Off only from
      /// `set_reading_decode`, an evaluation switch for `shanjie-replay --no-reading-decode`; not in shanjie.h.
      reading_decode: bool,
@@ -74,7 +74,7 @@ index 7ba19d0..e9aaa00 100644
      /// Evaluation only (`set_word_boost`, `shanjie-replay --no-word-boost` and `--word-boost V`; not in shanjie.h): whether the table applies
      /// (default on) and the value of one use of a row (default `lm::WORD_BOOST`).
      word_boost_on: bool,
-@@ -1379,19 +1381,29 @@ pub fn load_lexicon(data_dir: &Path) -> Result<Arc<Lexicon>, EngineError> {
+@@ -1381,19 +1383,29 @@ pub fn load_lexicon(data_dir: &Path) -> Result<Arc<Lexicon>, EngineError> {
  
  /// Pack bits of `Engine::new_with_packs` and `shanjie_engine_new_packs` (docs/spec/lexicon-and-packs.md §4.1, §4.2; `PACK_QUOTES`:
  /// docs/spec/lexicon-and-packs.md §7.2, §4.1, §4.2; `PACK_IT`: docs/spec/lexicon-and-packs.md §4.1; `PACK_MEME`: docs/spec/lexicon-and-packs.md §9;
@@ -108,7 +108,7 @@ index 7ba19d0..e9aaa00 100644
  
  /// Why a lexicon load failed, for messages: the file that could not be read and its `ErrorKind`, or the lexicon text
  /// that did not parse (`path` is the data directory the files came from, `detail` the `Lexicon` parse error). The C ABI
-@@ -1678,6 +1690,12 @@ pub fn load_word_boost(data_dir: &Path, names: bool, reuse: Option<&Arc<WordBoos
+@@ -1710,6 +1722,12 @@ pub fn load_word_boost(data_dir: &Path, names: bool, reuse: Option<&Arc<WordBoos
      }
      let bad = |detail: String| LoadError::Parse { path: path.clone(), detail };
      let rows: Vec<WordBoostRow> = WordBoost::parse_rows(&text).map_err(bad)?.into_iter().filter(|r| names || !r.school).collect();
@@ -121,7 +121,7 @@ index 7ba19d0..e9aaa00 100644
      // (reading with `-` between the syllables, word) of every row of each layer, and which of them a file of its layer held (a key is in one
      // layer only: `parse_rows` refuses it twice).
      let key = |r: &WordBoostRow| (r.syls.join("-"), r.word.clone());
-@@ -1719,7 +1737,46 @@ pub fn load_word_boost(data_dir: &Path, names: bool, reuse: Option<&Arc<WordBoos
+@@ -1751,7 +1769,46 @@ pub fn load_word_boost(data_dir: &Path, names: bool, reuse: Option<&Arc<WordBoos
          let why = if r.school { "a school-list row whose word under this reading is no school-list row of names-add.tsv" } else { "a base row whose word under this reading is in neither mcbpmf-data.txt nor overlay-add.tsv" };
          return Err(bad(format!("line {}: {why}", r.line)));
      }
@@ -169,7 +169,7 @@ index 7ba19d0..e9aaa00 100644
  }
  
  /// The overlay text the lexicon is parsed with: `overlay-add.tsv` then `sandhi-add.tsv`, with a line
-@@ -1769,7 +1826,8 @@ impl Engine {
+@@ -1801,7 +1858,8 @@ impl Engine {
          e.data_dir = Some(data_dir.to_path_buf());
          // Optional (docs/spec/decoder.md §4.8): absent leaves the feature off; a file that is there and breaks a rule is a load failure (a
          // mistyped row must not quietly boost nothing). Read here only: `load_lm` gives the capped lexicon this table.
@@ -179,7 +179,7 @@ index 7ba19d0..e9aaa00 100644
          crate::lap!("word_boost");
          // Optional (docs/spec/english-mixed.md §7.2, §7.8): a missing or malformed table leaves the digit feature off and says nothing.
          e.digit_table = match shared {
-@@ -1821,7 +1879,7 @@ impl Engine {
+@@ -1866,7 +1924,7 @@ impl Engine {
              digit_table: self.digit_table.clone(),
              en_table: self.en_table.clone(),
              auto_table: self.auto_table.clone(),
@@ -188,7 +188,7 @@ index 7ba19d0..e9aaa00 100644
          })
      }
  
-@@ -1923,6 +1981,7 @@ impl Engine {
+@@ -1969,6 +2027,7 @@ impl Engine {
              colloquial: None,
              reading_decode: true,
              word_boost: None,
@@ -196,7 +196,7 @@ index 7ba19d0..e9aaa00 100644
              word_boost_on: true,
              word_boost_value: crate::lm::WORD_BOOST,
              rerank_level: RerankLevel::Standard,
-@@ -2118,7 +2177,7 @@ impl Engine {
+@@ -2164,7 +2223,7 @@ impl Engine {
          self.lm.as_ref().and_then(|st| st.capped.word_boost_tag()).unwrap_or_default()
      }
  
@@ -239,10 +239,10 @@ index 7d2fb18..691ea95 100644
          let bad_packs = std::env::temp_dir().join(format!("shanjie-ffi-share-{}-badpack", std::process::id()));
          std::fs::create_dir_all(&bad_packs).unwrap();
 diff --git a/core/src/lm.rs b/core/src/lm.rs
-index 0194f89..ebf2af0 100644
+index 74de5e3..64edeb6 100644
 --- a/core/src/lm.rs
 +++ b/core/src/lm.rs
-@@ -1173,8 +1173,8 @@ pub struct CappedLexicon {
+@@ -1207,8 +1207,8 @@ pub struct CappedLexicon {
      /// Atomic because the capped lexicon is shared (`Arc`) and the switch is flipped on a loaded model.
      reading_active: std::sync::atomic::AtomicBool,
      /// The word-boost table (docs/spec/decoder.md §4.8, `with_word_boost`): the entry positions (this lexicon's numbering, sorted) of its rows and
@@ -253,7 +253,7 @@ index 0194f89..ebf2af0 100644
      /// Evaluation switch (`set_word_boost`; the CLIs' `--no-word-boost`): off, the decoder ignores `boost`. Atomic like `reading_active`.
      boost_on: std::sync::atomic::AtomicBool,
      /// The bits of the value one use of a table row adds (`WORD_BOOST`, or the CLIs' evaluation-only `--word-boost V`).
-@@ -1203,6 +1203,9 @@ pub struct WordBoostRow {
+@@ -1237,6 +1237,9 @@ pub struct WordBoostRow {
  pub struct WordBoost {
      rows: Vec<(Vec<String>, String)>,
      sha256: String,
@@ -263,7 +263,7 @@ index 0194f89..ebf2af0 100644
  }
  
  impl WordBoost {
-@@ -1245,7 +1248,29 @@ impl WordBoost {
+@@ -1279,7 +1282,29 @@ impl WordBoost {
  
      /// The table of `rows` (those in effect) read from the file whose bytes are `text`.
      pub fn new(rows: impl IntoIterator<Item = WordBoostRow>, text: &str) -> WordBoost {
@@ -294,7 +294,7 @@ index 0194f89..ebf2af0 100644
      }
  
      /// The SHA-256 (hex) of the file the table was read from.
-@@ -1518,7 +1543,7 @@ impl CappedLexicon {
+@@ -1585,7 +1610,7 @@ impl CappedLexicon {
          }
          pos.sort_unstable();
          pos.dedup();
@@ -303,7 +303,7 @@ index 0194f89..ebf2af0 100644
          self
      }
  
-@@ -1529,12 +1554,13 @@ impl CappedLexicon {
+@@ -1596,12 +1621,13 @@ impl CappedLexicon {
          self.boost_value.store(value.to_bits(), std::sync::atomic::Ordering::Relaxed);
      }
  
@@ -464,10 +464,10 @@ index b3265e3..506aa7f 100644
  }
  
 diff --git a/core/tests/engine_predict.rs b/core/tests/engine_predict.rs
-index 7187d2e..7371f48 100644
+index e110531..16ac833 100644
 --- a/core/tests/engine_predict.rs
 +++ b/core/tests/engine_predict.rs
-@@ -43,11 +43,11 @@ fn shared() -> &'static Shared {
+@@ -66,11 +66,11 @@ fn shared() -> &'static Shared {
          Shared { lex, lm: Arc::new(lm), capped }
      })
  }
@@ -481,7 +481,7 @@ index 7187d2e..7371f48 100644
      });
      Some((std::env::var("PACKS_DIR").map_or_else(|_| root().join("data/packs"), PathBuf::from), mask))
  }
-@@ -64,7 +64,8 @@ fn expected_readings(packs: Option<(PathBuf, u32)>) -> usize {
+@@ -87,7 +87,8 @@ fn expected_readings(packs: Option<(PathBuf, u32)>) -> usize {
      }
      let mut overlays: Vec<PathBuf> = ["overlay-add.tsv", "sandhi-add.tsv", "names-add.tsv"].iter().map(|f| dir.join(f)).collect();
      if let Some((pdir, mask)) = packs {
@@ -593,10 +593,10 @@ index 140d110..99cd30c 100644
          assert!(text.lines().all(|l| l.split('\t').next().unwrap().contains('-')), "{f} has a one-syllable row: reading tables are then built again at every switch");
      }
 diff --git a/core/tests/pack_layer.rs b/core/tests/pack_layer.rs
-index 0ad77ea..8f6fb09 100644
+index 522b3c9..ca52023 100644
 --- a/core/tests/pack_layer.rs
 +++ b/core/tests/pack_layer.rs
-@@ -485,17 +485,17 @@ fn check_mask(r: &Real, mask: u32) -> Vec<String> {
+@@ -491,17 +491,17 @@ fn check_mask(r: &Real, mask: u32) -> Vec<String> {
  
  /// docs/spec/lexicon-and-packs.md §1: for every pack mask the lexicon with the packs as a layer answers as the lexicon parsed from one text.
  #[test]
@@ -617,8 +617,8 @@ index 0ad77ea..8f6fb09 100644
 +#[cfg_attr(debug_assertions, ignore = "builds 82 lexicons of the real data and walks every prediction bucket: far too slow in an opt-level 1 debug build; the release core job and make test-rust run it")]
  fn every_pack_mask_reads_as_the_lexicon_parsed_from_one_text_over_the_mapped_core() {
      let r = real_with(mapped_core());
-     let dir = root().join("data/lexicon");
-@@ -506,10 +506,35 @@ fn every_pack_mask_reads_as_the_lexicon_parsed_from_one_text_over_the_mapped_cor
+     assert_eq!(r.core_capped.index_source(), if std::env::var_os("SHANJIE_TEST_ROOT").is_some() { "mmap" } else { "text" });
+@@ -513,10 +513,35 @@ fn every_pack_mask_reads_as_the_lexicon_parsed_from_one_text_over_the_mapped_cor
          panic!("the mapped core differs from the text-built core: {e}");
      }
      let bad = all_masks(&r);
@@ -657,7 +657,7 @@ index 0ad77ea..8f6fb09 100644
  fn all_masks(r: &Real) -> Vec<String> {
      let next = std::sync::atomic::AtomicU32::new(0);
      let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8);
-@@ -519,10 +544,8 @@ fn all_masks(r: &Real) -> Vec<String> {
+@@ -526,10 +551,8 @@ fn all_masks(r: &Real) -> Vec<String> {
                  s.spawn(|| {
                      let mut bad = Vec::new();
                      loop {
@@ -670,7 +670,7 @@ index 0ad77ea..8f6fb09 100644
                          bad.extend(check_mask(r, mask));
                      }
                  })
-@@ -560,6 +583,10 @@ fn no_shipping_pack_has_a_word_of_the_core_or_a_one_syllable_row_or_a_colloquial
+@@ -567,6 +590,10 @@ fn no_shipping_pack_has_a_word_of_the_core_or_a_one_syllable_row_or_a_colloquial
      let colloq: HashSet<String> = core.colloq_rows().into_iter().map(|r| r.1).collect();
      assert!(colloq.len() > 5, "premise: the core has colloquial rows ({})", colloq.len());
      for (_, f) in PACK_FILES {
