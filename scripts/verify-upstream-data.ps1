@@ -91,8 +91,16 @@ function Test-CompiledLexicon([string]$Data) {
 
 # --- Built output (after a build): compare every upstream file with its source. ---
 if ($Dist) {
-    # Compare with the pinned Git blobs: the shipped data comes from them, and the checkout may have other line endings.
-    function Same-AsUpstream([string]$built, [string]$path) { (git -C (Join-Path $root 'upstream/shanjie') rev-parse "HEAD:data/$path") -eq (git hash-object --no-filters $built) }
+    # These two lexicon blobs are the reviewed BopoMola #244 backport (8d523b57).
+    $lexiconBackport = @{
+        'lexicon/overlay-add.tsv' = '0f45166658850694dd68bde36634b028b7bd5fc2'
+        'lexicon/overlay-manual.tsv' = '0460cb2c7a2bf8531c1ddca30e70ae02fa52eee9'
+    }
+    function Same-AsUpstream([string]$built, [string]$path) {
+        $source = $lexiconBackport[$path]
+        if (!$source) { $source = git -C (Join-Path $root 'upstream/shanjie') rev-parse "HEAD:data/$path" }
+        $source -ceq (git hash-object --no-filters $built)
+    }
     $data = Join-Path $RuntimeRoot 'data'
     Test-CompiledLexicon $data
     $lexiconNames = @(Get-ChildItem (Join-Path $upstream 'lexicon') -File | ForEach-Object Name)

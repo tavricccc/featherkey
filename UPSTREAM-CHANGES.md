@@ -12,7 +12,11 @@ v1.0.0 已提供的功能一律改用上游版本，移除 Windows 自己的實�
 - 學習儲存（`core/src/learn_store.rs`，含 Windows ACL、junction 與完整性等級檢查）。檔案格式不變，`learning.tsv` 直接沿用。
 - 按鍵方案（`shanjie_engine_set_key_scheme`）、直欄三欄展開（`set_vertical_expand`）、候選翻頁（`shanjie_engine_page`，兩端循環）、標點排列（`set_punct_layout`）與部分符號半形（`set_half_punct`，27 鍵遮罩）。
 - 共用唯讀 Core 與個別 Pack Layer、串流詞庫、預測索引、WORD_BOOST、SLOWKEY-1 前綴表、Prefix KV Cache 與標點候選（含 `。` 改選 `……`）。之前因 p95 門檻沒採用的 SLOWKEY-1，現在隨上游核心一起使用。
-- 舊的 `platform/upstream/*.patch` 與 `data/*.patch` 回補全部移除，上游資料以固定提交原樣匯出。
+- v1.0.0 升版時移除了已由固定提交提供的舊回補。固定點之後的個別回補另列於本文。
+
+## 六詞補讀音
+
+回補 Nanako Tsai 的 [BopoMola #244](https://github.com/Nanako0129/BopoMola/pull/244)，保留八列手動資料、十列疊加詞庫、分數及來源授權。出貨的兩個詞庫檔與合併提交 `8d523b57` 的 Git blob 一致。同步數字層、dev302、前文重播及探針的核心比對資料，並依固定點與補丁重建 SJLX。
 
 ## 核心覆蓋
 
