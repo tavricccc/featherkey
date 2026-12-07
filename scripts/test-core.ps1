@@ -201,7 +201,7 @@ try {
     $modelSources = @{}
     $modelCheck = Start-TestStage -Name 'Validate upstream core model inputs' -Category 'models.validate'
     try {
-        if (!(Test-Path -LiteralPath "$RuntimeRoot/data/models/builtin/bigram.winmap")) { throw 'The prepared built-in model output is missing.' }
+        if (!(Test-Path -LiteralPath "$RuntimeRoot/data/models/builtin/bigram.sjlm")) { throw 'The prepared built-in model output is missing.' }
         $upstreamModelRows = Get-Content -LiteralPath "$upstream/data/models.tsv"
         foreach ($asset in $manifest.builtin.assets) {
             $source = Join-Path $root "build/model/$($asset.release)-$($asset.filename)"
@@ -369,22 +369,6 @@ pub fn windows_test_remove(path: impl AsRef<std::path::Path>) -> std::io::Result
                 $content = $content.Replace('std::os::unix::fs::symlink(', "${crate}::windows_test_link(").Replace('std::fs::remove_file(', "${crate}::windows_test_remove(")
                 [IO.File]::WriteAllText($file.FullName, $content, [Text.UTF8Encoding]::new($false))
             }
-            # Unix file modes only prepare fixtures for upstream's learning store; Windows has its own store.
-            $fuzzy = Join-Path $tree 'tests/engine_fuzzy_rerank.rs'
-            $content = [IO.File]::ReadAllText($fuzzy)
-            $setup = [regex]'(?m)^\s*(use std::os::unix::fs::PermissionsExt;|std::fs::set_permissions\([^\n]*from_mode\(0o[0-7]+\)\)\.unwrap\(\);)\r?\n'
-            if ($setup.Matches($content).Count -ne 3) { throw 'Upstream fuzzy learning fixture changed.' }
-            $content = [regex]::Replace($setup.Replace($content, ''), '(?m)^#\[cfg\(unix\)\][^\r\n]*\r?\n', '')
-            [IO.File]::WriteAllText($fuzzy, $content, [Text.UTF8Encoding]::new($false))
-            # Tests of behavior Windows does not have, each named with the reason.
-            $unixOnly = [regex]'(?m)^(#\[test\]\r?\n)?fn (store_append_refusals_fall_back_to_a_full_rewrite|max_rss|perf_full_store_per_key_and_enter_with_write)\('
-            $learn = Join-Path $tree 'tests/engine_learn.rs'
-            $content = [IO.File]::ReadAllText($learn)
-            # Our Windows store supports these generic persistence tests, including sentence-start keys.
-            $content = [regex]::Replace($content, '(?m)^#\[cfg\(unix\)\] // learning_open fails on Windows for now[^\r\n]*\r?\n', '')
-            if ($unixOnly.Matches($content).Count -ne 3) { throw 'Upstream learning store test changed.' }
-            [IO.File]::WriteAllText($learn, $unixOnly.Replace($content, "#[cfg(unix)]`n`$1fn `$2("), [Text.UTF8Encoding]::new($false))
-            Preserve-Output (Join-Path $tree 'tests/learn_store.rs')
             $written=Sync-ChangedFiles $tree $finalTree
             Preserve-Output $tree
             $tree=$finalTree
@@ -397,9 +381,7 @@ pub fn windows_test_remove(path: impl AsRef<std::path::Path>) -> std::io::Result
         }
     } else { Write-Host "Core test-source cache hit: upstream $upstreamPin, source tree verified." }
     $skips = @(
-        'english_codes_through_the_c_abi'      # makes a FIFO with /usr/bin/mkfifo
-        'load_lm_refuses_a_bad_trigram_table'  # rewrites a table a live engine still maps; Windows refuses writes to a mapped file
-        'learning_open_is_3_on_windows_and_picking_still_works' # upstream's Windows stub; this port supplies a working Windows store
+        'junction_and_symlink_defenses'        # CreateSymbolicLinkW needs Developer Mode or an elevated token
     )
     $skipArguments = foreach ($skip in $skips) { '--skip'; $skip }
     $selected = if ($Tests) { $Tests } else { Get-ChildItem -LiteralPath "$tree/tests" -Filter *.rs | ForEach-Object BaseName }

@@ -53,24 +53,11 @@ Copy-Item "$upstream/data/english-extra.txt","$upstream/data/lexicon/names-engli
 $engineFile = Join-Path $output 'src/engine.rs'
 $engineSource = [IO.File]::ReadAllText($engineFile).Replace('include_str!("../../data/english-extra.txt")','include_str!("english-extra.txt")').Replace('include_str!("../../data/lexicon/names-english.txt")','include_str!("names-english.txt")')
 [IO.File]::WriteAllText($engineFile,$engineSource,[Text.UTF8Encoding]::new($false))
-Copy-Item (Join-Path $upstream 'core/Cargo.toml') $output -Force
-Add-Content (Join-Path $output 'Cargo.toml') "`n[workspace]`n"
-$source = (Get-Content (Join-Path $upstream 'core/src/learn_store.rs') -Raw).Replace("`r`n","`n")
-$constants = $source.Substring($source.IndexOf('pub const FILE:'), $source.IndexOf('// <fcntl.h>') - $source.IndexOf('pub const FILE:'))
-$shared = $source.Substring($source.IndexOf('/// Latest accepted day'), $source.IndexOf("#[cfg(unix)]`nimpl LearnStore {") - $source.IndexOf('/// Latest accepted day'))
-$imports = @'
-use crate::learn::{context_key, is_han, is_single, single_key_ok, EN_PREFIX, FINE_SEP, Record, GLOBAL, NEWWORD, NEWWORD_MAX, NEWWORD_MIN, NEXT_PREFIX, SENTINEL};
-use std::fmt::Write as _;
-use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
-'@
-$backend = Get-Content (Join-Path $root 'platform/learning_windows.rs') -Raw
-Set-Content (Join-Path $output 'src/learn_store_windows.rs') ($imports + "`n" + $constants + $shared + $backend) -Encoding utf8NoBOM
+# Upstream's measurement examples are not exported; their manifest entries go with them.
+$manifest = [regex]::Replace((Get-Content (Join-Path $upstream 'core/Cargo.toml') -Raw).Replace("`r`n","`n"),'(?ms)^\[\[example\]\]\n(?:[^\[\n][^\n]*\n?)*','')
+Set-Content (Join-Path $output 'Cargo.toml') ($manifest.TrimEnd() + "`n`n[workspace]`n") -Encoding utf8NoBOM -NoNewline
 $lib = Join-Path $output 'src/lib.rs'
 $content = Get-Content $lib -Raw
-if (!$content.Contains('pub mod learn_store;')) { throw 'Upstream module contract changed.' }
-$content = $content.Replace('pub mod learn_store;', "#[cfg(not(windows))]`npub mod learn_store;`n#[cfg(windows)]`n#[path = `"learn_store_windows.rs`"]`npub mod learn_store;")
 Copy-Item (Join-Path $root 'platform/lexicon_windows.rs') (Join-Path $output 'src/lexicon_windows.rs') -Force
 $content += "`ninclude!(`"lexicon_windows.rs`");`n"
 Set-Content $lib $content -Encoding utf8NoBOM

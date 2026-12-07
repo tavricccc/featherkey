@@ -1,8 +1,7 @@
 Import-Module "$PSScriptRoot/test-support.psm1" -ErrorAction Stop
 
 function Get-CoreTestNames([string]$ProjectRoot) {
-    @(@('core','colloquial_overlay_bits','pack_layer','engine_pred_async','word_boost') + @(Get-ChildItem "$ProjectRoot/upstream/shanjie/core/tests" -Filter *.rs |
-        Where-Object BaseName -ne 'learn_store' | ForEach-Object BaseName) | Sort-Object -Unique)
+    @(@('core') + @(Get-ChildItem "$ProjectRoot/upstream/shanjie/core/tests" -Filter *.rs | ForEach-Object BaseName) | Sort-Object -Unique)
 }
 
 function Get-CoreSourceFingerprint([string]$ProjectRoot) {
@@ -40,8 +39,8 @@ function Get-CoreShardPlan([string[]]$Names) {
 function Assert-CoreShardPlan([string[]]$Names,[object[]]$Shards) {
     $assigned=@($Shards | ForEach-Object tests)
     $expected=[Collections.Generic.HashSet[string]]::new([string[]]$Names,[StringComparer]::Ordinal)
-    if($Names.Count -ne 41 -or $expected.Count -ne $Names.Count -or $assigned.Count -ne $Names.Count -or !$expected.SetEquals([string[]]$assigned)){
-        throw 'All 41 upstream core test binaries must be assigned exactly once.'
+    if($expected.Count -ne $Names.Count -or $assigned.Count -ne $Names.Count -or !$expected.SetEquals([string[]]$assigned)){
+        throw 'Every upstream core test binary must be assigned exactly once.'
     }
     if(($Shards.id -join ',') -cne 'cap,mixed,share,latency' -or ($Shards[0].tests -join ',') -cne 'engine_cap') {throw 'Invalid core shard identities or dedicated cap shard.'}
     foreach($name in 'engine_lm','engine_replay','engine_newword'){
@@ -88,7 +87,7 @@ function Assert-CoreTestBundle([string]$ProjectRoot,[string]$BundleRoot) {
     foreach($binary in $record.binaries){
         if(!$record.files.ContainsKey($binary.executable) -or !$binary.cases.Count){throw 'Core executable inventory is incomplete.'}
     }
-    if($record.binaries.Count -ne 41 -or @(Compare-Object (Get-CoreTestNames $ProjectRoot) @($record.binaries.name)).Count){throw 'Core binary inventory differs from the pinned upstream suite.'}
+    if(@(Compare-Object (Get-CoreTestNames $ProjectRoot) @($record.binaries.name)).Count){throw 'Core binary inventory differs from the pinned upstream suite.'}
     $record
 }
 

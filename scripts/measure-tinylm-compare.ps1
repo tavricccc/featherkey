@@ -36,7 +36,7 @@ if ($oldSha -eq $newSha -and $Comparison -eq 'FixedCoreModelSwap') { throw 'OldT
 $checker = Join-Path $root 'windows/target/x86_64-pc-windows-msvc/release/shanjie-model-check.exe'
 if (!(Test-Path -LiteralPath $checker)) { throw "Missing release checker: $checker (build x64 first)." }
 $distData = Join-Path $root 'dist/data'
-if (!(Test-Path -LiteralPath (Join-Path $distData 'models/builtin/bigram.winmap'))) {
+if (!(Test-Path -LiteralPath (Join-Path $distData 'models/builtin/bigram.sjlm'))) {
     throw "Missing prepared dist/data built-in model at $distData."
 }
 

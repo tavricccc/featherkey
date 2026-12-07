@@ -1,11 +1,7 @@
 #pragma once
 #include <string>
-enum class CandidateTrigger { Down, Space, Both };
-enum class EscapeAction { Staged, Clear, Ignore };
 struct Preferences {
     bool windowsKeys = true;
-    CandidateTrigger trigger = CandidateTrigger::Down;
-    bool rightAnchor = true;
     bool verticalCandidates = true;
     bool shiftToggle = true;
     bool ctrlSpaceToggle = false;
@@ -19,23 +15,14 @@ struct Preferences {
     bool initialFullWidth = false;
     unsigned shiftSide = 0; // 0: both, 1: left, 2: right.
     bool capsLockEnglish = false;
-    EscapeAction escape = EscapeAction::Staged;
-    bool spaceAfterCommit = false;
     bool pinyinSpaceConverts = false;
-    bool spacePages = true;
     bool backquoteSymbols = false;
     bool codeInput = true;
     bool learning = true;
     bool associations = false;
     unsigned keyboard = 0; // Profile / Standard / Eten / Hanyu / Taiwan.
     bool alphanumeric = true;
-    bool enterCommits = true;
-    bool upCycles = true;
-    bool backspaceDeletes = false;
-    bool wrapPages = true;
     bool symbolKeyboard = true;
-    bool shiftPunctuation = false;
-    bool plainPunctuation = false;
     bool standaloneTones = false;
     bool ctrlBackslash = false;
     bool forgetCandidate = false;

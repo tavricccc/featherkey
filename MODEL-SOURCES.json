@@ -5,7 +5,7 @@
     "id": "builtin",
     "folder": "models/builtin",
     "assets": [
-      { "role": "bigram", "name": "通語 SJ-LM-7-9.7M", "release": "sj-lm-7-9.7m", "filename": "bigram.sjlm", "mapped": "bigram.winmap", "size": 88467490, "sha256": "e3fb60561ea0c9a1908e8c4fc2cd8c28c36ffacd015ba45c17223a046148eb5a" },
+      { "role": "bigram", "name": "通語 SJ-LM-7-9.7M", "release": "sj-lm-7-9.7m", "filename": "bigram.sjlm", "size": 88467490, "sha256": "e3fb60561ea0c9a1908e8c4fc2cd8c28c36ffacd015ba45c17223a046148eb5a" },
       { "role": "classes", "name": "辨類 SJ-WC-6-512C", "release": "sj-wc-6-512c", "filename": "classes.sjc", "size": 6091126, "sha256": "4c1071f2d6fb609c47724ddb1aace69f9b458c2cc69026ea9fe4d4b749a8ff43" },
       { "role": "smoothing", "name": "承接 SJ-KN-2-397K", "release": "sj-kn-2-397k", "filename": "kn.sjkn", "size": 1587772, "sha256": "880ee87c6cbedf4097a8f73540de335a5bfe6abb48413513a83e7f75254e985a" },
       { "role": "trigram", "name": "連文 SJ-CX-2-7.7M", "release": "sj-cx-2-7.7m", "filename": "trigram.sjt3", "size": 133297536, "sha256": "34305a2d749dcd7f8528250e03f24a8cb7f1042a940669a415374cdfbbc8d8eb" },

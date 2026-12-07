@@ -1245,6 +1245,18 @@ impl Drop for Buffer {
 mod grid_tests {
     use super::*;
     #[test]
+    fn custom_accent_and_black_surface_follow_the_profile() {
+        if crate::appearance::high_contrast() { return; }
+        let mut appearance = crate::appearance::Appearance::default();
+        appearance.accent = shanjie_shell::appearance::Accent::Custom(0xffff00);
+        appearance.pure_black = true;
+        let dark = Palette::with(2, appearance).unwrap();
+        assert_eq!((dark.background.r, dark.background.g, dark.background.b, dark.background.a), (0.0, 0.0, 0.0, 1.0));
+        assert_eq!((dark.accent.r, dark.accent.g, dark.accent.b), (1.0, 1.0, 0.0));
+        assert_eq!((dark.selected.r, dark.selected.g, dark.selected.b), (0.0, 0.0, 0.0), "a light accent selects with black text");
+        assert!(Palette::with(1, appearance).unwrap().background.r > 0.9, "pure black only applies to the dark theme");
+    }
+    #[test]
     fn candidate_order_and_numbers_follow_the_requested_layout() { unsafe {
         use windows::Win32::System::Com::*;
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();

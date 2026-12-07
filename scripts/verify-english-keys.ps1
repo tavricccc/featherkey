@@ -19,7 +19,7 @@ if($PayloadRoot){
   Copy-TestTools -Source "$root/dist/tools" -Destination "$payload/tools"
  Set-Content "$payload/installed.json" '{"version":"test","keyboards":3}' -Encoding utf8NoBOM
 }
-$saved=@{};foreach($name in 'LOCALAPPDATA','SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS','SHANJIE_CORE_LOCAL','SHANJIE_TEST_PINYIN','SHANJIE_TEST_ETEN'){$saved[$name]=[Environment]::GetEnvironmentVariable($name)}
+$saved=@{};foreach($name in 'LOCALAPPDATA','SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS','SHANJIE_CORE_LOCAL','SHANJIE_TEST_PINYIN','SHANJIE_TEST_ETEN','SHANJIE_TEST_UPSTREAM_ENGLISH'){$saved[$name]=[Environment]::GetEnvironmentVariable($name)}
 $cases=Get-EnglishKeyCases
 try{
  $env:SHANJIE_TEST_PROFILE='1';$env:SHANJIE_HEADLESS='1';$env:SHANJIE_CORE_LOCAL=$null
@@ -60,6 +60,7 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
    if($case[1] -eq 'backquote-disabled'){$text=$text -replace '(?m)^backquote_symbols=.*','backquote_symbols=0'}
    $env:SHANJIE_TEST_PINYIN=if($case[2] -ge 3){'1'}else{$null}
    $env:SHANJIE_TEST_ETEN=if($case[2] -eq 2){'1'}else{$null}
+   $env:SHANJIE_TEST_UPSTREAM_ENGLISH=if(($case[0]-band 2)-ne 0){'1'}else{$null}
    if($case[1] -eq 'fullwidth-english'){$text=$text -replace '(?m)^chinese=.*','chinese=0'}
    if($case[1] -eq 'fullwidth-disabled'){$text=$text -replace '(?m)^shift_space_toggle=.*','shift_space_toggle=0'}
    Set-Content "$folder/profile/Featherkey/profile.ini" $text -Encoding utf8NoBOM;$env:LOCALAPPDATA="$folder/profile"

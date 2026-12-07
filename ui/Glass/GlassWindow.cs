@@ -88,6 +88,7 @@ internal sealed partial class GlassWindow : IDisposable
 
     /// <summary>Whether the window draws on a solid surface because the glass could not be created.</summary>
     internal bool SolidFallback => glass == 0;
+    internal bool CanShowGlass => !SolidFallback && !sj_glass_solid();
 
     void ApplyTheme()
     {

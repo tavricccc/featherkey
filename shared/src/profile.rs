@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-pub const SCHEMA: u32 = 10;
+pub const SCHEMA: u32 = 11;
 
 /// The model bundle the package ships: always upstream's current released set, whatever it is called.
 pub const BUILTIN: &str = "builtin";
@@ -37,7 +37,8 @@ pub const REBUILD: [(&str, &str); 31] = [
     ("engine", "tone3_sandhi"),
     ("engine", "abbreviation"),
     ("input", "english_key_order"),
-    ("candidates", "anchor"),
+    // The key scheme is set when the engine opens.
+    ("profile", "interaction"),
     ("input", "learning"),
     ("input", "dictionary"),
     ("input", "context"),
@@ -154,11 +155,6 @@ impl Document {
             return;
         }
         let windows = self.get("profile", "interaction", "windows") == "windows";
-        if self.get("candidates", "right_action", "").is_empty() {
-            let action = if self.flag("candidates", "right_pages", false) { "page" } else { "none" };
-            self.set("candidates", "right_action", action);
-        }
-        self.remove("candidates", "right_pages");
         if schema < 4
             && !self
                 .0
@@ -173,7 +169,6 @@ impl Document {
                 ("input", "associations", windows),
                 ("input", "learning", false),
                 ("input", "caps_lock_english", windows),
-                ("input", "space_after_commit", true),
                 ("shortcuts", "backquote_symbols", windows),
                 ("input", "shift_punctuation", true),
                 ("input", "plain_punctuation", true),
@@ -183,18 +178,6 @@ impl Document {
                 if !self.0.get(s).is_some_and(|s| s.contains_key(k)) {
                     self.set(s, k, u32::from(v));
                 }
-            }
-            let escape = if self.flag("input", "escape_clears", true) {
-                "staged"
-            } else {
-                "ignore"
-            };
-            if !self
-                .0
-                .get("input")
-                .is_some_and(|s| s.contains_key("escape"))
-            {
-                self.set("input", "escape", escape);
             }
             for key in [
                 "shift_toggle",
@@ -252,6 +235,33 @@ impl Document {
         if schema < 10 && (windows || !self.flag("input", "space_inputs_zhuyin", true)) {
             self.set("candidates", "reading_item", 1);
         }
+        if schema < 11 {
+            // The keys are upstream's key schemes now (1 for the Windows interaction); their switches go. Upstream's
+            // per-key choice of half-width marks is the half_punct mask, so a mark switched off becomes a half-width bit.
+            if !windows {
+                let mut bits = 0;
+                for (prefix, keys, first) in [("shift", &SHIFT_KEYS[..], true), ("plain", &PLAIN_KEYS[..], false)] {
+                    for (ch, n) in keys {
+                        if !self.flag("punctuation", &format!("{prefix}_{n}"), true) {
+                            bits |= half_punct_bit(*ch, first);
+                        }
+                    }
+                }
+                if bits != 0 {
+                    let mask = if self.flag("punctuation", "half_punct", false) { self.half_punct_mask() } else { 0 };
+                    self.set("punctuation", "half_punct", 1);
+                    self.set("punctuation", "half_punct_mask", mask | bits);
+                }
+            }
+            for (prefix, keys) in [("shift", &SHIFT_KEYS[..]), ("plain", &PLAIN_KEYS[..])] {
+                for (_, n) in keys {
+                    self.remove("punctuation", &format!("{prefix}_{n}"));
+                }
+            }
+            for (section, key) in REMOVED_KEYS {
+                self.remove(section, key);
+            }
+        }
         let defaults = Self::parse(if windows {
             include_str!("../../profiles/windows.ini")
         } else {
@@ -287,8 +297,21 @@ impl Document {
         self.remove("input", "smart_zhuyin");
     }
 }
-/// Same order as the core's SHIFT_PUNCT; one `[punctuation] shift_<name>` switch each.
-pub const SHIFT_KEYS: [(char, &str); 13] = [
+/// Switches of schema 10 and earlier that upstream's key schemes replaced.
+const REMOVED_KEYS: [(&str, &str); 13] = [
+    ("candidates", "anchor"), ("candidates", "open"), ("candidates", "space_operates"), ("candidates", "space_pages"),
+    ("candidates", "wrap_pages"), ("candidates", "right_action"), ("candidates", "right_pages"), ("candidates", "up_cycles"),
+    ("candidates", "enter_commits"), ("candidates", "backspace_deletes"), ("input", "space_commits"),
+    ("input", "space_after_commit"), ("input", "escape"),
+];
+/// The `set_half_punct` bit of a symbol key, Shift (`shift`) or plain (upstream's HALF_PUNCT_SHIFT and HALF_PUNCT_PLAIN).
+fn half_punct_bit(ch: char, shift: bool) -> u32 {
+    let keys: &[char] = if shift { &['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']', '\\', ';', '\'', ',', '.', '/'] }
+        else { &['`', '=', '[', ']', '\\', '\''] };
+    keys.iter().position(|&k| k == ch).map_or(0, |i| 1 << (i + if shift { 0 } else { 21 }))
+}
+/// Schema 10 punctuation switches, in the core's old SHIFT_PUNCT order; migrated into the half_punct mask.
+const SHIFT_KEYS: [(char, &str); 13] = [
     (',', "comma"),
     ('.', "period"),
     ('/', "slash"),
@@ -304,7 +327,7 @@ pub const SHIFT_KEYS: [(char, &str); 13] = [
     ('=', "equal"),
 ];
 /// Same order as the core's PLAIN_PUNCT; one `[punctuation] plain_<name>` switch each.
-pub const PLAIN_KEYS: [(char, &str); 6] = [
+const PLAIN_KEYS: [(char, &str); 6] = [
     ('[', "lbracket"),
     (']', "rbracket"),
     ('\\', "backslash"),
@@ -312,6 +335,8 @@ pub const PLAIN_KEYS: [(char, &str); 6] = [
     ('=', "equal"),
     ('`', "backquote"),
 ];
+/// The 27 symbol keys of upstream's `set_half_punct`.
+pub const HALF_PUNCT_ALL_MASK: u32 = (1 << 27) - 1;
 pub const HALF_PUNCT_DEFAULT_MASK: u32 = 0x0060_99FF;
 impl Document {
     pub fn half_punct_mask(&self) -> u32 {
@@ -319,24 +344,15 @@ impl Document {
             return 0;
         }
         let mask = self.number("punctuation", "half_punct_mask", HALF_PUNCT_DEFAULT_MASK);
-        if mask <= crate::half_punctuation::ALL_MASK { mask } else { HALF_PUNCT_DEFAULT_MASK }
-    }
-    pub fn shift_punctuation(&self, ch: char) -> bool {
-        (('2'..='8').contains(&ch) && self.mcbopomofo_punctuation())
-            || SHIFT_KEYS.iter().any(|(c, n)| *c == ch && self.flag("punctuation", &format!("shift_{n}"), false))
+        if mask <= HALF_PUNCT_ALL_MASK { mask } else { HALF_PUNCT_DEFAULT_MASK }
     }
     fn mcbopomofo_punctuation(&self) -> bool {
         self.get("punctuation", "style", "apple") == "mcbopomofo"
     }
-    /// Core option bits: standalone tones, then each Shift and plain punctuation switch.
+    /// Core option bits (the core's WINDOWS_INPUT_OPTIONS), with the shell's bits 26 (McBopomofo punctuation) and
+    /// 27 (vertical window), which the engine turns into upstream's own settings.
     pub fn input_options(&self) -> u32 {
         let mut flags = self.flag("input", "standalone_tones", false) as u32;
-        for (i, (_, n)) in SHIFT_KEYS.iter().enumerate() {
-            flags |= (self.flag("punctuation", &format!("shift_{n}"), false) as u32) << (1 + i);
-        }
-        for (i, (_, n)) in PLAIN_KEYS.iter().enumerate() {
-            flags |= (self.flag("punctuation", &format!("plain_{n}"), false) as u32) << (14 + i);
-        }
         flags |= (!self.flag("input", "space_inputs_zhuyin", true) as u32) << 20;
         let windows = self.get("profile", "interaction", "windows") != "shanjie";
         flags |= (self.flag("candidates", "enter_to_cursor", windows) as u32) << 21;
@@ -344,7 +360,6 @@ impl Document {
         flags |= (self.zhuyin_only() as u32) << 25;
         flags |= (self.mcbopomofo_punctuation() as u32) << 26;
         flags |= (self.vertical_candidates() as u32) << 27;
-        flags |= (u32::from(cfg!(windows))) << 28;
         flags |= (self.flag("candidates", "reading_item", false) as u32) << 29;
         // The Windows interaction sends the leading words at the composition limit, as Microsoft Bopomofo.
         flags |= (windows as u32) << 30;
@@ -392,16 +407,12 @@ const PERSONAL: [(&str, &[&str]); 3] = [
     ),
     ("appearance", &["theme", "font_size", "font_family", "mode_indicator", "glass_tint", "accent", "accent_color", "pure_black", "animation"]),
 ];
-const CHOICES: [(&str, &str, &[&str]); 9] = [
+const CHOICES: [(&str, &str, &[&str]); 5] = [
     ("profile", "interaction", &["windows", "shanjie"]),
     ("engine", "ranking", &["auto", "chat", "formal"]),
     ("engine", "rerank_level", &RERANK_LEVELS),
-    ("input", "escape", &["staged", "clear", "ignore"]),
     ("punctuation", "style", &["apple", "mcbopomofo"]),
     ("candidates", "layout", &["horizontal", "vertical"]),
-    ("candidates", "anchor", &["right", "left"]),
-    ("candidates", "open", &["down", "space", "both"]),
-    ("candidates", "right_action", &["none", "page", "expand"]),
 ];
 /// A preset over the current profile: the personal keys stay the user's.
 pub fn merge_preset(previous: &Document, mut preset: Document) -> String {
@@ -448,7 +459,7 @@ fn shared_preset(text: &str) -> Result<Document> {
                 None if section == "shortcuts" && key == "add_word_interval" => value.parse::<u32>().is_ok_and(|v| (200..=1000).contains(&v)),
                 None if section == "shortcuts" && (key == "shift_side" || key == "add_word_side") => value.parse::<u32>().is_ok_and(|v| v <= 2),
                 None if section == "punctuation" && key == "half_punct_mask" => {
-                    value.parse::<u32>().is_ok_and(|v| v <= crate::half_punctuation::ALL_MASK)
+                    value.parse::<u32>().is_ok_and(|v| v <= HALF_PUNCT_ALL_MASK)
                 }
                 None if default == "0" || default == "1" => value == "0" || value == "1",
                 None => default.parse::<u32>().is_ok() && value.parse::<u8>().is_ok(),
@@ -494,20 +505,27 @@ mod tests {
         }
     }
     #[test]
-    fn legacy_right_pages_migrates_and_presets_validate_the_three_actions() {
-        for (legacy, action) in [(0, "none"), (1, "page")] {
-            let mut doc = super::Document::parse(&format!("[candidates]\nright_pages={legacy}\n")).unwrap();
-            doc.migrate();
-            assert_eq!(doc.get("candidates", "right_action", ""), action);
-            assert!(!doc.0["candidates"].contains_key("right_pages"));
-            doc.set("candidates", "right_action", "expand");doc.set("candidates", "right_pages", 0);doc.migrate();
-            assert_eq!(doc.get("candidates", "right_action", ""), "expand");
+    fn schema_11_drops_the_key_switches_and_folds_punctuation_into_the_half_width_mask() {
+        let old = "[profile]\nschema=10\ninteraction=shanjie\n[input]\nescape=clear\nspace_commits=1\n[punctuation]\nshift_comma=0\nplain_backslash=0\nshift_period=1\n[candidates]\nanchor=left\nright_action=page\nspace_pages=0\n";
+        let mut doc = super::Document::parse(old).unwrap();
+        doc.migrate();
+        assert!(doc.flag("punctuation", "half_punct", false));
+        assert_eq!(doc.number("punctuation", "half_punct_mask", 0), 1 << 18 | 1 << 25, "Shift+, and plain \\ stay half-width");
+        for (section, key) in super::REMOVED_KEYS.iter().copied().chain([("punctuation", "shift_comma"), ("punctuation", "plain_backslash")]) {
+            assert!(!doc.0.get(section).is_some_and(|s| s.contains_key(key)), "{section}.{key}");
         }
-        for action in ["none", "page", "expand"] {
-            let imported = super::import_preset("", &format!("[candidates]\nright_action={action}\n")).unwrap();
-            assert_eq!(super::Document::parse(&imported).unwrap().get("candidates", "right_action", ""), action);
+        let mut kept = super::Document::parse("[profile]\nschema=10\ninteraction=shanjie\n[punctuation]\nhalf_punct=1\nhalf_punct_mask=1\nshift_slash=0\n").unwrap();
+        kept.migrate();
+        assert_eq!(kept.number("punctuation", "half_punct_mask", 0), 1 | 1 << 20, "an earlier mask stays");
+        let mut windows = super::Document::parse("[profile]\nschema=10\ninteraction=windows\n[punctuation]\nshift_comma=0\n").unwrap();
+        windows.migrate();
+        assert!(!windows.flag("punctuation", "half_punct", true), "scheme 1 already sends half-width marks");
+        for text in [include_str!("../../profiles/windows.ini"), include_str!("../../profiles/upstream.ini")] {
+            let mut doc = super::Document::parse(text).unwrap();
+            doc.set("input", "standalone_tones", 1); doc.set("punctuation", "style", "mcbopomofo");
+            let shell = 1 << 26 | 1 << 27;
+            assert_eq!(doc.input_options() & !(shanjie_core::engine::WINDOWS_INPUT_OPTIONS | shell), 0, "every bit is one the core takes");
         }
-        assert!(super::import_preset("", "[candidates]\nright_action=table\n").is_err());
     }
     #[test]
     fn presets_keep_the_personal_engine_choices() {
@@ -649,44 +667,26 @@ mod tests {
     #[test]
     fn shanjie_template_follows_upstream_defaults() {
         let doc = template(false);
-        for (section, key) in [("candidates", "space_operates"), ("shortcuts", "shift_toggle"), ("input", "learning"),
+        for (section, key) in [("shortcuts", "shift_toggle"), ("input", "learning"),
             ("input", "caps_lock_english"), ("shortcuts", "forget_candidate")] {
             assert!(doc.flag(section, key, false), "{key}");
         }
-        assert_eq!(doc.get("candidates", "open", ""), "both");
-        assert!(doc.flag("candidates", "space_pages", false));
-    }
-    #[test]
-    fn windows_template_follows_microsoft_for_the_candidate_list_and_keeps_explicit_values() {
-        let doc = template(true);
-        assert_eq!(doc.get("candidates", "right_action", ""), "expand");
-        let shanjie = template(false);
-        assert_eq!(shanjie.get("candidates", "right_action", ""), "none");
-        let mut mine = Document::parse("[profile]\nschema=9\ninteraction=windows\n[candidates]\nright_action=none\n").unwrap();
-        mine.migrate();
-        assert_eq!(mine.get("candidates", "right_action", ""), "none");
-        // A profile from before right_action keeps its old → (the legacy mapping, not the template).
-        let mut legacy = Document::parse("[profile]\nschema=5\ninteraction=windows\n").unwrap();
-        legacy.migrate();
-        assert_eq!(legacy.get("candidates", "right_action", ""), "none");
     }
     #[test]
     fn stale_big5_values_load_harmlessly() {
-        let stale = "[profile]\nschema=9\ninteraction=windows\n[candidates]\nbig5=1\nanchor=left\n";
+        let stale = "[profile]\nschema=9\ninteraction=windows\n[candidates]\nbig5=1\n";
         let mut doc = Document::parse(stale).unwrap();
         doc.migrate();
         assert!(!doc.0["candidates"].contains_key("big5"));
-        assert_eq!(doc.get("candidates", "anchor", ""), "left");
         assert!(!preset(stale, true).unwrap().contains("big5"));
         assert!(!import_preset(stale, stale).unwrap().contains("big5"));
     }
     #[test]
     fn candidate_layout_preserves_explicit_choices_and_migrates_old_profiles() {
         for value in ["horizontal", "vertical", "sideways"] {
-            let stale = format!("[profile]\nschema=9\ninteraction=windows\n[candidates]\nlayout={value}\nanchor=left\n[appearance]\nglass_tint=70\n");
+            let stale = format!("[profile]\nschema=9\ninteraction=windows\n[candidates]\nlayout={value}\n[appearance]\nglass_tint=70\n");
             let mut doc = Document::parse(&stale).unwrap();
             doc.migrate();
-            assert_eq!(doc.get("candidates", "anchor", ""), "left");
             assert_eq!(doc.number("appearance", "glass_tint", 0), 70);
             if value != "sideways" {
                 assert_eq!(doc.get("candidates", "layout", ""), value);
@@ -728,12 +728,12 @@ mod tests {
     #[test]
     fn migration_keeps_the_new_panel_key_and_explicit_values() {
         // A profile from before the setting: the key is added off, a stale `reading` is still dropped, explicit values stay.
-        let mut doc = Document::parse("[profile]\nschema=9\ninteraction=shanjie\n[input]\nlearning=0\nmixed_input=0\nupstream_english=0\ncaps_lock_english=0\n[candidates]\nreading=1\nspace_operates=0\n[shortcuts]\nshift_toggle=0\nforget_candidate=0\n").unwrap();
+        let mut doc = Document::parse("[profile]\nschema=9\ninteraction=shanjie\n[input]\nlearning=0\nmixed_input=0\nupstream_english=0\ncaps_lock_english=0\n[candidates]\nreading=1\n[shortcuts]\nshift_toggle=0\nforget_candidate=0\n").unwrap();
         doc.migrate();
         assert!(!doc.0["candidates"].contains_key("reading"));
         assert_eq!(doc.0["candidates"].get("reading_panel").map(String::as_str), Some("0"));
         for (section, key) in [("input", "learning"), ("input", "upstream_english"), ("input", "caps_lock_english"),
-            ("candidates", "space_operates"), ("shortcuts", "shift_toggle"), ("shortcuts", "forget_candidate")] {
+            ("shortcuts", "shift_toggle"), ("shortcuts", "forget_candidate")] {
             assert!(!doc.flag(section, key, true), "{key}");
         }
         // Turned on, it survives further migrations and a shared preset.
@@ -812,7 +812,7 @@ mod tests {
     #[test]
     fn shared_presets_keep_personal_choices_and_reject_bad_values() {
         let mine = "[profile]\nschema=6\ninteraction=windows\n[input]\ndictionary=mine.tsv\nkeyboard=2\n[appearance]\nfont_size=24\nfont_family=Segoe UI\n";
-        let source = "[profile]\nschema=6\ninteraction=windows\n[appearance]\nfont_family=Comic Sans MS\n[input]\ndictionary=../evil.tsv\nkeyboard=1\n[punctuation]\nstyle=mcbopomofo\nplain_lbracket=1\n[candidates]\nanchor=left\n";
+        let source = "[profile]\nschema=6\ninteraction=windows\n[appearance]\nfont_family=Comic Sans MS\n[input]\ndictionary=../evil.tsv\nkeyboard=1\n[punctuation]\nstyle=mcbopomofo\n[candidates]\nlayout=horizontal\n";
         let shared = export_preset(source, "朋友\n").unwrap();
         assert!(!shared.contains("dictionary") && !shared.contains("\nkeyboard=") && !shared.contains("[appearance]"));
         let merged = Document::parse(&import_preset(mine, &shared).unwrap()).unwrap();
@@ -820,15 +820,12 @@ mod tests {
         assert_eq!(merged.number("input", "keyboard", 0), 2);
         assert_eq!(merged.number("appearance", "font_size", 0), 24);
         assert_eq!(merged.get("appearance", "font_family", ""), "Segoe UI");
-        assert!(merged.flag("punctuation", "plain_lbracket", false));
         assert_ne!(merged.input_options() & (1 << 26), 0);
-        assert!(('2'..='8').all(|key| merged.shift_punctuation(key)));
-        assert!(!merged.shift_punctuation('\''));
-        assert_eq!(merged.get("candidates", "anchor", ""), "left");
+        assert_eq!(merged.get("candidates", "layout", ""), "horizontal");
         assert_eq!(merged.get("preset", "name", ""), "朋友");
         for bad in [
             // Legacy values (e.g. layout=grid) are migrated first; unknown ones are refused.
-            "[candidates]\nanchor=middle\n",
+            "[candidates]\nenter_to_cursor=2\n",
             "[punctuation]\nstyle=unknown\n",
             "[input]\nescape_x=1\nmixed_input=2\n",
             "[shortcuts]\nshift_side=x\n",
@@ -853,22 +850,19 @@ mod tests {
     }
 
     #[test]
-    fn schema5_punctuation_rows_split_into_per_key_switches() {
-        let mut doc = Document::parse("[profile]\nschema=5\ninteraction=windows\n[input]\nshift_punctuation=1\nplain_punctuation=0\nstandalone_tones=1\n").unwrap();
+    fn schema5_punctuation_rows_reach_the_half_width_mask() {
+        let mut doc = Document::parse("[profile]\nschema=5\ninteraction=shanjie\n[input]\nshift_punctuation=1\nplain_punctuation=0\nstandalone_tones=1\n").unwrap();
         doc.migrate();
         assert!(!doc.0["input"].contains_key("shift_punctuation"));
         assert!(!doc.0["input"].contains_key("plain_punctuation"));
-        assert!(SHIFT_KEYS.iter().all(|(c, _)| doc.shift_punctuation(*c)));
-        // Existing profiles retain whole-line Enter and the kept unfinished reading, and show the typed reading again.
-        assert_eq!(doc.input_options(), 1 | 0x1fff << 1 | 1 << 22 | (u32::from(cfg!(windows)) << 27) | (u32::from(cfg!(windows)) << 28) | 1 << 29 | 1 << 30);
-        // Each mark is now independent: 「 on, 、 (backslash) still off.
-        doc.set("punctuation", "plain_lbracket", 1);
-        assert_eq!(doc.input_options() >> 14 & 0x3f, 1);
-        assert!(!doc.shift_punctuation('a'));
+        assert_eq!(doc.half_punct_mask(), 0x3f << 21, "the plain marks that were off are half-width; the Shift ones stay full-width");
+        // Existing profiles keep standalone tones and the kept unfinished reading, as before.
+        assert_eq!(doc.input_options() & (1 | 1 << 22), 1 | 1 << 22);
     }
     #[test]
     fn zhuyin_only_defaults_and_preset_round_trip() {
         assert!(REBUILD.contains(&("input", "zhuyin_only")));
+        assert!(REBUILD.contains(&("profile", "interaction")));
         for preset in [include_str!("../../profiles/windows.ini"), include_str!("../../profiles/upstream.ini")] {
             let mut doc = Document::parse(preset).unwrap();
             assert!(!doc.zhuyin_only());
@@ -958,15 +952,8 @@ mod tests {
         assert_eq!(doc.get("input", "dictionary", ""), "custom.tsv");
         assert!(doc.flag("input", "learning", false));
         assert_eq!(doc.number("appearance", "font_size", 0), 22);
-        assert_eq!(doc.get("input", "escape", ""), "ignore");
         assert!(!doc.0["candidates"].contains_key("tab_expands"));
-        assert!(!doc.flag("input", "space_commits", true));
-        assert!(!doc.flag("candidates", "space_operates", true));
-        doc.set("input", "space_commits", 1);
-        doc.set("candidates", "space_operates", 1);
-        doc.migrate();
-        assert!(doc.flag("input", "space_commits", false));
-        assert!(doc.flag("candidates", "space_operates", false));
+        assert!(!doc.0["input"].contains_key("escape") && !doc.0["input"].contains_key("escape_clears"));
         let preset = Document::parse(&preset(&doc.content(), false).unwrap()).unwrap();
         assert_eq!(preset.get("input", "dictionary", ""), "custom.tsv");
         assert!(preset.flag("input", "learning", false));

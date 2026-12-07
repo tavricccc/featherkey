@@ -13,6 +13,8 @@ pub(super) fn app_allows_ascii_spacing(name: Option<&str>) -> bool {
     app_allows_learning(name) && ![
         "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "openconsole.exe",
         "windowsterminal.exe", "windowsterminalpreview.exe", "mintty.exe",
+        "mobaxterm.exe", "putty.exe", "kitty.exe", "xshell.exe", "securecrt.exe", "tabby.exe",
+        "alacritty.exe", "wezterm-gui.exe", "termius.exe",
         "code.exe", "code - insiders.exe", "cursor.exe", "zed.exe", "gvim.exe",
         "obsidian.exe", "idea64.exe", "clion64.exe", "pycharm64.exe", "webstorm64.exe",
         "rider64.exe", "phpstorm64.exe", "goland64.exe", "rubymine64.exe", "datagrip64.exe",
@@ -158,7 +160,7 @@ mod tests {
 
     #[test]
     fn command_and_password_hosts_pass_english_keys_through() {
-        for name in [None, Some("WindowsTerminal.exe"), Some("pwsh.exe"), Some("Code.exe"), Some("KeePassXC.exe")] {
+        for name in [None, Some("WindowsTerminal.exe"), Some("MobaXterm.exe"), Some("pwsh.exe"), Some("Code.exe"), Some("KeePassXC.exe")] {
             assert!(!app_allows_ascii_spacing(name));
         }
         assert!(app_allows_ascii_spacing(Some("Notepad.exe")));

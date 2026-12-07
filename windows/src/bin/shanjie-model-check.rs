@@ -8,7 +8,7 @@ use windows::Win32::System::{
     Threading::GetCurrentProcess,
 };
 fn engine(data:&Path,id:&str,ranking:u32)->Engine{
-    let config=Config{model:id.into(),ranking,right:false,prediction:false,..Config::default()};
+    let config=Config{model:id.into(),ranking,key_scheme:0,prediction:false,..Config::default()};
     Engine::open_local(data,&config).expect("native bundle load")
 }
 fn key(engine:&mut Engine,kind:u32,ch:char)->shanjie_shell::protocol::Snapshot{
@@ -149,7 +149,7 @@ fn run_startup(data:&Path,id:&str,ranking:u32,decode_warmup:bool) {
         m
     };
     let ready=host_memory();
-    let config=Config{model:id.into(),ranking,right:true,prediction:false,..Config::default()};
+    let config=Config{model:id.into(),ranking,key_scheme:1,prediction:false,..Config::default()};
     let mut client=broker::Client::open(data,config,None).unwrap();
     let send=|client:&mut broker::Client,ch:char| client.perform(Op::Key{kind:1,ch:ch as u32,modifiers:0,latin:None}).unwrap();
     let first=Instant::now();send(&mut client,'s');let first_key_ms=first.elapsed().as_secs_f64()*1000.0;

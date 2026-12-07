@@ -1,7 +1,7 @@
 #Requires -Version 7
 param([switch]$Benchmark,[Alias('Architectures')][ValidateSet('x64','x86')][string[]]$Architecture=@('x64','x86'),
     [Alias('NativeOnly')][switch]$CandidateHostOnly,[Alias('SkipNative')][switch]$SkipCandidateHost,[string]$HarnessPath,[Alias('ResultRoot')][string]$OutputRoot,
-    [ValidateSet('all','general','startup','disabled','punctuation','setup')][string]$Scenario='all',[string[]]$Phases,[ValidateSet(1,2,3)][int[]]$Keyboards=@(2),[string[]]$ModelFixtures=@(),[string]$RuntimeRoot)
+    [ValidateSet('all','general','startup','disabled','punctuation','contributors','setup')][string]$Scenario='all',[string[]]$Phases,[ValidateSet(1,2,3)][int[]]$Keyboards=@(2),[string[]]$ModelFixtures=@(),[string]$RuntimeRoot)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if(!$RuntimeRoot){$RuntimeRoot=Join-Path $root 'dist'}
@@ -68,11 +68,11 @@ if($Scenario -eq 'setup'){
     Write-Host "WinUI setup page checks passed: $uiRoot"
     return
 }
-if($Scenario -eq 'punctuation'){
-    Invoke-UiFixture @('--verify-ui',$uiRoot,'punctuation')
+if($Scenario -in 'punctuation','contributors'){
+    Invoke-UiFixture @('--verify-ui',$uiRoot,$Scenario)
     $result=Get-Content -LiteralPath "$uiRoot/result.txt" -Raw
-    if($result -ne 'PASS'){throw "WinUI punctuation page: $result"}
-    Write-Host "WinUI punctuation page passed: $uiRoot"
+    if($result -ne 'PASS'){throw "WinUI $Scenario page: $result"}
+    Write-Host "WinUI $Scenario page passed: $uiRoot"
     return
 }
 if($Scenario -in 'all','startup'){
@@ -125,12 +125,11 @@ if($Scenario -in 'all','disabled'){
 $modelOutput = Join-Path $uiRoot ('model-startup/' + [guid]::NewGuid().ToString('N'))
 $modelFolder = Join-Path $modelOutput 'profile/Featherkey/Models/fixture-model'
 New-Item -ItemType Directory -Path $modelFolder -Force | Out-Null
-Copy-Item "$RuntimeRoot/data/models/builtin/bigram.winmap","$RuntimeRoot/data/models/builtin/classes.sjc" $modelFolder
+Copy-Item "$RuntimeRoot/data/models/builtin/bigram.sjlm","$RuntimeRoot/data/models/builtin/classes.sjc" $modelFolder
 $assets = (Get-Content "$root/MODEL-SOURCES.json" -Raw | ConvertFrom-Json).builtin.assets
 $bigram = $assets | Where-Object role -eq 'bigram'; $classes = $assets | Where-Object role -eq 'classes'
 @{ id = 'fixture-model'; name = 'Fixture model'; model_release = $bigram.release; classes_release = $classes.release
-   model_sha256 = $bigram.sha256; classes_sha256 = $classes.sha256; model_size = $bigram.size; classes_size = $classes.size
-   map_sha256 = (Get-FileHash "$modelFolder/bigram.winmap" -Algorithm SHA256).Hash.ToLowerInvariant() } | ConvertTo-Json | Set-Content "$modelFolder/model.json" -Encoding utf8NoBOM
+   model_sha256 = $bigram.sha256; classes_sha256 = $classes.sha256; model_size = $bigram.size; classes_size = $classes.size } | ConvertTo-Json | Set-Content "$modelFolder/model.json" -Encoding utf8NoBOM
 (Get-Content "$root/profiles/windows.ini" -Raw) -replace '(?m)^model_id=.*','model_id=fixture-model' | Set-Content "$modelOutput/profile/Featherkey/profile.ini" -Encoding utf8NoBOM
 foreach ($phase in 'first-open','reopen') {
     Invoke-Timed -Name "WinUI saved model startup ($phase)" -Category 'ui.model-startup' -Details @{phase=$phase;profile="$modelOutput/profile"} -Action {

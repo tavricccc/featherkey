@@ -94,7 +94,7 @@ public sealed partial class MainWindow
     private void ModelsChanged(object sender,FileSystemEventArgs args)
     {
         string name=Path.GetFileName(args.FullPath);
-        if(name is not ("model.json" or "bigram.winmap" or "classes.sjc") && !string.Equals(Path.GetDirectoryName(args.FullPath),ModelCatalog.Folder,StringComparison.OrdinalIgnoreCase))return;
+        if(name is not ("model.json" or "bigram.sjlm" or "classes.sjc") && !string.Equals(Path.GetDirectoryName(args.FullPath),ModelCatalog.Folder,StringComparison.OrdinalIgnoreCase))return;
         DispatcherQueue.TryEnqueue(async()=>{
             if(modelsClosed)return;modelScan?.Cancel();modelScan=new();var token=modelScan.Token;
             try{await Task.Delay(700,token);await RefreshModels();}catch(OperationCanceledException){}

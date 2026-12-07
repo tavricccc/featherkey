@@ -4,6 +4,7 @@ namespace Shanjie_UI.Models;
 internal sealed record Contributor(string Login, string Name, int Contributions, string Type, string Avatar, string AvatarSource = "", string Role = "", bool Maintainer = false)
 {
     public Uri Portrait => new($"ms-appx:///Assets/Contributors/{Avatar}");
+    public Uri Profile => new($"https://github.com/{Uri.EscapeDataString(Login)}");
 }
 internal sealed record ContributorCatalog(string UpdatedAt, string Repository, string Revision, List<Contributor> Contributors);
 
