@@ -318,7 +318,7 @@ public sealed partial class QuickSetupView : UserControl
             Describe = i => templates[i] switch
             {
                 QuickTemplate.Shanjie => "按空白打開選字，選好字還能接著打，打字時會預測下一個詞。與善解輸入法的預設相同。",
-                QuickTemplate.Windows => "按鍵跟 Windows 內建注音差不多：按 ↓ 打開選字，選好就送出，打字時不預測。",
+                QuickTemplate.Windows => "按鍵跟 Windows 內建注音差不多：按 ↓ 打開選字，選好再按 Enter 送出，打字時不預測。",
                 _ => "不套用範本，只改接下來你動到的項目。",
             },
             Read = () => Array.IndexOf(templates, draft.Template),
@@ -333,37 +333,6 @@ public sealed partial class QuickSetupView : UserControl
     /// The words are checked against what each key does in `windows/src/tsf/keys.rs` and the help in SettingsViewModel.
     IEnumerable<Question> Definitions()
     {
-        bool windows = draft.WindowsInteraction;
-        SpaceChoice[] spaces = draft.Space == SpaceChoice.Custom ? [SpaceChoice.Insert, SpaceChoice.OpenList, SpaceChoice.Commit, SpaceChoice.Custom] : [SpaceChoice.Insert, SpaceChoice.OpenList, SpaceChoice.Commit];
-        yield return new Question
-        {
-            Key = "space", Topic = "打完字按空白鍵", Eyebrow = "空白鍵",
-            Title = () => "按空白鍵，要做什麼？",
-            Lead = () => "字已經出現在句子裡時，按空白鍵會怎樣。注音還沒打完時，空白鍵都是第一聲。",
-            Options = () => spaces.Select(s => s switch { SpaceChoice.Insert => "插入空格", SpaceChoice.OpenList => "打開選字", SpaceChoice.Commit => "直接送出", _ => "維持現在的" }).ToArray(),
-            Describe = i => spaces[i] switch
-            {
-                SpaceChoice.Insert => "句子裡多一個空格，可以繼續打；要選字按 ↓。",
-                SpaceChoice.OpenList => "打開選字清單，再按一次換下一頁。",
-                SpaceChoice.Commit => draft.SpaceAfterCommit ? "字直接送到 App，再補一個空格。" : "字直接送到 App。",
-                _ => "你現在的空白鍵是自訂組合，這裡不會改動。",
-            },
-            Read = () => Array.IndexOf(spaces, draft.Space),
-            Write = index => draft.Space = spaces[index],
-            Script = () => QuickSetupDemos.Space(draft.Space, draft.SpaceAfterCommit),
-        };
-        yield return new Question
-        {
-            Key = "right", Topic = windows ? "選字時按 Tab 或 →" : "選字時按 →", Eyebrow = windows ? "Tab 與 → 鍵" : "→ 鍵",
-            Title = () => windows ? "選字時按 Tab 或 →，要做什麼？" : "選字時按 →，要做什麼？",
-            Lead = () => "選字清單打開時，用它看下一個字或更多字。",
-            Options = () => ["移到下一個", "翻下一頁", "展開大表"],
-            Describe = i => i switch { 1 => "直接翻到下一頁。", 2 => "展開成三欄，一次看更多字。", _ => "往下一個字移動。" },
-            Read = () => draft.RightAction,
-            Write = index => draft.RightAction = index,
-            Note = () => windows ? null : "Tab 在這個打字方式會送出字，再把 Tab 交給 App。",
-            Script = () => QuickSetupDemos.Right(draft.RightAction, windows),
-        };
         if (draft.IsZhuyin)
         {
             // Off is only ever the person's own earlier choice; it stays until another option is picked.
@@ -409,7 +378,7 @@ public sealed partial class QuickSetupView : UserControl
             Describe = i => i == 0 ? "你改選過的字，下次遇到同樣的前文會優先出現。" : "每次都照內建的順序，不記你選過什麼。",
             Read = () => draft.Learning ? 0 : 1,
             Write = index => draft.Learning = index == 0,
-            Script = () => QuickSetupDemos.Learning(draft.Learning, draft.EnterCommits),
+            Script = () => QuickSetupDemos.Learning(draft.Learning),
         };
         yield return new Question
         {
@@ -422,7 +391,7 @@ public sealed partial class QuickSetupView : UserControl
             Write = index => draft.PanelChoice = index == 1,
             Enabled = () => !draft.PanelForced,
             Note = () => draft.PanelForced ? $"{SettingsViewModel.RawKeyMixingName}要靠它提示注音，所以固定開啟；換回其他混打方式就恢復你原本的選擇。" : null,
-            Script = () => QuickSetupDemos.Panel(draft.PanelShown, draft.AnchorRight),
+            Script = () => QuickSetupDemos.Panel(draft.PanelShown, draft.WindowsInteraction),
         };
     }
 }

@@ -13,7 +13,7 @@ public partial class SettingsViewModel
     private string dictionaryBaseline = "";
     public SettingsViewModel()
     {
-        foreach (var key in ShiftKeys.Concat(PlainKeys).Concat(HalfPunctKeys))
+        foreach (var key in HalfPunctKeys)
             key.PropertyChanged += (_, e) => { if (!loading && e.PropertyName == nameof(PunctuationKey.IsOn)) HasChanges = true; };
         Load(); PropertyChanged += (_, e) =>
         {
@@ -39,8 +39,6 @@ public partial class SettingsViewModel
         try
         {
             Interaction = profile.Read("profile", "interaction", "windows") == "windows" ? 0 : 1;
-            Trigger = Array.IndexOf(new[] { "down", "space", "both" }, profile.Read("candidates", "open", "down"));
-            Anchor = profile.Read("candidates", "anchor", "right") == "right" ? 0 : 1;
             CandidateLayout = profile.Read("candidates", "layout", "vertical") == "vertical" ? 0 : 1;
             Ranking = Math.Max(0, Array.IndexOf(Rankings, profile.Read("engine", "ranking", "auto")));
             ChatApps = string.Join("\r", profile.Read("engine", "chat_apps", DefaultChatApps).Split([';', ',', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
@@ -61,10 +59,7 @@ public partial class SettingsViewModel
             CtrlPunctuation = profile.Flag("shortcuts", "ctrl_punctuation", Interaction == 0);
             InitialChinese = profile.Flag("input", "chinese", true); InitialFullWidth = profile.Flag("input", "full_width", false);
             CapsLockEnglish = profile.Flag("input", "caps_lock_english", Interaction == 0);
-            Escape = Array.IndexOf(new[] { "staged", "clear", "ignore" }, profile.Read("input", "escape", "staged"));
-            SpaceAfterCommit = profile.Flag("input", "space_after_commit", true); PinyinSpaceConverts = profile.Flag("input", "pinyin_space_converts", Interaction == 0);
-            SpaceCommits = profile.Flag("input", "space_commits", false); SpaceOperates = profile.Flag("candidates", "space_operates", false);
-            SpacePages = profile.Flag("candidates", "space_pages", true); WrapPages = profile.Flag("candidates", "wrap_pages", true); RightAction = Array.IndexOf(new[] { "none", "page", "expand" }, profile.Read("candidates", "right_action", "none"));
+            PinyinSpaceConverts = profile.Flag("input", "pinyin_space_converts", Interaction == 0);
             BackquoteSymbols = profile.Flag("shortcuts", "backquote_symbols", Interaction == 0); CodeInput = profile.Flag("shortcuts", "code_input", Interaction == 0);
             SymbolKeyboard = profile.Flag("shortcuts", "symbol_keyboard", Interaction == 0); CtrlBackslash = profile.Flag("shortcuts", "ctrl_backslash", Interaction == 1);
             ForgetCandidate = profile.Flag("shortcuts", "forget_candidate", false);
@@ -88,12 +83,10 @@ public partial class SettingsViewModel
             var halfPunctMask = profile.Number("punctuation", "half_punct_mask", HalfPunctDefaultMask);
             SetHalfPunctMask(halfPunctMask is >= 0 and <= 0x07FFFFFF ? halfPunctMask : HalfPunctDefaultMask);
             UseContext = profile.Flag("input", "context", true);
-            foreach (var key in ShiftKeys.Concat(PlainKeys)) key.IsOn = profile.Flag("punctuation", key.Key, Interaction == 1);
             StandaloneTones = profile.Flag("input", "standalone_tones", Interaction == 1);
             SpaceInputsZhuyin = profile.Flag("input", "space_inputs_zhuyin", true); ReadingItem = profile.Flag("candidates", "reading_item", false);
             ZhuyinOnly = profile.Flag("input", "zhuyin_only", false);
-            EnterCommits = profile.Flag("candidates", "enter_commits", Interaction == 0); EnterToCursor = profile.Flag("candidates", "enter_to_cursor", false); UpCycles = profile.Flag("candidates", "up_cycles", Interaction == 0);
-            BackspaceDeletes = profile.Flag("candidates", "backspace_deletes", false);
+            EnterToCursor = profile.Flag("candidates", "enter_to_cursor", false);
             EnglishHint = profile.Flag("candidates", "english_hint", true);
             if (readDictionary)
             {
@@ -167,8 +160,7 @@ public partial class SettingsViewModel
             ("engine","tone3_sandhi",Tone3Sandhi),
             ("engine","model_id",ModelId), ("engine","model_revision",ModelRevision),
             ("input","chinese",InitialChinese), ("input","full_width",InitialFullWidth), ("input","caps_lock_english",CapsLockEnglish),
-            ("input","space_after_commit",SpaceAfterCommit), ("input","pinyin_space_converts",PinyinSpaceConverts),
-            ("input","space_commits",SpaceCommits), ("candidates","space_operates",SpaceOperates),
+            ("input","pinyin_space_converts",PinyinSpaceConverts),
             ("input","mixed_tolerance",MixedTolerance), ("input","mixed_english_writing",MixedEnglishWriting), ("candidates","reading_panel",ReadingPanel),
             ("shortcuts","add_word",AddWord), ("shortcuts","add_word_side",AddWordSide),
             ("shortcuts","add_word_shortcut",AddWordShortcut), ("shortcuts","add_word_interval",(int)AddWordInterval),
@@ -178,8 +170,7 @@ public partial class SettingsViewModel
             ("input","standalone_tones",StandaloneTones),
             ("input","space_inputs_zhuyin",SpaceInputsZhuyin), ("candidates","reading_item",ReadingItem),
             ("input","zhuyin_only",ZhuyinOnly),
-            ("candidates","space_pages",SpacePages), ("candidates","wrap_pages",WrapPages), ("candidates","right_action",new[] { "none", "page", "expand" }[RightAction]), ("candidates","enter_commits",EnterCommits), ("candidates","enter_to_cursor",EnterToCursor),
-            ("candidates","up_cycles",UpCycles), ("candidates","backspace_deletes",BackspaceDeletes), ("candidates","english_hint",EnglishHint),
+            ("candidates","enter_to_cursor",EnterToCursor), ("candidates","english_hint",EnglishHint),
             ("shortcuts","shift_toggle",ShiftToggle), ("shortcuts","shift_side",ShiftSide), ("shortcuts","ctrl_space_toggle",CtrlSpaceToggle), ("shortcuts","shift_space_toggle",WidthToggle),
             ("shortcuts","ctrl_punctuation",CtrlPunctuation), ("shortcuts","backquote_symbols",BackquoteSymbols), ("shortcuts","code_input",CodeInput),
             ("shortcuts","symbol_keyboard",SymbolKeyboard), ("shortcuts","ctrl_backslash",CtrlBackslash), ("shortcuts","forget_candidate",ForgetCandidate),
@@ -191,12 +182,8 @@ public partial class SettingsViewModel
         for (int i = 0; i < HalfPunctKeys.Length; i++)
             if (HalfPunctKeys[i].IsOn) halfPunctMask |= 1 << i;
         profile.Set("punctuation", "half_punct_mask", halfPunctMask);
-        foreach (var key in ShiftKeys.Concat(PlainKeys)) profile.Set("punctuation", key.Key, key.IsOn);
-        profile.Set("input", "escape", new[] { "staged", "clear", "ignore" }[Escape]);
         profile.Set("engine", "rerank_level", RerankLevels[RerankLevel]);
-        profile.Set("candidates", "anchor", Anchor == 0 ? "right" : "left");
         profile.Set("candidates", "layout", CandidateLayout == 0 ? "vertical" : "horizontal");
-        profile.Set("candidates", "open", new[] { "down", "space", "both" }[Trigger]);
     }
     private void SetHalfPunctMask(int mask)
     {
@@ -204,10 +191,9 @@ public partial class SettingsViewModel
             HalfPunctKeys[i].IsOn = (mask & (1 << i)) != 0;
     }
     public void ResetHalfPunctuation() => SetHalfPunctMask(HalfPunctDefaultMask);
-    public void SetAllPunctuation(bool shift, bool on) { foreach (var key in shift ? ShiftKeys : PlainKeys) key.IsOn = on; }
     public void Save()
     {
-        if (Keyboard is < 0 or > 4 || MixedMode is < 0 or > 2 || Trigger is < 0 or > 2 || Escape is < 0 or > 2 || RerankLevel is < 0 or > 2 || Ranking is < 0 or > 2 || !double.IsFinite(FontSize) || FontSize is < 14 or > 32 || FontChoice < 0 || FontChoice >= FontChoices.Count)
+        if (Keyboard is < 0 or > 4 || MixedMode is < 0 or > 2 || RerankLevel is < 0 or > 2 || Ranking is < 0 or > 2 || !double.IsFinite(FontSize) || FontSize is < 14 or > 32 || FontChoice < 0 || FontChoice >= FontChoices.Count)
             throw new InvalidDataException("請選擇有效的操作選項與 14–32 的候選文字大小。");
         if (Keyboard == 1 && !StandardInstalled || Keyboard == 2 && !EtenInstalled)
             throw new InvalidDataException("此鍵盤配置尚未安裝，請選擇可用配置。");

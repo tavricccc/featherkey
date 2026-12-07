@@ -302,7 +302,7 @@ pub unsafe extern "C" fn sj_engine_new(
     let config = crate::broker::Config {
         layout,
         ranking,
-        right: flags & 1 != 0,
+        key_scheme: flags & 1,
         learning: flags & 2 != 0,
         dictionary: text(dictionary).into(),
         prediction: flags & 8 != 0,
@@ -346,7 +346,6 @@ pub unsafe extern "C" fn sj_engine_action(
         5 => e.perform(crate::broker::Op::Prediction(value != 0)),
         6 => e.perform(crate::broker::Op::Demote(value != 0)),
         7 => e.perform(crate::broker::Op::Punctuation(text(string).into())),
-        8 => e.perform(crate::broker::Op::Cycle),
         9 => {
             if e.perform(crate::broker::Op::Mixed(value != 0)).is_none() {
                 return ptr::null_mut();

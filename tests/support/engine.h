@@ -28,7 +28,7 @@ class Engine {
 public:
     void* native() { return handle_; }
     ~Engine();
-    bool open(const std::filesystem::path& data, unsigned layout, unsigned ranking = 0, bool rightAnchor = false, bool learning = false, const std::wstring& dictionary = L"dictionary.tsv", bool prediction = false);
+    bool open(const std::filesystem::path& data, unsigned layout, unsigned ranking = 0, bool windowsKeys = false, bool learning = false, const std::wstring& dictionary = L"dictionary.tsv", bool prediction = false);
     bool key(ShanjieKey key, Snapshot& output);
     bool pick(unsigned index, Snapshot& output);
     bool reset(bool discard, Snapshot& output);
@@ -38,7 +38,6 @@ public:
     bool demote(bool enabled, Snapshot&);
     bool inputOptions(bool shift, bool plain, bool tones);
     bool punctuation(const std::wstring&, Snapshot&);
-    bool cycleCandidate(Snapshot&);
     bool smartInput(unsigned flags, Snapshot& out) { return action(9,out,{},flags); }
     void context(const std::wstring& text);
 };

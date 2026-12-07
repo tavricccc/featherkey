@@ -90,10 +90,7 @@ fn run() -> Result<()> {
             return Err("請使用同一登入帳號提升權限，以便更新該帳號的輸入法清單。".into());
         }
     }
-    // Validate the initiating account before touching its model folder, including
-    // when install.cmd was launched directly with an elevated token.
     if args.iter().any(|a|a=="install") {
-        featherkey_windows::model_store::migrate_before_install()?;
         // Only tidies the file; the core migrates on every read, so a failure here must not stop the install.
         let profile=featherkey_windows::profile::path();
         if let Err(error)=featherkey_windows::profile::upgrade_file(&profile) {eprintln!("設定檔未改寫成新格式：{error}");}
@@ -176,10 +173,6 @@ fn run() -> Result<()> {
         Some("model-prepare") => {
             let id=args.get(1).ok_or("請指定下載工作識別。")?;
             println!("{}",serde_json::to_string(&featherkey_windows::model_store::prepare(id)?)?);
-        }
-        Some("model-migrate") => {
-            if std::env::var("SHANJIE_TEST_PROFILE").as_deref()!=Ok("1"){return Err("此命令僅供隔離驗證。".into());}
-            featherkey_windows::model_store::migrate_legacy(std::path::Path::new(args.get(1).ok_or("請指定來源。")?))?;
         }
         Some("apply-profile") => {
             let path=args.get(1).ok_or("請指定操作範本。")?;

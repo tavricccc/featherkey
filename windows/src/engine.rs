@@ -217,6 +217,21 @@ fn rerank_worker(runner: Runner) {
         signal.notify_all();
     }
 }
+/// Shell bits of `Op::Options` beside the core's Windows options (`shanjie_shell::profile::Document::input_options`).
+pub const OPTION_MCBOPOMOFO: u32 = 1 << 26;
+pub const OPTION_VERTICAL: u32 = 1 << 27;
+/// The word being edited inside the sentence, `[start, end)` in UTF-16 units: upstream's active span, shown only
+/// while the caret is inside the sentence, and never for the whole composition.
+unsafe fn active_segment(r: &ShanjieOutput) -> Option<[u32; 2]> {
+    let (start, len) = (r.active_span_utf16_start, r.active_span_utf16_len);
+    let whole = CStr::from_ptr(r.preedit).to_str().map_or(0, |p| p.encode_utf16().count()) as u32;
+    (len != 0 && r.cursor_utf16 < whole && !(start == 0 && len == whole)).then_some([start, start + len])
+}
+/// The candidate window's grid shape: upstream reports the vertical 3-column window as `candidate_columns` 3
+/// with `candidate_vertical` 1; the window draws that column by column, which it marks as 1.
+fn grid_columns(r: &ShanjieOutput) -> u32 {
+    if r.candidate_vertical == 1 && r.candidate_columns > 0 { 1 } else { r.candidate_columns }
+}
 pub struct Engine {
     pub handle: *mut ShanjieEngine,
     model: Option<ModelStamp>,
@@ -234,7 +249,6 @@ pub struct Engine {
     epoch: String,
     learning_stamp: Option<(u64, u64)>,
     learning_loaded: bool,
-    learning_restricted: bool,
     privacy_allowed: bool,
     replaying: bool,
     failure: Option<Failure>,
@@ -260,7 +274,6 @@ impl Default for Engine {
             epoch: String::new(),
             learning_stamp: None,
             learning_loaded: false,
-            learning_restricted: false,
             privacy_allowed: true,
             replaying: false,
             predictions: None,
@@ -325,20 +338,13 @@ impl Engine {
         let model = ModelStamp::read(crate::model_store::resolve(data, &config.model));
         let mut e = Self::default();
         let folder = crate::profile::folder();
-        let learning_allowed = crate::profile::learning_files_allowed();
-        if learning_allowed {
-            static PROTECTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-            PROTECTED.get_or_init(|| crate::profile::protect_existing_learning(&folder));
-        }
-        // A low-integrity core can still compose and commit with learning disabled.
-        e.learning_restricted = config.learning && !learning_allowed;
         let personal = folder.join(&config.dictionary);
         if config.dictionary != "dictionary.tsv" && !personal.exists() {
             return None;
         }
         let personal = (personal.exists() && personal.metadata().ok()?.len() != 0).then_some(personal);
         unsafe {
-            if let Some(source) = source.filter(|s| s.model == model && model.path.extension().is_some_and(|ext| ext == "winmap")) {
+            if let Some(source) = source.filter(|s| s.model == model && model.path.extension().is_some_and(|ext| ext == "sjlm")) {
                 e.handle = windows_engine_new_shared(&*source.handle, &model.path, personal.as_deref(), config.layout, config.packs())?;
             } else {
                 let dictionary = match personal.as_deref() {
@@ -374,10 +380,10 @@ impl Engine {
             e.operation(|h, o| shanjie_engine_set_rerank(h, config.rerank as u32, o))?;
             e.operation(|h, o| shanjie_engine_set_rerank_level(h, config.rerank_level, o))?;
             e.operation(|h, o| shanjie_engine_set_profile(h, config.ranking, o))?;
-            if shanjie_windows_set_candidate_anchor(e.handle, config.right as u32) != 0 {
-                return None;
-            }
-            if config.learning && learning_allowed {
+            // The Windows interaction is upstream's Microsoft key scheme with the 3-column vertical expand.
+            e.operation(|h, o| shanjie_engine_set_key_scheme(h, config.key_scheme, o))?;
+            e.operation(|h, o| shanjie_engine_set_vertical_expand(h, (config.key_scheme == 1) as i32, o))?;
+            if config.learning {
                 let name = format!(
                     "Local\\ShanjieLearning-{}",
                     folder.to_str()?.to_uppercase().replace('\\', "_")
@@ -515,12 +521,12 @@ impl Engine {
             let r = &*ranked;
             out.preedit = string(r.preedit);
             out.cursor = r.cursor_utf16;
-            out.active_segment = windows_active_segment(&*self.handle);
+            out.active_segment = active_segment(r);
             out.english_run_utf16_start = r.english_run_utf16_start;
             out.english_run_utf16_len = r.english_run_utf16_len;
             out.candidates = (0..r.candidate_count).map(|i| string(*r.candidates.add(i as usize))).collect();
             out.selected = usize::try_from(r.candidate_selected).ok();
-            out.columns = r.candidate_columns;
+            out.columns = grid_columns(r);
             out.first = r.candidate_first;
             out.total = r.candidate_total;
             out.prediction = shanjie_windows_is_prediction_row(self.handle) != 0
@@ -677,11 +683,11 @@ impl Engine {
                 commit: string(r.commit),
                 preedit: string(r.preedit),
                 cursor: r.cursor_utf16,
-                active_segment: windows_active_segment(&*self.handle),
+                active_segment: active_segment(r),
                 english_run_utf16_start: r.english_run_utf16_start,
                 english_run_utf16_len: r.english_run_utf16_len,
                 selected: usize::try_from(r.candidate_selected).ok(),
-                columns: r.candidate_columns,
+                columns: grid_columns(r),
                 first: r.candidate_first,
                 total: r.candidate_total,
                 prediction: shanjie_windows_is_prediction_row(self.handle) != 0
@@ -872,7 +878,6 @@ impl Engine {
     pub fn learning_unavailable(&self) -> bool {
         if !self.privacy_allowed { return false; }
         if self.remote.is_some() { return self.last.learning_unavailable; }
-        if self.learning_restricted { return true; }
         let mut flags = 0;
         self.mutex.is_some() && unsafe {
             shanjie_engine_learning_status(self.handle, &mut flags) == 0 && flags & 1 != 0
@@ -1047,10 +1052,9 @@ impl Engine {
                 let s = string(s)?;
                 self.operation(|h, o| unsafe { shanjie_windows_punctuation(h, s.as_ptr(), o) })
             }
-            Op::Cycle => self.operation(|h, o| unsafe { shanjie_windows_cycle_candidate(h, o) }),
-            Op::Page { forward, wrap } => {
-                let flags = forward as u32 | (wrap as u32) << 1;
-                self.operation(|h, o| unsafe { shanjie_windows_page_candidates(h, flags, o) })
+            Op::Page { forward } => {
+                let delta = if forward { 1 } else { -1 };
+                self.operation(|h, o| unsafe { shanjie_engine_page(h, delta, o) })
             }
             Op::Space => self.operation(|h, o| unsafe { shanjie_windows_insert_space(h, o) }),
             Op::Context(s) => {
@@ -1103,12 +1107,15 @@ impl Engine {
                 Some(Snapshot::default())
             }
             Op::Options(flags) => {
-                (unsafe { shanjie_windows_set_input_options(self.handle, flags) } == 0)
-                    .then(Snapshot::default)
+                // Bits the shell adds beside the core's Windows options: McBopomofo punctuation and the vertical window.
+                let windows = flags & !(OPTION_MCBOPOMOFO | OPTION_VERTICAL);
+                if unsafe { shanjie_windows_set_input_options(self.handle, windows) } != 0 { return None; }
+                self.operation(|h, o| unsafe { shanjie_engine_set_punct_layout(h, (flags & OPTION_MCBOPOMOFO != 0) as u32, o) })?;
+                self.operation(|h, o| unsafe { shanjie_engine_set_candidate_vertical(h, (flags & OPTION_VERTICAL != 0) as u32, o) })
+                    .map(|_| Snapshot::default())
             }
             Op::HalfPunct(mask) => {
-                (unsafe { shanjie_windows_set_half_punct(self.handle, mask) } == 0)
-                    .then(Snapshot::default)
+                self.operation(|h, o| unsafe { shanjie_engine_set_half_punct(h, mask, o) }).map(|_| Snapshot::default())
             }
             Op::Mixed(on) => (unsafe { shanjie_windows_set_mixed_input(self.handle, on as u32) }
                 == 0)

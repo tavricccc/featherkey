@@ -11,7 +11,6 @@ function Replace-LearningContract([string]$old, [string]$new) {
 Replace-LearningContract '    learner: Learner,' "    learner: Learner,`n    windows_selection_learning: bool,`n    windows_learning_prefix: Option<WindowsLearningPrefix>,`n    windows_partial_commit: bool,"
 Replace-LearningContract '            learner: Learner::default(),' "            learner: Learner::default(),`n            windows_selection_learning: false,`n            windows_learning_prefix: None,`n            windows_partial_commit: false,"
 Replace-LearningContract 'struct Fixed {' "#[derive(Clone)]`nstruct Fixed {"
-Replace-LearningContract 'struct PathWord {' "#[derive(Clone)]`nstruct PathWord {"
 Replace-LearningContract '    fn choose(&mut self, idx: usize) -> Result<(), EngineError> {' '    fn choose_without_selection_learning(&mut self, idx: usize) -> Result<(), EngineError> {'
 Replace-LearningContract '    fn apply_pred(&mut self, mut p: Pred) -> Result<Output, EngineError> {' '    fn apply_pred_without_selection_learning(&mut self, mut p: Pred) -> Result<Output, EngineError> {'
 Replace-LearningContract '    fn learn_commit(&mut self, display: &str) {' '    fn learn_commit_original(&mut self, display: &str) {'

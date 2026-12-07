@@ -49,14 +49,6 @@ impl Lexicon {
         WeakCore(Arc::downgrade(&self.core))
     }
 
-    pub(crate) fn windows_keep_shipped_core(&mut self, shipped: Lexicon) -> bool {
-        // A freshly built personal core keeps its original text and scoring.
-        // Its engines and background jobs also keep the validated image alive.
-        let Some(core) = Arc::get_mut(&mut self.core) else { return false };
-        core.windows_shipped_core = Some(shipped.core);
-        true
-    }
-
     pub(crate) fn windows_associated_words(&self, prefix: &str) -> Vec<String> {
         let core = &self.core;
         let first = partition(core.n_words(), |i| core.word_bytes(core.by_word_at(i) as usize) < prefix.as_bytes());

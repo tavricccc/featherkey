@@ -11,7 +11,8 @@ impl Engine {
     pub fn associated_words(&self, prefix: &str) -> Output {
         let candidates = self.lex.windows_associated_words(prefix);
         Output { handled: true, commit: String::new(), preedit: String::new(), cursor_utf16: 0,
-            selected: (!candidates.is_empty()).then_some(0), columns: 0, first: 0, total: candidates.len() as u32, vertical: 0, candidates, english_run_utf16_start: 0, english_run_utf16_len: 0 }
+            selected: (!candidates.is_empty()).then_some(0), columns: 0, first: 0, total: candidates.len() as u32, vertical: 0, candidates, english_run_utf16_start: 0, english_run_utf16_len: 0,
+            active_span_utf16_start: 0, active_span_utf16_len: 0 }
     }
     pub fn new_with_personal(data: &Path, layout: Layout, personal: Option<&Path>, packs: u32) -> Result<Engine,EngineError> {
         Engine::new_with_personal_over(data, layout, personal, packs, None, None)
@@ -28,17 +29,11 @@ impl Engine {
         let pack_dir = data.join("packs");
         let lex = if let Some(personal) = personal {
             let (personal_rows, personal_keys) = windows_parse_personal(personal)?;
-            let mut owned_core;
+            let owned_core;
             let core = match shared_core {
                 Some(core) => core,
                 None => {
-                    let shipped = load_lexicon_core_mapped(data, true).map_err(|_| EngineError::LoadFailed)?;
                     owned_core = windows_load_personal_core(data, &personal_rows, &personal_keys)?;
-                    if let Some(shipped) = shipped {
-                        if !owned_core.windows_keep_shipped_core(shipped) {
-                            return Err(EngineError::LoadFailed);
-                        }
-                    }
                     &owned_core
                 }
             };
@@ -88,8 +83,10 @@ impl Engine {
     pub fn is_prediction_row(&self) -> bool { self.cands.is_none() && !self.pred.is_empty() }
     pub fn candidate_reading(&self) -> String {
         let Some(cands) = &self.cands else { return String::new() };
-        let Some((_,length)) = cands.list.get(cands.sel) else { return String::new() };
-        let (start,end) = self.candidate_span(*length, cands.mixed.is_some());
+        let Some(item) = cands.list.get(cands.sel) else { return String::new() };
+        // A mixed word spans an English token, which has no reading.
+        if cands.mixed.as_ref() == Some(item) { return String::new(); }
+        let (start,end) = self.cand_span(cands.anchor_start, item.1);
         if (start..end).any(|index| self.is_punct(index)) { return String::new(); }
         self.syls[start..end].concat()
     }
@@ -97,60 +94,61 @@ impl Engine {
         let reading = self.candidate_reading();
         if reading.is_empty() { return self.view(false,String::new()); }
         let cands = self.cands.as_ref().unwrap();
-        let (start,end) = self.candidate_span(cands.list[cands.sel].1, cands.mixed.is_some());
+        let (start,end) = self.cand_span(cands.anchor_start, cands.list[cands.sel].1);
         let before = (0..start).map(|i| self.token_width(i)).sum::<usize>();
         let after = (0..end).map(|i| self.token_width(i)).sum::<usize>();
         let commit = self.display.chars().take(before).collect::<String>() + &reading + &self.display.chars().skip(after).collect::<String>();
         self.clear_all(); self.view(true,commit)
     }
-    /// Windows policy on a window upstream just opened: the reading-text filter, the typed-zhuyin and
-    /// original-letters items. Windows built from a prediction row, English or digit windows keep upstream's list
+    /// Key scheme 1 lists a punctuation mark by itself (Microsoft Bopomofo). A full-width mark no scheme 1 key types
+    /// (the backquote table, Windows literals) keeps the alternatives it has under scheme 0, so its list stays reachable.
+    /// Rule 1m's six Ctrl marks and the tone marks keep upstream's single item.
+    fn windows_mark_alternatives(&self, anchor_start: Option<usize>) -> bool {
+        if self.key_scheme != 1 || self.avail_for(anchor_start) != 0 {
+            return false;
+        }
+        let touching = anchor_start.unwrap_or_else(|| self.cursor.saturating_sub(1));
+        if touching >= self.syls.len() || !self.is_punct(touching) {
+            return false;
+        }
+        let mut mark = self.syls[touching][PUNCT_PREFIX.len()..].chars();
+        matches!((mark.next(), mark.next()), (Some(c), None) if !c.is_ascii() && !"，。；、【】ˇˋˊ˙".contains(c))
+    }
+    /// Windows items on a lexicon window upstream just opened: the typed reading as the last item (a lexicon row
+    /// that is only the reading is then left out) and, with raw-key mixing, the original letters after the
+    /// selection. Windows built from a prediction row, English, digit or punctuation windows keep upstream's list
     /// (their indexes carry meaning).
     fn decorate_windows_candidates(&mut self) {
         let Some(mut cands) = self.cands.take() else { return };
         let plain = cands.short.is_none() && cands.zh.is_none() && cands.dalt.is_none() && cands.mixed.is_none()
-            && cands.digit_zhuyin.is_none() && cands.rows.is_empty() && !cands.list.is_empty();
-        let touching = self.cursor.saturating_sub(1);
-        let digits = self.syls.get(touching).is_some_and(|reading| crate::learn::digit_of(reading).is_some());
-        if !plain || digits {
-            self.cands = (!cands.list.is_empty()).then_some(cands);
+            && cands.rows.is_empty() && !cands.list.is_empty();
+        let length = cands.list.first().map_or(0, |item| item.1);
+        let (start,end) = self.cand_span(cands.anchor_start, length);
+        if !plain || end > self.syls.len() || start >= end || (start..end).any(|index| self.is_punct(index)) {
+            self.cands = Some(cands);
             return;
         }
-        let list = std::mem::take(&mut cands.list);
-        self.cands = self.make_candidates_with(list, std::mem::take(&mut cands.alt));
-    }
-    fn make_candidates(&self, list: Vec<(String,usize)>) -> Option<Cands> {
-        self.make_candidates_with(list, HashMap::new())
-    }
-    /// `alt` is upstream's map from a list position to a tolerant item's lexicon reading; it follows its items.
-    fn make_candidates_with(&self, list: Vec<(String,usize)>, alt: HashMap<usize,Vec<String>>) -> Option<Cands> {
-        let (_,length) = list.first()?.clone();
-        // The typed reading is offered once, as the last item (Microsoft Bopomofo); a lexicon row that is only
-        // the reading is then left out.
         let reading_item = self.windows_reading_item || !self.space_inputs_zhuyin;
-        let keep: Vec<bool> = list.iter().map(|(word,_)| !reading_item || !windows_reading_text(word)).collect();
-        let (start,end) = self.candidate_span(length, false);
-        let mut cands = self.windows_candidates(list, self.cand_vertical, self.key_scheme == 1);
-        cands.alt = alt;
-        retain_with_alt(&mut cands, &keep);
-        if end <= self.syls.len() && !(start..end).any(|index| self.is_punct(index)) {
-            if self.mixed_input {
-                let original: Option<Vec<_>> = (start..end).map(|i| self.typed_literals.get(&i).cloned()).collect();
-                if let Some(original) = original {
-                    let text = original.concat();
-                    let index = (cands.sel + 1).min(cands.list.len());
-                    insert_with_alt(&mut cands, index, (text.clone(),length));
-                    cands.literals.insert(index,WindowsLiteralCandidate { text,start,end });
-                }
-            }
-            if reading_item {
-                let text = self.syls[start..end].concat();
-                let index = cands.list.len();
+        if reading_item {
+            let keep: Vec<bool> = cands.list.iter().map(|(word,_)| !windows_reading_text(word)).collect();
+            retain_with_alt(&mut cands, &keep);
+        }
+        if self.mixed_input {
+            let original: Option<Vec<_>> = (start..end).map(|i| self.typed_literals.get(&i).cloned()).collect();
+            if let Some(original) = original {
+                let text = original.concat();
+                let index = (cands.sel + 1).min(cands.list.len());
                 insert_with_alt(&mut cands, index, (text.clone(),length));
                 cands.literals.insert(index,WindowsLiteralCandidate { text,start,end });
             }
         }
-        (!cands.list.is_empty()).then_some(cands)
+        if reading_item {
+            let text = self.syls[start..end].concat();
+            let index = cands.list.len();
+            insert_with_alt(&mut cands, index, (text.clone(),length));
+            cands.literals.insert(index,WindowsLiteralCandidate { text,start,end });
+        }
+        self.cands = (!cands.list.is_empty()).then_some(cands);
     }
 }
 fn retain_with_alt(cands: &mut Cands, keep: &[bool]) {
@@ -269,7 +267,7 @@ mod windows_privacy_tests {
         e.set_left_context("隔離前文隔離前文");
         for ch in "su3".chars() { e.key(Key::ch(ch,0)).unwrap(); }
         assert!(!e.left.is_empty() && e.recur.len()>0);
-        e.open_candidates(vec![Pred{word:"妳".into(),reading:vec!["ㄋㄧˇ".into()],start:0,key:"前文".into(),weight:1.0}]);
+        e.open_candidates_with_anchor(vec![Pred{word:"妳".into(),reading:vec!["ㄋㄧˇ".into()],start:0,key:"前文".into(),weight:1.0}], None, None);
         assert!(!e.cands.as_ref().unwrap().rows.is_empty());
         let shown=e.display.clone();
         e.windows_pause_learning();

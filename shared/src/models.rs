@@ -28,10 +28,17 @@ pub struct Spec {
 pub struct Installed {
     #[serde(flatten)]
     pub spec: Spec,
+    /// `FORMAT` for a package that keeps its upstream model files; older receipts named a Windows map here.
+    #[serde(default)]
     pub map_sha256: String,
-    #[serde(default,skip_serializing_if="Option::is_none")]
+    #[serde(default,skip_serializing)]
     pub bundle_map_sha256:Option<String>,
 }
+/// Receipt marker: the package keeps upstream's `bigram.sjlm`, which the core maps as it is. Not a hex digest, so
+/// a version that still needs the Windows map never takes such a package for one of its own.
+pub const FORMAT: &str = "sjlm";
+/// The main model file of the built-in set and of a package without a catalog entry.
+pub const MODEL_FILE: &str = "bigram.sjlm";
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 80
@@ -54,11 +61,6 @@ pub fn hash(path: &Path) -> Result<String> {
         digest.update(&buffer[..n]);
     }
     Ok(format!("{:x}", digest.finalize()))
-}
-pub fn mapped_source(path: &Path) -> Result<String> {
-    let mut bytes = [0u8; 64];
-    fs::File::open(path)?.read_exact(&mut bytes)?;
-    Ok(bytes[32..64].iter().map(|b| format!("{b:02x}")).collect())
 }
 pub fn regular(path: &Path) -> Result<()> {
     let meta = fs::symlink_metadata(path)?;
@@ -102,58 +104,98 @@ pub fn validate_spec(spec: &Spec) -> Result<()> {
 }
 type Stamp = Vec<(u64, SystemTime)>;
 static CHECKED: OnceLock<Mutex<Vec<(PathBuf, Stamp, Installed)>>> = OnceLock::new();
-pub fn checked(folder: &Path) -> Result<Installed> {
-    let metadata=folder.join("model.json");
+fn receipt(folder: &Path) -> Result<Installed> {
+    let metadata = folder.join("model.json");
     regular(&metadata)?;
-    if fs::metadata(&metadata)?.len()>262144{return Err("模型資訊過大。".into());}
-    let receipt:Installed=serde_json::from_slice(&fs::read(&metadata)?)?;
-    if receipt.spec.catalog.is_some(){return checked_bundle(folder,receipt);}
-    if ["kn.sjkn", "trigram.sjt3", "trigram-chat.sjt3", "tinylm.sjtl", "colloquial.sjlm"]
-        .iter()
-        .any(|name| folder.join(name).exists())
-    {
-        return Err("此配套含本版模型管理尚未支援的附加模型，未列入可用清單。".into());
+    if fs::metadata(&metadata)?.len() > 262144 {
+        return Err("模型資訊過大。".into());
     }
+    Ok(serde_json::from_slice(&fs::read(&metadata)?)?)
+}
+fn write_receipt(folder: &Path, item: &Installed) -> Result<()> {
+    let temp = folder.join("model.json.new");
+    fs::write(&temp, serde_json::to_vec_pretty(item)?)?;
+    fs::rename(&temp, folder.join("model.json"))?;
+    Ok(())
+}
+/// The main model file of a package.
+pub fn model_file(folder: &Path, item: &Installed) -> PathBuf {
+    let name = item.spec.catalog.as_ref()
+        .and_then(|m| m.assets.iter().find(|a| a.role == "bigram"))
+        .map_or(MODEL_FILE, |a| a.filename.as_str());
+    folder.join(name)
+}
+/// One-time move of a package from the Windows map to upstream's own model file. A catalog package still has its
+/// download beside the map; an older package gets it back from the download cache (`Assets`, named by its SHA-256).
+fn migrate(folder: &Path, old: Installed) -> Result<Installed> {
+    let item = Installed { spec: old.spec, map_sha256: FORMAT.into(), bundle_map_sha256: None };
+    let model = model_file(folder, &item);
+    if !model.exists() {
+        let cached = folder.parent().ok_or("模型資料夾位置不正確。")?.join("Assets").join(&item.spec.model_sha256);
+        check_source(&cached, item.spec.model_size, &item.spec.model_sha256)
+            .map_err(|_| "模型格式已更新，請重新取得此配套。")?;
+        let temp = folder.join("bigram.sjlm.new");
+        fs::copy(&cached, &temp)?;
+        fs::rename(&temp, &model)?;
+    }
+    write_receipt(folder, &item)?;
+    let _ = fs::remove_file(folder.join("bigram.winmap"));
+    Ok(item)
+}
+/// The model with what lies beside it, as the engine loads it (no class table: the model alone).
+fn load(model: &Path) -> Result<shanjie_core::lm::Lm> {
+    let classes = model.with_file_name("classes.sjc").exists();
+    if classes { shanjie_core::lm::Lm::load(model) } else { shanjie_core::lm::Lm::load_without_classes(model) }
+        .map_err(|_| "模型格式或詞類配對不相容。".into())
+}
+pub fn checked(folder: &Path) -> Result<Installed> {
     if fs::symlink_metadata(folder)?.file_type().is_symlink() {
         return Err("模型資料夾不可為符號連結。".into());
     }
-    let files = [
-        folder.join("model.json"),
-        folder.join("bigram.winmap"),
-        folder.join("classes.sjc"),
-    ];
-    let mut stamp = Vec::new();
-    for path in &files {
-        regular(path)?;
-        let m = fs::metadata(path)?;
-        stamp.push((m.len(), m.modified()?));
-    }
-    let cache = CHECKED.get_or_init(Default::default);
-    if let Some((_, _, item)) = cache
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|(p, s, _)| p == folder && s == &stamp)
-    {
-        return Ok(item.clone());
-    }
-    if stamp[0].0 > 16384 {
-        return Err("模型資訊過大。".into());
-    }
-    let item: Installed = serde_json::from_slice(&fs::read(&files[0])?)?;
+    let mut item = receipt(folder)?;
     validate_spec(&item.spec)?;
-    if folder.file_name().and_then(|p| p.to_str()) != Some(item.spec.id.as_str())
-        || !digest_ok(&item.map_sha256)
-        || hash(&files[1])? != item.map_sha256
-    {
-        return Err("模型快取已變動，請重新取得此配套。".into());
+    if folder.file_name().and_then(|p| p.to_str()) != Some(item.spec.id.as_str()) {
+        return Err("模型資料夾與配套資訊不符。".into());
     }
-    check_source(&files[2], item.spec.classes_size, &item.spec.classes_sha256)?;
-    let mapped = shanjie_core::lm::Lm::load(&files[1]).map_err(|_| "模型格式或詞類配對不相容。")?;
-    if mapped_source(&files[1])? != item.spec.model_sha256 {
-        return Err("模型來源與配套資訊不符。".into());
+    if item.map_sha256 != FORMAT {
+        item = migrate(folder, item)?;
     }
-    drop(mapped);
+    let model = model_file(folder, &item);
+    let mut paths = vec![folder.join("model.json"), model.clone()];
+    match &item.spec.catalog {
+        Some(m) => {
+            if !crate::catalog::usable(m) {
+                return Err("此模型配套不支援目前載入能力。".into());
+            }
+            paths.extend(m.assets.iter().map(|a| folder.join(&a.filename)));
+        }
+        None => {
+            if ["kn.sjkn", "trigram.sjt3", "trigram-chat.sjt3", "tinylm.sjtl", "colloquial.sjlm"]
+                .iter()
+                .any(|name| folder.join(name).exists())
+            {
+                return Err("此配套含本版模型管理尚未支援的附加模型，未列入可用清單。".into());
+            }
+            paths.push(folder.join("classes.sjc"));
+        }
+    }
+    let stamp: Stamp = paths.iter().map(|p| { regular(p)?; let m = fs::metadata(p)?; Ok((m.len(), m.modified()?)) }).collect::<Result<_>>()?;
+    let cache = CHECKED.get_or_init(Default::default);
+    if let Some((_, _, cached)) = cache.lock().unwrap().iter().find(|(p, s, _)| p == folder && s == &stamp) {
+        return Ok(cached.clone());
+    }
+    match &item.spec.catalog {
+        Some(m) => check_bundle_assets(folder, m)?,
+        None => {
+            check_source(&model, item.spec.model_size, &item.spec.model_sha256)?;
+            check_source(&folder.join("classes.sjc"), item.spec.classes_size, &item.spec.classes_sha256)?;
+        }
+    }
+    let lm = load(&model)?;
+    if item.spec.catalog.as_ref().is_some_and(|m| m.assets.iter().any(|a| a.role == "semantic")) {
+        shanjie_core::tinylm::TinyLm::load_paired(&folder.join("tinylm.sjtl"), &lm).map_err(|_| "語意模型配對錯誤。")?;
+    }
+    drop(lm);
     let mut entries = cache.lock().unwrap();
     if entries.len() >= 64 {
         entries.remove(0);
@@ -180,7 +222,7 @@ pub fn scan(root: &Path) -> Vec<Installed> {
 }
 /// The package's own bundle (scripts/prepare-models.ps1).
 pub fn builtin(data: &Path) -> PathBuf {
-    data.join("models/builtin/bigram.winmap")
+    data.join("models/builtin").join(MODEL_FILE)
 }
 pub fn resolve(root: &Path, data: &Path, id: &str) -> PathBuf {
     if id == BUILTIN || id.is_empty() {
@@ -188,8 +230,8 @@ pub fn resolve(root: &Path, data: &Path, id: &str) -> PathBuf {
     }
     if valid_id(id) {
         let folder = root.join(id);
-        if checked(&folder).is_ok() {
-            return folder.join("bigram.winmap");
+        if let Ok(item) = checked(&folder) {
+            return model_file(&folder, &item);
         }
     }
     // Keep the selected id in settings; an unavailable external package must not disable typing.
@@ -203,41 +245,26 @@ pub fn prepare(root: &Path, staging: &str) -> Result<Installed> {
     if fs::symlink_metadata(&folder)?.file_type().is_symlink() {
         return Err("下載資料夾不可為符號連結。".into());
     }
-    let metadata = folder.join("model.json");
-    regular(&metadata)?;
-    if fs::metadata(&metadata)?.len() > 16384 {
-        return Err("模型資訊過大。".into());
-    }
-    let spec: Spec = serde_json::from_slice(&fs::read(metadata)?)?;
-    if spec.catalog.is_some(){return prepare_bundle(root,folder,spec);}
+    let spec = receipt(&folder)?.spec;
     validate_spec(&spec)?;
-    let source = folder.join("bigram.sjlm");
-    let classes = folder.join("classes.sjc");
-    check_source(&source, spec.model_size, &spec.model_sha256)?;
-    check_source(&classes, spec.classes_size, &spec.classes_sha256)?;
-    let mapped = folder.join("bigram.winmap");
-    {
-        let bytes = fs::read(&source)?;
-        let table = fs::read(&classes)?;
-        let parsed = shanjie_core::lm::Lm::parse_with_classes(&bytes, &table)
-            .map_err(|_| "主模型與詞類表不相容。")?;
-        parsed
-            .write_windows_map(&mapped, &bytes, Some(&table))
-            .map_err(|_| "無法建立 Windows 模型快取。")?;
-        let verify =
-            shanjie_core::lm::Lm::load(&mapped).map_err(|_| "Windows 模型快取驗證失敗。")?;
-        if !parsed.windows_map_matches(&verify) {
-            return Err("模型轉換結果不等價。".into());
+    let item = Installed { spec, map_sha256: FORMAT.into(), bundle_map_sha256: None };
+    let model = model_file(&folder, &item);
+    match &item.spec.catalog {
+        Some(m) => {
+            if !crate::catalog::usable(m) { return Err("本版核心不支援此配套。".into()); }
+            check_bundle_assets(&folder, m)?;
+        }
+        None => {
+            check_source(&model, item.spec.model_size, &item.spec.model_sha256)?;
+            check_source(&folder.join("classes.sjc"), item.spec.classes_size, &item.spec.classes_sha256)?;
         }
     }
-    let item = Installed {
-        spec,
-        map_sha256: hash(&mapped)?,
-        bundle_map_sha256:None,
-    };
-    fs::write(folder.join("model.json"), serde_json::to_vec_pretty(&item)?)?;
-    // Original download remains in the shared Assets cache; only generated staging copies go away.
-    fs::remove_file(&source)?;
+    let lm = load(&model).map_err(|_| "主模型與詞類表不相容。")?;
+    if item.spec.catalog.as_ref().is_some_and(|m| m.assets.iter().any(|a| a.role == "semantic")) {
+        shanjie_core::tinylm::TinyLm::load_paired(&folder.join("tinylm.sjtl"), &lm).map_err(|_| "語意模型配對錯誤。")?;
+    }
+    drop(lm);
+    write_receipt(&folder, &item)?;
     let destination = root.join(&item.spec.id);
     if destination.exists() {
         if let Ok(existing) = checked(&destination) {
@@ -252,36 +279,12 @@ pub fn prepare(root: &Path, staging: &str) -> Result<Installed> {
     fs::rename(&folder, &destination)?;
     checked(&destination)
 }
-fn checked_bundle(folder:&Path,item:Installed)->Result<Installed>{
-    validate_spec(&item.spec)?;
-    let m=item.spec.catalog.as_ref().unwrap();
-    if !crate::catalog::usable(m)||fs::symlink_metadata(folder)?.file_type().is_symlink()
-        ||folder.file_name().and_then(|p|p.to_str())!=Some(item.spec.id.as_str()){return Err("此模型配套不支援目前載入能力。".into());}
-    let map=folder.join("bigram.winmap");regular(&map)?;
-    let mut paths=vec![folder.join("model.json"),map.clone()];
-    paths.extend(m.assets.iter().map(|a|folder.join(&a.filename)));
-    let stamp:Stamp=paths.iter().map(|p|{regular(p)?;let s=fs::metadata(p)?;Ok((s.len(),s.modified()?))}).collect::<Result<_>>()?;
-    let cache=CHECKED.get_or_init(Default::default);
-    if let Some((_,_,cached))=cache.lock().unwrap().iter().find(|(p,s,_)|p==folder&&s==&stamp){return Ok(cached.clone());}
-    let wanted=item.bundle_map_sha256.as_deref().ok_or("缺少 v2 快取識別。")?;
-    // Old readers require a hex map_sha256 and therefore cannot silently load a
-    // new bundle while ignoring its advisories. Legacy receipts keep their hash.
-    if item.map_sha256!="catalog-v2"||!digest_ok(wanted)||hash(&map)?!=wanted||mapped_source(&map)?!=item.spec.model_sha256{return Err("模型快取已變動。".into());}
-    check_bundle_assets(folder,m,true)?;
-    let lm=shanjie_core::lm::Lm::load(&map).map_err(|_|"模型及附加檔載入失敗。")?;
-    if m.assets.iter().any(|a|a.role=="semantic"){
-        shanjie_core::tinylm::TinyLm::load_paired(&folder.join("tinylm.sjtl"),&lm).map_err(|_|"語意模型配對錯誤。")?;
-    }
-    let mut entries=cache.lock().unwrap();if entries.len()>=64{entries.remove(0);}entries.push((folder.to_owned(),stamp,item.clone()));
-    Ok(item)
-}
-fn check_bundle_assets(folder:&Path,m:&crate::catalog::Model,main:bool)->Result<()> {
+fn check_bundle_assets(folder:&Path,m:&crate::catalog::Model)->Result<()> {
     let declared:std::collections::BTreeSet<_>=m.assets.iter().map(|a|a.filename.as_str()).collect();
     for name in ["kn.sjkn","trigram.sjt3","trigram-chat.sjt3","tinylm.sjtl","classes.sjc","colloquial.sjlm","colloquial-attribution.tsv"]{
         if folder.join(name).exists()&&!declared.contains(name){return Err("發現未列入配套的附加檔。".into());}
     }
     for a in &m.assets {
-        if a.role=="bigram"&&!main{continue;}
         let path=folder.join(&a.filename);check_source(&path,a.size,&a.sha256)?;
         if !["attribution","license"].contains(&a.role.as_str()){
             let mut magic=[0u8;8];fs::File::open(path)?.read_exact(&mut magic)?;
@@ -289,31 +292,6 @@ fn check_bundle_assets(folder:&Path,m:&crate::catalog::Model,main:bool)->Result<
         }
     }
     Ok(())
-}
-fn prepare_bundle(root:&Path,folder:PathBuf,spec:Spec)->Result<Installed>{
-    validate_spec(&spec)?;
-    let m=spec.catalog.as_ref().unwrap();
-    if !crate::catalog::usable(m){return Err("本版核心不支援此配套。".into());}
-    check_bundle_assets(&folder,m,true)?;
-    let main=m.assets.iter().find(|a|a.role=="bigram").unwrap();
-    let bytes=fs::read(folder.join(&main.filename))?;
-    let table=m.assets.iter().find(|a|a.role=="classes").map(|a|fs::read(folder.join(&a.filename))).transpose()?;
-    let parsed=match &table {Some(t)=>shanjie_core::lm::Lm::parse_with_classes(&bytes,t),None=>shanjie_core::lm::Lm::parse(&bytes)}
-        .map_err(|_|"模型與詞類格式／配對不相容。")?;
-    let mapped=folder.join("bigram.winmap");
-    parsed.write_windows_map(&mapped,&bytes,table.as_deref()).map_err(|_|"模型映射失敗。")?;
-    let loaded=shanjie_core::lm::Lm::load(&mapped).map_err(|_|"附加模型配對或載入失敗。")?;
-    if !parsed.windows_map_matches(&loaded){return Err("模型映射不等價。".into());}
-    if m.assets.iter().any(|a|a.role=="semantic"){
-        shanjie_core::tinylm::TinyLm::load_paired(&folder.join("tinylm.sjtl"),&loaded).map_err(|_|"語意模型配對錯誤。")?;
-    }
-    drop(loaded);drop(parsed);
-    let item=Installed{spec,map_sha256:"catalog-v2".into(),bundle_map_sha256:Some(hash(&mapped)?)};
-    fs::write(folder.join("model.json"),serde_json::to_vec_pretty(&item)?)?;
-    let destination=root.join(&item.spec.id);
-    if destination.exists(){return checked(&destination);}
-    fs::rename(&folder,&destination)?;
-    checked(&destination)
 }
 /// Why each package folder under `root` is not listed (at most eight).
 pub fn errors(root: &Path) -> Vec<String> {

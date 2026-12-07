@@ -142,11 +142,6 @@ mod width_tests {
     }
 }
 
-/// Whether this key runs `[candidates] right_action` in an open list: → in both interactions, Tab too in the Windows one,
-/// where the two act together as in Microsoft Bopomofo. The Shanjie interaction leaves Tab to the core, as upstream.
-pub fn right_action_key(k: &ShanjieKey, s: &Snapshot, windows: bool) -> bool {
-    (k.kind == 8 || (windows && k.kind == 13)) && k.modifiers == 0 && !s.prediction && !s.candidates.is_empty()
-}
 /// Page Up／Page Down page an open list (not the prediction row), without modifiers.
 pub fn pages_candidates(s: &Snapshot, modifiers: u32) -> bool {
     modifiers == 0 && !s.candidates.is_empty() && !s.prediction
@@ -164,19 +159,14 @@ pub fn page_target(selected: usize, len: usize, forward: bool, wrap: bool) -> Op
     };
     (target != page).then_some(target * CANDIDATE_PAGE_SIZE)
 }
+/// The core takes every candidate key as upstream's key scheme defines it, apart from one Windows convenience:
+/// in an entered English completion row the second Tab completes, as in a command line.
 pub fn candidate_key(mut k: ShanjieKey, s: &Snapshot, windows: bool) -> ShanjieKey {
-    if s.candidates.is_empty() || k.modifiers != 0 || (s.prediction && s.selected.is_none()) {
-        return k;
+    if windows && k.kind == 13 && k.modifiers == 0 && s.prediction && s.selected.is_some()
+        && s.english_run_utf16_len != 0 && !s.candidates.is_empty()
+    {
+        k.kind = 3;
     }
-    // Expanded arrows follow the core's visual rows. Collapsed arrows step one item.
-    k.kind = match k.kind {
-        // Windows: in an entered English completion row the second Tab completes, as in a command line; the arrows still move.
-        13 if windows && s.prediction && s.english_run_utf16_len != 0 => 3,
-        10 if s.columns == 0 => 8,
-        9 if s.columns == 0 => 7,
-        13 if windows => 8,
-        kind => kind,
-    };
     k
 }
 #[cfg(test)]
@@ -197,33 +187,19 @@ mod candidate_tests {
         assert!(prediction_wait_view(pending, &Snapshot { reading_hint: true, ..old }).candidates.is_empty());
     }
     #[test]
-    fn tab_shares_the_right_action_in_the_windows_interaction_only() {
-        let key = |kind, modifiers| ShanjieKey { kind, ch: 0, modifiers };
-        let list = Snapshot { candidates: vec!["字".into(); 9], selected: Some(0), ..Default::default() };
-        assert!(right_action_key(&key(13, 0), &list, true) && right_action_key(&key(8, 0), &list, true));
-        assert!(!right_action_key(&key(13, 0), &list, false) && right_action_key(&key(8, 0), &list, false));
-        assert!(!right_action_key(&key(13, 1), &list, true), "Shift+Tab is not the action");
-        let prediction = Snapshot { prediction: true, ..list.clone() };
-        assert!(!right_action_key(&key(13, 0), &prediction, true), "the prediction row keeps its own Tab");
-        assert!(!right_action_key(&key(13, 0), &Snapshot::default(), true), "no list, no action");
-        // Without an action (none) Tab is the next candidate in the Windows interaction; the Shanjie one hands it to the core.
-        assert_eq!(candidate_key(key(13, 0), &list, true).kind, 8);
-        assert_eq!(candidate_key(key(13, 0), &list, false).kind, 13);
-    }
-    #[test]
     fn tab_completes_an_entered_english_row_in_the_windows_interaction_only() {
         let key = |kind| ShanjieKey { kind, ch: 0, modifiers: 0 };
         let english = Snapshot { candidates: vec!["hello".into(), "help".into()], selected: Some(0), prediction: true,
             english_run_utf16_len: 3, ..Default::default() };
         assert_eq!(candidate_key(key(13), &english, true).kind, 3, "the second Tab completes");
         assert_eq!(candidate_key(key(13), &english, false).kind, 13, "the Shanjie interaction keeps upstream's next item");
-        assert_eq!(candidate_key(key(10), &english, true).kind, 8, "arrows still move");
+        assert_eq!(candidate_key(key(10), &english, true).kind, 10, "arrows are the core's");
         let shift_tab = ShanjieKey { modifiers: 1, ..key(13) };
         assert_eq!(candidate_key(shift_tab, &english, true).kind, 13, "Shift+Tab still leaves the row");
         let unentered = Snapshot { selected: None, ..english.clone() };
         assert_eq!(candidate_key(key(13), &unentered, true).kind, 13, "the first Tab enters the row");
         let chinese = Snapshot { english_run_utf16_len: 0, ..english };
-        assert_eq!(candidate_key(key(13), &chinese, true).kind, 8, "a Chinese prediction row keeps Tab as next");
+        assert_eq!(candidate_key(key(13), &chinese, true).kind, 13, "a Chinese row leaves Tab to the core");
     }
     #[test]
     fn page_keys_need_an_open_list_and_cycle_only_with_wrap() {
@@ -262,23 +238,6 @@ mod candidate_tests {
         associated.page(true, false);
         assert_eq!(associated.key(shifted).commit, "詞18");
     }
-    #[test]
-    fn both_interactions_preserve_expanded_arrows_and_step_collapsed_items() {
-        let mut state = Snapshot { candidates: vec!["字".into(); 18], selected: Some(0), ..Default::default() };
-        for windows in [true, false] {
-            for (kind, expected) in [(7,7), (8,8), (9,7), (10,8), (13, if windows { 8 } else { 13 })] {
-                assert_eq!(candidate_key(ShanjieKey { kind, ch: 0, modifiers: 0 }, &state, windows).kind, expected);
-            }
-            state.columns = 3; state.selected = Some(3);
-            assert_eq!(candidate_key(ShanjieKey { kind: 9, ch: 0, modifiers: 0 }, &state, windows).kind, 9);
-            assert_eq!(candidate_key(ShanjieKey { kind: 10, ch: 0, modifiers: 0 }, &state, windows).kind, 10);
-            state.selected = Some(2);
-            assert_eq!(candidate_key(ShanjieKey { kind: 9, ch: 0, modifiers: 0 }, &state, windows).kind, 9);
-            state.prediction = true; state.selected = None;
-            assert_eq!(candidate_key(ShanjieKey { kind: 10, ch: 0, modifiers: 0 }, &state, windows).kind, 10);
-            state.columns = 0; state.prediction = false; state.selected = Some(0);
-        }
-    }
 }
 
 const SYMBOLS: &str =
@@ -296,7 +255,11 @@ impl Special {
                 && k.modifiers == 0
                 && (p.flag("shortcuts", "backquote_symbols", p.get("profile", "interaction", "windows") == "windows")
                     || p.flag("shortcuts", "code_input", true)))
-                || (p.flag("shortcuts", "symbol_keyboard", true) && k.ch == 44 && k.modifiers == 6))
+                || Self::symbol_keyboard(k, p))
+    }
+    /// Ctrl+Alt+comma, in either input mode; Caps Lock does not change the shortcut.
+    pub fn symbol_keyboard(k: ShanjieKey, p: &Document) -> bool {
+        p.flag("shortcuts", "symbol_keyboard", true) && k.kind == 1 && k.ch == 44 && k.modifiers & !16 == 6
     }
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -367,7 +330,7 @@ impl Special {
             return self.view();
         }
         if self.mode == 4 {
-            if k.modifiers == 0 {
+            if k.modifiers & !16 == 0 {
                 match k.kind {
                     1 => { if let Some(index) = candidate_digit(k.ch) { return self.pick(index); } }
                     3 => return self.pick(self.selected % CANDIDATE_PAGE_SIZE),
@@ -375,13 +338,9 @@ impl Special {
                         self.selected = (self.selected + 1).min(SYMBOLS.chars().count() - 1)
                     }
                     9 | 7 => self.selected = self.selected.saturating_sub(1),
-                    2 if p.flag("candidates", "space_pages", true) => {
+                    2 => {
                         let next = self.selected / CANDIDATE_PAGE_SIZE * CANDIDATE_PAGE_SIZE + CANDIDATE_PAGE_SIZE;
-                        if next < SYMBOLS.chars().count() {
-                            self.selected = next;
-                        } else if p.flag("candidates", "wrap_pages", true) {
-                            self.selected = 0;
-                        }
+                        self.selected = if next < SYMBOLS.chars().count() { next } else { 0 };
                     }
                     4 => self.clear(),
                     _ => {}
@@ -804,6 +763,16 @@ mod special_tests {
             assert!(out.preedit.is_empty() && out.candidates.is_empty());
             assert_eq!(special.mode, 0);
         }
+    }
+    #[test]
+    fn caps_lock_keeps_the_symbol_grid_shortcut_and_its_picks() {
+        let prefs = Document::parse("[shortcuts]\nsymbol_keyboard=1\n").unwrap();
+        let open = ShanjieKey { kind: 1, ch: 44, modifiers: 6 | 16 };
+        assert!(Special::starts(open, &prefs));
+        let mut special = Special::default();
+        special.key(open, &prefs);
+        assert_eq!(special.key(ShanjieKey { kind: 1, ch: '1' as u32, modifiers: 16 }, &prefs).commit, "，");
+        assert!(!Special::starts(open, &Document::parse("[shortcuts]\nsymbol_keyboard=0\n").unwrap()));
     }
     #[test]
     fn backquote_defaults_follow_interaction_and_explicit_opt_out() {

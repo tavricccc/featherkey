@@ -88,26 +88,7 @@ pub(crate) fn adopt_legacy(local: &Path) -> PathBuf {
     new
 }
 
-pub(crate) fn learning_files_allowed() -> bool {
-    use windows::Win32::{Foundation::*, Security::*, System::Threading::*};
-    static ALLOWED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ALLOWED.get_or_init(|| unsafe {
-        let mut token = HANDLE::default();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
-            return false;
-        }
-        let mut buffer = [0usize; 16];
-        let mut size = 0;
-        let result = GetTokenInformation(token, TokenIntegrityLevel, Some(buffer.as_mut_ptr().cast()),
-            std::mem::size_of_val(&buffer) as u32, &mut size);
-        let _ = CloseHandle(token);
-        if result.is_err() { return false; }
-        let sid = (*buffer.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
-        let rid = GetSidSubAuthority(sid, u32::from(*GetSidSubAuthorityCount(sid)) - 1);
-        *rid >= 0x2000 // SECURITY_MANDATORY_MEDIUM_RID
-    })
-}
-
+/// The learning folder and its pre-rename sibling, which `adopt_legacy` could move back.
 fn learning_folders(folder: &Path) -> [PathBuf; 2] {
     let sibling = if folder.ends_with(crate::brand::LEGACY_FOLDER) {
         crate::brand::FOLDER
@@ -115,14 +96,6 @@ fn learning_folders(folder: &Path) -> [PathBuf; 2] {
         crate::brand::LEGACY_FOLDER
     };
     [folder.to_owned(), folder.with_file_name(sibling)]
-}
-
-pub(crate) fn protect_existing_learning(folder: &Path) {
-    for path in learning_folders(folder) {
-        if let Err(error) = shanjie_core::learn_store::protect_existing_learning(&path) {
-            crate::runtime_log::io("profile.learning_label", &error);
-        }
-    }
 }
 
 pub fn path() -> PathBuf {
@@ -437,7 +410,6 @@ mod tests {
         fs::write(new.join("profile.ini"), "kept").unwrap();
         assert_eq!(adopt_legacy(&local), new);
         assert!(old.join("learning.tsv").is_file());
-        protect_existing_learning(&new);
         clear_learning_from(&new).unwrap();
         for folder in [&old, &new] {
             for name in ["learning.tsv", "learning.tsv.tmp", "learning.tsv.corrupt"] {

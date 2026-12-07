@@ -150,7 +150,7 @@ pub fn prediction_worker(data: &Path, route: &str) {
             for raw in [false, true] {
                 for right in [false, true] {
                     let cfg = Config { layout: if layout == Layout::Eten { 1 } else { 0 }, ranking,
-                        prediction: true, rerank: false, right, learning: false, fuzzy: if raw { 32 } else { 0 }, ..Config::default() };
+                        prediction: true, rerank: false, key_scheme: right as u32, learning: false, fuzzy: if raw { 32 } else { 0 }, ..Config::default() };
                     let mut sync = Engine::open(data, &cfg).unwrap();
                     let mut background = Engine::open(data, &cfg).unwrap();
                     background.perform(Op::PredictionAsync(true)).unwrap();
@@ -172,7 +172,7 @@ pub fn prediction_worker(data: &Path, route: &str) {
                     ops.extend(phonetic("ㄋㄧˇ ㄏㄠˇ"));
                     ops.extend([special(7), special(3), special(4), special(6), Op::Reset(true)]);
                     ops.extend(phonetic("ㄕˋ"));
-                    ops.extend([special(10), Op::Page { forward: true, wrap: true }, Op::Page { forward: false, wrap: true }, Op::Pick(0),
+                    ops.extend([special(10), Op::Page { forward: true }, Op::Page { forward: false }, Op::Pick(0),
                         Op::ShiftMode { to_english: true }, Op::ShiftMode { to_english: false }, Op::Reset(true)]);
                     ops.push(Op::Key { kind: 1, ch: 'K' as u32, modifiers: 1, latin: Some('K') });
                     ops.extend("ara".chars().map(key));
@@ -240,7 +240,7 @@ pub fn prediction_worker(data: &Path, route: &str) {
     };
     for ranking in 0..2 {
         for prediction_first in [false, true] {
-            let cfg = Config { prediction: true, rerank: true, ranking, learning: false, right: true, ..Config::default() };
+            let cfg = Config { prediction: true, rerank: true, ranking, learning: false, key_scheme: 1, ..Config::default() };
             let mut sync = Engine::open(data, &cfg).unwrap();
             let mut background = Engine::open(data, &cfg).unwrap();
             if route == "local" { sync.rerank_in_background(); background.rerank_in_background(); }
