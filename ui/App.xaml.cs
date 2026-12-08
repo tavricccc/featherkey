@@ -140,7 +140,11 @@ public partial class App : Application
             try {
                 // Uninstalling moves this version folder, so continue from a temporary copy.
                 if (uninstall && !Setup.UninstallCopy.Running) { Setup.UninstallCopy.Relaunch(); Exit(); return; }
-                var setup = new SetupWindow(uninstall); window = setup; setup.Host.Show(); await setup.LoadStatus();
+                var setup = new SetupWindow(uninstall); window = setup;
+                // The settings app that started this update closes once this window is on screen.
+                if (arguments.Length == 3)
+                    setup.Host.Revealed += (_, _) => { if (EventWaitHandle.TryOpenExisting(Setup.UpdateService.SetupShownEvent, out var shown)) using (shown) shown.Set(); };
+                setup.Host.Show(); await setup.LoadStatus();
                 if (arguments.Length == 3) await setup.InstallUpdate();
             }
             catch (Exception error) { StartupDiagnostics.Report(error, uninstall ? "uninstall" : "setup", uninstall ? "解除安裝輕羽注音未能開始" : "安裝輕羽注音未能開始"); Exit(); }

@@ -142,6 +142,38 @@ internal static class SetupVerifier
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
+    /// <summary>Starting an update closes the notice card, and the settings hand off to the installer without freezing:
+    /// an installer that quits first is a failure to retry, a window that shows up is a handoff. Private event names only.</summary>
+    private static async Task CheckUpdateHandOff()
+    {
+        var release = new UpdateRelease("0.16.0", "", DateTimeOffset.UtcNow, 1, "http://127.0.0.1/", false);
+        string startedName = @"Local\Featherkey.Verify.Started." + Guid.NewGuid().ToString("N");
+        using (var started = new EventWaitHandle(false, EventResetMode.ManualReset, startedName))
+        {
+            var card = new UpdateCard(release, startedName);
+            var closed = new TaskCompletionSource();
+            card.Host.Closed += (_, _) => closed.TrySetResult();
+            card.Host.AppWindow.Move(new PointInt32(-12000, -12000));
+            card.Host.AppWindow.Show(false);
+            started.Set();
+            Check(await Task.WhenAny(closed.Task, Task.Delay(5000)) == closed.Task, "The update notice stayed open after the update started");
+        }
+
+        string shownName = @"Local\Featherkey.Verify.Shown." + Guid.NewGuid().ToString("N");
+        string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        var quits = new System.Diagnostics.ProcessStartInfo(cmd, "/d /c exit 1") { UseShellExecute = false, CreateNoWindow = true };
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        Check(!await UpdateService.HandOff(quits, shownName, TimeSpan.FromMinutes(1), CancellationToken.None), "An installer that quit counted as opened");
+        Check(timer.Elapsed < TimeSpan.FromSeconds(20), "The settings waited out the limit after the installer quit");
+
+        // Stays up about three seconds and then ends by itself.
+        var stays = new System.Diagnostics.ProcessStartInfo(cmd, "/d /c ping -n 4 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true };
+        var handOff = UpdateService.HandOff(stays, shownName, TimeSpan.FromMinutes(1), CancellationToken.None);
+        await Task.Delay(300);
+        using (var shown = EventWaitHandle.OpenExisting(shownName)) shown.Set();
+        Check(await Task.WhenAny(handOff, Task.Delay(2000)) == handOff && handOff.Result, "The settings did not hand off when the installer window showed");
+    }
+
     private static async Task CaptureUpdateCard(string output)
     {
         var release = new UpdateRelease("0.16.0-beta.12", "", new DateTimeOffset(2026, 11, 5, 0, 0, 0, TimeSpan.Zero), 90_000_000, "http://127.0.0.1/", true);
@@ -184,6 +216,8 @@ internal static class SetupVerifier
         await CheckUpdateChannels();
         CheckUpdateNotice();
         await CaptureUpdateCard(output);
+        // After the captures, whose cards stay open: closing the last glass window would end this process.
+        await CheckUpdateHandOff();
 
         // The update button must keep the themed style in every state; a null style falls back to the native button.
         var themed = Application.Current.Resources;

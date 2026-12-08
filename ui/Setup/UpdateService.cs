@@ -9,8 +9,8 @@ using System.Text.RegularExpressions;
 namespace Shanjie_UI.Setup;
 
 /// <summary>Idle：還沒查；Checking：查詢中；UpToDate：已是最新；Available：有新版還沒下載；Downloading：下載中；
-/// Ready：已下載並核對，等使用者按「安裝更新」；Failed：這一步失敗（原因在 Error）。</summary>
-internal enum UpdateState { Idle, Checking, UpToDate, Available, Downloading, Ready, Failed }
+/// Ready：已下載並核對，接著就開啟安裝程式；Installing：安裝程式啟動中，等它的視窗出現；Failed：這一步失敗（原因在 Error）。</summary>
+internal enum UpdateState { Idle, Checking, UpToDate, Available, Downloading, Ready, Installing, Failed }
 
 /// <summary>Stable：只看正式版；Prerelease：另外列出比正式版新的測試版；Nightly：測試版之外再加 main 自動建置的開發版。</summary>
 internal enum UpdateChannel { Stable, Prerelease, Nightly }
@@ -105,7 +105,7 @@ internal sealed class UpdateService : IDisposable
     /// <summary>切換通道並寫入檔案；寫入失敗時這次執行仍使用新通道。檢查或下載中不切換。舊通道的選擇一併清掉，重新檢查失敗時才不會下載到它。</summary>
     internal bool SetChannel(UpdateChannel channel)
     {
-        if (State is UpdateState.Checking or UpdateState.Downloading) return false;
+        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return false;
         Channel = channel;
         SaveChannel(channel);
         Latest = null; readyPath = null; Choices = [];
@@ -178,7 +178,7 @@ internal sealed class UpdateService : IDisposable
     /// <summary>改選另一個版本（還沒開始下載或下載失敗時）。</summary>
     internal void Choose(UpdateRelease release)
     {
-        if (!Choices.Contains(release) || State is UpdateState.Checking or UpdateState.Downloading) return;
+        if (!Choices.Contains(release) || State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return;
         Latest = release; readyPath = null; Set(UpdateState.Available);
     }
 
@@ -330,19 +330,54 @@ internal sealed class UpdateService : IDisposable
         _ => "看不懂 GitHub 回傳的更新資訊，稍後再試",
     };
 
-    /// <summary>只在 Ready 時：以自動更新方式啟動安裝程式；成功回傳 true，呼叫端接著關閉設定視窗。</summary>
-    internal bool Install()
+    /// <summary>安裝視窗以 --setup --auto-update 開啟後設定這個事件；設定程式等到它才關閉，中間不留空白。</summary>
+    internal const string SetupShownEvent = @"Local\Featherkey.UpdateSetupShown";
+    /// <summary>使用者在「關於」頁開始下載並安裝時設定，右下角的通知卡片收到就關閉；失敗時清掉。</summary>
+    internal const string UpdateStartedEvent = @"Local\Featherkey.UpdateStarted";
+    /// <summary>舊版安裝程式不發 SetupShownEvent；等這麼久安裝程式仍在執行，就當作已經開啟。</summary>
+    static readonly TimeSpan SetupShowLimit = TimeSpan.FromMinutes(2);
+
+    /// <summary>有新版時：下載、核對，接著開啟安裝程式。安裝視窗出現後回傳 true，呼叫端接著關閉設定視窗；
+    /// 失敗時狀態留在 Failed，可以重試。</summary>
+    internal async Task<bool> DownloadAndInstallAsync(CancellationToken cancellationToken)
+    {
+        if (State is UpdateState.Available or UpdateState.Failed && Latest != null) await DownloadAsync(cancellationToken).ConfigureAwait(false);
+        return State == UpdateState.Ready && await InstallAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>只在 Ready 時：在背景以自動更新方式啟動安裝程式，等它的視窗出現；建立程序時防毒會掃描整個安裝檔，不能放在介面執行緒。</summary>
+    internal async Task<bool> InstallAsync(CancellationToken cancellationToken)
     {
         if (disposed || State != UpdateState.Ready || readyPath == null) return false;
+        var start = new ProcessStartInfo(readyPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(readyPath)! };
+        start.ArgumentList.Add("--auto-update");
+        Set(UpdateState.Installing);
+        bool shown = await HandOff(start, SetupShownEvent, SetupShowLimit, cancellationToken).ConfigureAwait(false);
+        if (!shown && !cancellationToken.IsCancellationRequested) Set(UpdateState.Failed, "安裝程式沒能開啟，稍後再試");
+        return shown;
+    }
+
+    /// <summary>啟動安裝程式並等它的視窗出現（設定 shownEvent）。程序先結束或啟動失敗回傳 false；逾時但仍在執行回傳 true。</summary>
+    internal static async Task<bool> HandOff(ProcessStartInfo start, string shownEvent, TimeSpan limit, CancellationToken token)
+    {
+        using var shown = new EventWaitHandle(false, EventResetMode.ManualReset, shownEvent);
+        shown.Reset();
         try
         {
-            var start = new ProcessStartInfo(readyPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(readyPath)! };
-            start.ArgumentList.Add("--auto-update");
-            using var setup = Process.Start(start) ?? throw new InvalidOperationException();
-            return true;
+            using var setup = await Task.Run(() => Process.Start(start), token).ConfigureAwait(false);
+            if (setup is null) return false;
+            var signal = new TaskCompletionSource();
+            var wait = ThreadPool.RegisterWaitForSingleObject(shown, (_, _) => signal.TrySetResult(), null, Timeout.Infinite, true);
+            try
+            {
+                var exited = setup.WaitForExitAsync(token);
+                var expired = Task.Delay(limit, token);
+                var first = await Task.WhenAny(signal.Task, exited, expired).ConfigureAwait(false);
+                return shown.WaitOne(0) || first == expired && expired.IsCompletedSuccessfully && !setup.HasExited;
+            }
+            finally { wait.Unregister(null); }
         }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        { Set(UpdateState.Failed, "安裝程式沒能啟動，稍後再試"); return false; }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) { return false; }
     }
 
     public void Dispose() { if (disposed) return; disposed = true; lifetime.Cancel(); http.Dispose(); }

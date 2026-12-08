@@ -11,7 +11,8 @@ public sealed partial class UpdateCard : UserControl
     readonly UpdateRelease release;
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer timer;
 
-    internal UpdateCard(UpdateRelease release)
+    /// <param name="startedEvent">只給驗證用的事件名稱，不碰使用者正在顯示的卡片。</param>
+    internal UpdateCard(UpdateRelease release, string startedEvent = UpdateService.UpdateStartedEvent)
     {
         this.release = release;
         InitializeComponent();
@@ -23,6 +24,20 @@ public sealed partial class UpdateCard : UserControl
         timer.Interval = Lifetime; timer.IsRepeating = false;
         timer.Tick += (_, _) => Host.Close();
         Loaded += (_, _) => timer.Start();
+        // 使用者已在「關於」頁開始下載並安裝：卡片沒有用了。
+        started = new EventWaitHandle(false, EventResetMode.ManualReset, startedEvent);
+        startedWait = ThreadPool.RegisterWaitForSingleObject(started, (_, _) => DispatcherQueue.TryEnqueue(() => { timer.Stop(); Host.Close(); }), null, Timeout.Infinite, true);
+        Host.Closed += (_, _) => { startedWait.Unregister(null); started.Dispose(); };
+    }
+
+    readonly EventWaitHandle started;
+    readonly RegisteredWaitHandle startedWait;
+
+    /// <summary>「關於」頁正在下載或安裝更新。</summary>
+    internal static bool UpdateUnderway()
+    {
+        if (!EventWaitHandle.TryOpenExisting(UpdateService.UpdateStartedEvent, out var started)) return false;
+        using (started) return started.WaitOne(0);
     }
 
     internal Glass.GlassWindow Host { get; }

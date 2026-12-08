@@ -143,7 +143,11 @@ internal sealed partial class GlassWindow : IDisposable
         finally { CompositionTarget.Rendering -= Rendered; }
         if (disposed) return;
         revealed = true; Follow(); Cloak(false); Open();
+        Revealed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>The window has drawn its first frame and is on screen.</summary>
+    internal event EventHandler? Revealed;
 
     /// <summary>Brings the window forward, restoring it if minimized.</summary>
     internal void Activate()

@@ -53,21 +53,23 @@ public sealed partial class MainWindow
             UpdateState.UpToDate => $"目前 {u.CurrentVersion}，已是最新版",
             UpdateState.Available when latest is not null => $"有新版 {Name(latest)}（{Size(latest.SizeBytes)}，{latest.PublishedAt.LocalDateTime:M 月 d 日}發布）",
             UpdateState.Downloading when latest is not null => $"正在下載 {Name(latest)}：{u.DownloadProgress:P0}",
-            UpdateState.Ready when latest is not null => $"{Name(latest)} 已下載並核對；安裝時會關閉設定，裝完自動開啟新版。個人詞庫、學習與設定都會保留",
+            UpdateState.Ready when latest is not null => $"{Name(latest)} 已下載並核對",
+            UpdateState.Installing when latest is not null => $"正在開啟 {Name(latest)} 的安裝程式；裝完自動開啟新版，個人詞庫、學習與設定都會保留",
             UpdateState.Failed => $"目前 {u.CurrentVersion}。{u.Error}",
             _ => $"目前 {u.CurrentVersion}",
         };
         UpdateButton.Content = u.State switch
         {
             UpdateState.Checking => "檢查中…",
-            UpdateState.Available => "下載更新",
+            UpdateState.Available => "下載並安裝",
             UpdateState.Downloading => "下載中…",
-            UpdateState.Ready => "安裝更新",
-            UpdateState.Failed when latest is not null => "重試下載",
+            UpdateState.Ready => "安裝",
+            UpdateState.Installing => "開啟中…",
+            UpdateState.Failed when latest is not null => "重試",
             _ => "檢查更新",
         };
         UpdateButton.Style = ButtonStyle(u.State);
-        UpdateButton.IsEnabled = UpdateChannelChoice.IsEnabled = u.State is not (UpdateState.Checking or UpdateState.Downloading);
+        UpdateButton.IsEnabled = UpdateChannelChoice.IsEnabled = u.State is not (UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing);
         // 正式版與測試版都有時，另一個放在旁邊可以改選。
         var other = u.Choices.FirstOrDefault(c => c != latest);
         UpdateSwitch.Visibility = other is not null && u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Failed ? Visibility.Visible : Visibility.Collapsed;
@@ -86,11 +88,20 @@ public sealed partial class MainWindow
         if (updates is not { } u) return;
         switch (u.State)
         {
-            case UpdateState.Available: RunUpdate(u.DownloadAsync); break;
-            case UpdateState.Failed when u.Latest is not null: RunUpdate(u.DownloadAsync); break;
-            case UpdateState.Ready: if (u.Install()) Close(); break;
+            case UpdateState.Available or UpdateState.Ready:
+            case UpdateState.Failed when u.Latest is not null:
+                RunUpdate(token => DownloadAndInstall(u, token)); break;
             default: RunUpdate(u.CheckAsync); break;
         }
+    }
+
+    /// <summary>下載並開啟安裝程式；右下角的通知卡片隨即關閉。安裝視窗出現後才關閉設定，失敗時留在「關於」頁可重試。</summary>
+    private async Task DownloadAndInstall(UpdateService u, CancellationToken token)
+    {
+        using var started = new EventWaitHandle(false, EventResetMode.ManualReset, UpdateService.UpdateStartedEvent);
+        started.Set();
+        if (await u.DownloadAndInstallAsync(token)) DispatcherQueue.TryEnqueue(Close);
+        else started.Reset();
     }
 
     private void SwitchUpdate(object sender, RoutedEventArgs args)
