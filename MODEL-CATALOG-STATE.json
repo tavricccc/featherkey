@@ -54,13 +54,13 @@
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-08T13:32:46.282356+00:00",
+      "checked_at": "2026-12-09T06:58:25.186705+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "bdc696cff801741e64facc92cf0aab9b4b5d69521f6541be308e5860cf6cd54e",
+      "plan_sha256": "4cba1a3efe355729162fe72151588faf65ea7c74dfed9cb06378a525c492bb7e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "113d6308914bff1f891a50a72dc79a35223e6144",
+      "source_commit": "5b8703a4b04c2dd5d4425b87179633edcfd6904b",
       "state": "invalid",
       "target": "windows-x64"
     },
@@ -68,13 +68,13 @@
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-08T13:30:41.877001+00:00",
+      "checked_at": "2026-12-09T06:58:20.071076+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "bdc696cff801741e64facc92cf0aab9b4b5d69521f6541be308e5860cf6cd54e",
+      "plan_sha256": "4cba1a3efe355729162fe72151588faf65ea7c74dfed9cb06378a525c492bb7e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "113d6308914bff1f891a50a72dc79a35223e6144",
+      "source_commit": "5b8703a4b04c2dd5d4425b87179633edcfd6904b",
       "state": "invalid",
       "target": "windows-x86"
     },
@@ -82,13 +82,13 @@
       "asset_hashes": [
         "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
       ],
-      "checked_at": "2026-12-08T13:32:47.880144+00:00",
+      "checked_at": "2026-12-09T06:58:26.953832+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "bdc696cff801741e64facc92cf0aab9b4b5d69521f6541be308e5860cf6cd54e",
+      "plan_sha256": "4cba1a3efe355729162fe72151588faf65ea7c74dfed9cb06378a525c492bb7e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "113d6308914bff1f891a50a72dc79a35223e6144",
+      "source_commit": "5b8703a4b04c2dd5d4425b87179633edcfd6904b",
       "state": "invalid",
       "target": "windows-x64"
     },
@@ -96,18 +96,18 @@
       "asset_hashes": [
         "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
       ],
-      "checked_at": "2026-12-08T13:30:43.110027+00:00",
+      "checked_at": "2026-12-09T06:58:21.915435+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "bdc696cff801741e64facc92cf0aab9b4b5d69521f6541be308e5860cf6cd54e",
+      "plan_sha256": "4cba1a3efe355729162fe72151588faf65ea7c74dfed9cb06378a525c492bb7e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "113d6308914bff1f891a50a72dc79a35223e6144",
+      "source_commit": "5b8703a4b04c2dd5d4425b87179633edcfd6904b",
       "state": "invalid",
       "target": "windows-x86"
     }
   ],
-  "source_snapshot": "39c138318edf67e6f606af4268e337e8723981b4944a6ba20604b49e848c3451",
+  "source_snapshot": "2bce925d2748ec8e4f8a62c3f05f48cf64870d685dd5780885a2dfd2bdfe58e2",
   "sources": [
     {
       "asset_id": 779559245,
@@ -116,7 +116,8 @@
       "release": "sj-sr-10-31m",
       "release_id": 454556999,
       "repository": "Nanako0129/shanjie",
-      "size": 30927424
+      "size": 30927424,
+      "via": "upstream"
     },
     {
       "asset_id": 726631519,
@@ -125,7 +126,8 @@
       "release": "tinylm-v5",
       "release_id": 438847381,
       "repository": "Nanako0129/shanjie",
-      "size": 14638352
+      "size": 14638352,
+      "via": "upstream"
     },
     {
       "asset_id": 726630895,
@@ -134,7 +136,8 @@
       "release": "tinylm-v4",
       "release_id": 438846934,
       "repository": "Nanako0129/shanjie",
-      "size": 14638320
+      "size": 14638320,
+      "via": "upstream"
     },
     {
       "asset_id": 726625309,
@@ -143,7 +146,8 @@
       "release": "tinylm-v3",
       "release_id": 438842595,
       "repository": "Nanako0129/shanjie",
-      "size": 14638224
+      "size": 14638224,
+      "via": "upstream"
     },
     {
       "asset_id": 726625017,
@@ -152,7 +156,8 @@
       "release": "tinylm-v2",
       "release_id": 438842520,
       "repository": "Nanako0129/shanjie",
-      "size": 14638224
+      "size": 14638224,
+      "via": "upstream"
     },
     {
       "asset_id": 726624571,
@@ -161,7 +166,8 @@
       "release": "tinylm-v1",
       "release_id": 438842433,
       "repository": "Nanako0129/shanjie",
-      "size": 14638208
+      "size": 14638208,
+      "via": "upstream"
     },
     {
       "asset_id": 726657351,
@@ -170,7 +176,8 @@
       "release": "sj-wc-6-512c",
       "release_id": 438856191,
       "repository": "Nanako0129/shanjie",
-      "size": 6091126
+      "size": 6091126,
+      "via": "upstream"
     },
     {
       "asset_id": 726688486,
@@ -179,7 +186,8 @@
       "release": "sj-sr-8-15m",
       "release_id": 438865093,
       "repository": "Nanako0129/shanjie",
-      "size": 14886880
+      "size": 14886880,
+      "via": "upstream"
     },
     {
       "asset_id": 726657566,
@@ -188,7 +196,8 @@
       "release": "sj-sr-7-15m",
       "release_id": 438856284,
       "repository": "Nanako0129/shanjie",
-      "size": 14886880
+      "size": 14886880,
+      "via": "upstream"
     },
     {
       "asset_id": 726651324,
@@ -197,7 +206,8 @@
       "release": "sj-sr-6-14m",
       "release_id": 438854320,
       "repository": "Nanako0129/shanjie",
-      "size": 14638352
+      "size": 14638352,
+      "via": "upstream"
     },
     {
       "asset_id": 726658341,
@@ -206,7 +216,8 @@
       "release": "sj-lm-7-9.7m",
       "release_id": 438856474,
       "repository": "Nanako0129/shanjie",
-      "size": 88467490
+      "size": 88467490,
+      "via": "upstream"
     },
     {
       "asset_id": 726661433,
@@ -215,7 +226,8 @@
       "release": "sj-kn-2-397k",
       "release_id": 438857398,
       "repository": "Nanako0129/shanjie",
-      "size": 1587772
+      "size": 1587772,
+      "via": "upstream"
     },
     {
       "asset_id": 726662075,
@@ -224,7 +236,8 @@
       "release": "sj-cx-2-950k",
       "release_id": 438857475,
       "repository": "Nanako0129/shanjie",
-      "size": 15114784
+      "size": 15114784,
+      "via": "upstream"
     },
     {
       "asset_id": 726685773,
@@ -233,7 +246,8 @@
       "release": "sj-cx-2-7.7m",
       "release_id": 438864343,
       "repository": "Nanako0129/shanjie",
-      "size": 133297536
+      "size": 133297536,
+      "via": "upstream"
     },
     {
       "asset_id": 726644033,
@@ -242,7 +256,8 @@
       "release": "sj-cx-1-7.7m",
       "release_id": 438851832,
       "repository": "Nanako0129/shanjie",
-      "size": 143643936
+      "size": 143643936,
+      "via": "upstream"
     },
     {
       "asset_id": 726688193,
@@ -251,7 +266,8 @@
       "release": "sj-cl-2-69k",
       "release_id": 438865005,
       "repository": "Nanako0129/shanjie",
-      "size": 2000233
+      "size": 2000233,
+      "via": "upstream"
     },
     {
       "asset_id": 726688192,
@@ -260,7 +276,8 @@
       "release": "sj-cl-2-69k",
       "release_id": 438865005,
       "repository": "Nanako0129/shanjie",
-      "size": 4713933
+      "size": 4713933,
+      "via": "upstream"
     },
     {
       "asset_id": 726688190,
@@ -269,7 +286,8 @@
       "release": "sj-cl-2-69k",
       "release_id": 438865005,
       "repository": "Nanako0129/shanjie",
-      "size": 2830
+      "size": 2830,
+      "via": "upstream"
     },
     {
       "asset_id": 726651617,
@@ -278,7 +296,8 @@
       "release": "sj-cl-1-68k",
       "release_id": 438854410,
       "repository": "Nanako0129/shanjie",
-      "size": 2000233
+      "size": 2000233,
+      "via": "upstream"
     },
     {
       "asset_id": 726651612,
@@ -287,7 +306,8 @@
       "release": "sj-cl-1-68k",
       "release_id": 438854410,
       "repository": "Nanako0129/shanjie",
-      "size": 4680680
+      "size": 4680680,
+      "via": "upstream"
     },
     {
       "asset_id": 726651613,
@@ -296,7 +316,8 @@
       "release": "sj-cl-1-68k",
       "release_id": 438854410,
       "repository": "Nanako0129/shanjie",
-      "size": 2813
+      "size": 2813,
+      "via": "upstream"
     },
     {
       "asset_id": 726633483,
@@ -305,7 +326,8 @@
       "release": "model-v6",
       "release_id": 438848910,
       "repository": "Nanako0129/shanjie",
-      "size": 83445569
+      "size": 83445569,
+      "via": "upstream"
     },
     {
       "asset_id": 726621387,
@@ -314,7 +336,8 @@
       "release": "model-v5",
       "release_id": 438841541,
       "repository": "Nanako0129/shanjie",
-      "size": 82535147
+      "size": 82535147,
+      "via": "upstream"
     },
     {
       "asset_id": 726618488,
@@ -323,7 +346,8 @@
       "release": "model-v4",
       "release_id": 438840626,
       "repository": "Nanako0129/shanjie",
-      "size": 81373933
+      "size": 81373933,
+      "via": "upstream"
     },
     {
       "asset_id": 726616636,
@@ -332,7 +356,8 @@
       "release": "model-v3",
       "release_id": 438840096,
       "repository": "Nanako0129/shanjie",
-      "size": 81373869
+      "size": 81373869,
+      "via": "upstream"
     },
     {
       "asset_id": 726615623,
@@ -341,7 +366,8 @@
       "release": "model-v2",
       "release_id": 438839726,
       "repository": "Nanako0129/shanjie",
-      "size": 80704045
+      "size": 80704045,
+      "via": "upstream"
     },
     {
       "asset_id": 726634591,
@@ -350,7 +376,8 @@
       "release": "kn-v1",
       "release_id": 438849220,
       "repository": "Nanako0129/shanjie",
-      "size": 1414052
+      "size": 1414052,
+      "via": "upstream"
     },
     {
       "asset_id": 726640366,
@@ -359,7 +386,8 @@
       "release": "classes-v5",
       "release_id": 438850736,
       "repository": "Nanako0129/shanjie",
-      "size": 5656826
+      "size": 5656826,
+      "via": "upstream"
     },
     {
       "asset_id": 726634768,
@@ -368,7 +396,8 @@
       "release": "classes-v4",
       "release_id": 438849257,
       "repository": "Nanako0129/shanjie",
-      "size": 5656826
+      "size": 5656826,
+      "via": "upstream"
     },
     {
       "asset_id": 726622876,
@@ -377,7 +406,8 @@
       "release": "classes-v3",
       "release_id": 438841954,
       "repository": "Nanako0129/shanjie",
-      "size": 5575836
+      "size": 5575836,
+      "via": "upstream"
     },
     {
       "asset_id": 726619715,
@@ -386,7 +416,8 @@
       "release": "classes-v2",
       "release_id": 438841017,
       "repository": "Nanako0129/shanjie",
-      "size": 5443546
+      "size": 5443546,
+      "via": "upstream"
     },
     {
       "asset_id": 726618222,
@@ -395,7 +426,8 @@
       "release": "classes-v1",
       "release_id": 438840547,
       "repository": "Nanako0129/shanjie",
-      "size": 5443546
+      "size": 5443546,
+      "via": "upstream"
     },
     {
       "asset_id": 726608617,
@@ -404,7 +436,8 @@
       "release": "model-v1",
       "release_id": 438837660,
       "repository": "Nanako0129/shanjie",
-      "size": 80040411
+      "size": 80040411,
+      "via": "upstream"
     }
   ]
 }
