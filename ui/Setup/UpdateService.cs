@@ -45,7 +45,7 @@ internal sealed class UpdateService : IDisposable
     internal UpdateState State { get; private set; }
     /// <summary>要檢查的通道；存在 update-channel.txt，與核心共用的 profile.ini 無關。</summary>
     internal UpdateChannel Channel { get; private set; }
-    /// <summary>使用者選定要下載的版本；預設是正式版，沒有才是開發版。</summary>
+    /// <summary>使用者選定要下載的版本；預設是最新的（開發版通道有開發版時就是開發版）。</summary>
     internal UpdateRelease? Latest { get; private set; }
     /// <summary>可選的新版：正式版在前，開發版在後；最多各一個。</summary>
     internal IReadOnlyList<UpdateRelease> Choices { get; private set; } = [];
@@ -172,7 +172,8 @@ internal sealed class UpdateService : IDisposable
                     .MaxBy(r => r.Version, Comparer<string>.Create(Compare));
             Choices = new[] { stable, preview }.OfType<UpdateRelease>().ToArray();
             if (Choices.Count == 0) { Set(UpdateState.UpToDate); return; }
-            Latest = Choices[0];
+            // 預設最新的那個：開發版通道直接更新到開發版，不先停在正式版；正式版仍可改選。
+            Latest = Choices[^1];
             Set(UpdateState.Available);
         }
         catch (OperationCanceledException) { Set(cancel.IsCancellationRequested ? UpdateState.Idle : UpdateState.Failed, cancel.IsCancellationRequested ? null : "連 GitHub 逾時，稍後再試"); }

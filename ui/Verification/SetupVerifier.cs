@@ -99,6 +99,10 @@ internal static class SetupVerifier
                 body = $"[{Release("0.15.4-nightly.9", true)},{Release("0.15.4", false)}]";
                 await nightly.CheckAsync(CancellationToken.None);
                 Check(nightly.Choices.Count == 1 && nightly.Latest is { Version: "0.15.4", Prerelease: false }, "The stable release did not replace the older nightly");
+                // With both a newer stable release and an even newer nightly, go straight to the nightly; the stable one stays selectable.
+                body = $"[{Release("0.15.4", false)},{Release("0.15.5-nightly.2", true)}]";
+                await nightly.CheckAsync(CancellationToken.None);
+                Check(nightly.Choices.Count == 2 && nightly.Latest?.Version == "0.15.5-nightly.2", "The nightly channel stopped at the stable release before the newer nightly");
             }
             using (var stable = new UpdateService("0.15.4", data[1], uri))
                 Check(stable.Channel == UpdateChannel.Nightly, "Updating a nightly build to the stable release left the nightly channel");
