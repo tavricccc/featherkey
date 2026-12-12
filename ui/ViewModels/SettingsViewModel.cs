@@ -38,8 +38,24 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadingItemShown))] public partial bool ReadingItem { get; set; }
     public bool CanChooseReadingItem => SpaceInputsZhuyin;
     public bool ReadingItemShown { get => ReadingItem || !SpaceInputsZhuyin; set { if (SpaceInputsZhuyin) ReadingItem = value; } }
-    [ObservableProperty] public partial bool ZhuyinOnly { get; set; }
-    partial void OnZhuyinOnlyChanged(bool value) => NotifyAbbreviation();
+    private enum TextOutput { Default, Zhuyin, Simplified }
+    private TextOutput textOutput;
+    public int OutputMode
+    {
+        get => (int)(!IsZhuyin && ZhuyinOnly ? TextOutput.Default : textOutput);
+        set
+        {
+            // The binding also reports the default displayed while a saved Zhuyin mode is unavailable.
+            if (value != OutputMode) SetTextOutput((TextOutput)value);
+        }
+    }
+    public int DisabledOutputMode => IsZhuyin ? -1 : (int)TextOutput.Zhuyin;
+    public bool ZhuyinOnly => textOutput == TextOutput.Zhuyin;
+
+    private void SetTextOutput(TextOutput value)
+    {
+        if (SetProperty(ref textOutput, value, nameof(OutputMode))) NotifyAbbreviation();
+    }
     [ObservableProperty] public partial bool BackquoteSymbols { get; set; }
     [ObservableProperty] public partial bool CodeInput { get; set; }
     [ObservableProperty] public partial bool Learning { get; set; }
@@ -146,7 +162,7 @@ public partial class SettingsViewModel : ObservableObject
         NotifyAbbreviation();
         RefreshHalfPunctKeys();
     }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent))] public partial int Keyboard { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent))] public partial int Keyboard { get; set; }
     public bool IsZhuyin => Keyboard < 3;
     [ObservableProperty] public partial bool StandardInstalled { get; set; } = true;
     [ObservableProperty] public partial bool EtenInstalled { get; set; } = true;

@@ -83,6 +83,7 @@ try {
         # The English list of Windows mixed input is compiled into the core; its notices live in this repo since upstream 0.6.1 dropped the list.
         Copy-Item "$upstream/LICENSE","$exportRoot/LICENSES/*","$root/LICENSES/windows-models.md","$root/LICENSES/mode-icons.md","$root/LICENSES/english-words-attribution.txt","$root/LICENSES/SCOWL.txt","$root/LICENSES/SymSpell-MIT.txt" $licenseDir -Force
         Copy-Item "$root/data/README.md" (Join-Path $licenseDir 'pinyin-data.md') -Force
+        Copy-Item "$root/LICENSES/chinese-output-data.md","$root/LICENSES/OpenCC-LICENSE.txt","$root/LICENSES/ChiaKey-LICENSE.txt" $licenseDir -Force
         # The two notices upstream's build-app.sh writes into the app, taken from that script so they follow it.
         $buildApp = [IO.File]::ReadAllText("$exportRoot/scripts/build-app.sh").Replace("`r`n","`n")
         $symspell = [regex]::Match([IO.File]::ReadAllText("$upstream/tools/build_english_words.py"), '(?m)^SYMSPELL_COMMIT = "([0-9a-f]{40})"').Groups[1].Value

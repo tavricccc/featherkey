@@ -128,6 +128,18 @@ impl Default for State {
     }
 }
 impl State {
+    pub(super) fn emitted(&self, original: &str) -> String {
+        let text = if self.prefs.flag("input", "simplified_output", false) {
+            std::borrow::Cow::Owned(crate::simplified::simplify(original))
+        } else {
+            std::borrow::Cow::Borrowed(original)
+        };
+        if self.full_width {
+            crate::input::full_width(&text)
+        } else {
+            text.into_owned()
+        }
+    }
     fn phonetic_shift(&self) -> bool {
         self.prefs.number("input", "keyboard", 0) < 3
             && !self.prefs.zhuyin_only()
@@ -428,7 +440,7 @@ impl Data {
             if updating || s.engine.recovery_pending() {
                 s.retire_core();
             }
-            let final_text = if s.full_width { crate::input::full_width(&final_text) } else { final_text };
+            let final_text = s.emitted(&final_text);
             (s.context.clone(), s.composition.take(), final_text)
         };
         let pending = self.later.borrow_mut().take();
@@ -665,11 +677,7 @@ impl Data {
             }
             self.diagnostic_range("apply.initial_range",&range,cookie,0);
             let width = self.state.borrow().full_width;
-            let committed = if width {
-                crate::input::full_width(&out.commit)
-            } else {
-                out.commit.clone()
-            };
+            let committed = self.state.borrow().emitted(&out.commit);
             // Only the text sent to the application gains the spaces; the core's commit and learning stay as they are.
             let committed = {
                 let mut s = self.state.borrow_mut();

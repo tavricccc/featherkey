@@ -14,7 +14,9 @@ public sealed partial class Segmented : UserControl
 {
     public static readonly DependencyProperty SelectedIndexProperty = DependencyProperty.Register(nameof(SelectedIndex), typeof(int), typeof(Segmented), new PropertyMetadata(0, (d, _) => ((Segmented)d).Selected(true)));
     public static readonly DependencyProperty OptionsProperty = DependencyProperty.Register(nameof(Options), typeof(string), typeof(Segmented), new PropertyMetadata("", (d, _) => ((Segmented)d).Build()));
+    public static readonly DependencyProperty DisabledIndexProperty = DependencyProperty.Register(nameof(DisabledIndex), typeof(int), typeof(Segmented), new PropertyMetadata(-1, (d, _) => ((Segmented)d).Text()));
     public int SelectedIndex { get => (int)GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
+    public int DisabledIndex { get => (int)GetValue(DisabledIndexProperty); set => SetValue(DisabledIndexProperty, value); }
     /// <summary>Segment labels separated by "|".</summary>
     public string Options { get => (string)GetValue(OptionsProperty); set => SetValue(OptionsProperty, value); }
     const double Radius = 10;
@@ -35,9 +37,11 @@ public sealed partial class Segmented : UserControl
         highlight = new SlidingHighlight(layer, Radius - 2);
         KeyDown += (_, e) =>
         {
-            if (!IsEnabled) return;
-            if (e.Key == VirtualKey.Left && SelectedIndex > 0) { SelectedIndex--; e.Handled = true; }
-            if (e.Key == VirtualKey.Right && SelectedIndex < items.Count - 1) { SelectedIndex++; e.Handled = true; }
+            int direction = e.Key switch { VirtualKey.Left => -1, VirtualKey.Right => 1, _ => 0 };
+            if (direction == 0) return;
+            int next = SelectedIndex + direction;
+            if (next == DisabledIndex) next += direction;
+            if (TrySelect(next)) e.Handled = true;
         };
         Loaded += (_, _) => SyncEnabled();
         IsEnabledChanged += (_, _) => SyncEnabled();
@@ -45,6 +49,15 @@ public sealed partial class Segmented : UserControl
     }
 
     void SyncEnabled() => Opacity = IsEnabled ? 1 : 0.4;
+
+    internal bool IsOptionEnabled(int index) => index >= 0 && index < items.Count && index != DisabledIndex;
+
+    internal bool TrySelect(int index)
+    {
+        if (!IsEnabled || !IsOptionEnabled(index)) return false;
+        SelectedIndex = index;
+        return true;
+    }
 
     void Build()
     {
@@ -58,7 +71,7 @@ public sealed partial class Segmented : UserControl
             AutomationProperties.SetName(item, labels[i]);
             Grid.SetColumn(item, i);
             int index = i;
-            item.Tapped += (_, _) => { if (IsEnabled) SelectedIndex = index; };
+            item.Tapped += (_, _) => TrySelect(index);
             item.SizeChanged += (_, _) => { if (index == SelectedIndex) highlight.MoveTo(item, false); };
             items.Add(item); row.Children.Add(item);
         }
@@ -75,7 +88,9 @@ public sealed partial class Segmented : UserControl
     {
         for (int i = 0; i < items.Count; i++)
         {
-            var t = (TextBlock)items[i].Child;
+            var item = items[i];
+            item.Opacity = IsOptionEnabled(i) ? 1 : 0.4;
+            var t = (TextBlock)item.Child;
             t.Foreground = Motion.Resource(i == SelectedIndex ? "SjText1Brush" : "SjText2Brush");
             t.FontWeight = i == SelectedIndex ? FontWeights.SemiBold : FontWeights.Normal;
         }

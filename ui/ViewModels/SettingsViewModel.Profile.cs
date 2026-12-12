@@ -77,6 +77,10 @@ public partial class SettingsViewModel
             // One choice; raw-key mixing wins over upstream English, as Document::migrate stores it.
             MixedMode = profile.Flag("input", "mixed_input", false) ? 1 : profile.Flag("input", "upstream_english", false) ? 2 : 0; EnglishOverwrite = profile.Flag("input", "english_overwrite", false); EnglishReversalGuard = profile.Flag("input", "english_reversal_guard", true);
             EnglishKeyOrder = profile.Flag("input", "english_key_order", true); CjkSpacing = profile.Flag("input", "cjk_spacing", false);
+            bool simplified = profile.Flag("input", "simplified_output", false);
+            bool pureZhuyin = profile.Flag("input", "zhuyin_only", false);
+            SetTextOutput(pureZhuyin && (IsZhuyin || !simplified) ? TextOutput.Zhuyin
+                : simplified ? TextOutput.Simplified : TextOutput.Default);
             PunctuationKeepsReading = profile.Flag("input", "punctuation_keeps_reading", false);
             PunctuationLayout = profile.Read("punctuation", "style", "apple") == "mcbopomofo" ? 1 : 0;
             HalfPunct = profile.Flag("punctuation", "half_punct", false);
@@ -86,7 +90,6 @@ public partial class SettingsViewModel
             UseContext = profile.Flag("input", "context", true);
             StandaloneTones = profile.Flag("input", "standalone_tones", Interaction == 1);
             SpaceInputsZhuyin = profile.Flag("input", "space_inputs_zhuyin", true); ReadingItem = profile.Flag("candidates", "reading_item", false);
-            ZhuyinOnly = profile.Flag("input", "zhuyin_only", false);
             EnterToCursor = profile.Flag("candidates", "enter_to_cursor", false);
             EnglishHint = profile.Flag("candidates", "english_hint", true);
             if (readDictionary)
@@ -166,6 +169,7 @@ public partial class SettingsViewModel
             ("shortcuts","add_word",AddWord), ("shortcuts","add_word_side",AddWordSide),
             ("shortcuts","add_word_shortcut",AddWordShortcut), ("shortcuts","add_word_interval",(int)AddWordInterval),
             ("input","mixed_input",MixedMode == 1), ("input","upstream_english",MixedMode == 2), ("input","english_overwrite",EnglishOverwrite), ("input","english_key_order",EnglishKeyOrder), ("input","english_reversal_guard",EnglishReversalGuard), ("input","cjk_spacing",CjkSpacing),
+            ("input","simplified_output",textOutput == TextOutput.Simplified),
             ("input","punctuation_keeps_reading",PunctuationKeepsReading),
             ("input","learning",Learning), ("input","associations",Associations), ("input","alphanumeric",Alphanumeric), ("input","keyboard",Keyboard), ("input","context",UseContext),
             ("input","standalone_tones",StandaloneTones),

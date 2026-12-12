@@ -60,22 +60,26 @@ internal static class VisualVerifier
     }
     private static async Task VerifyZhuyinMode(MainWindow settings, string output)
     {
-        var toggle = (Controls.SettingToggle)settings.FindName("ZhuyinOnlyToggle");
+        var selector = (Controls.Segmented)settings.FindName("OutputModeSelector");
         foreach (bool windows in new[] { true, false })
         {
             settings.LoadProfile(windows);
             var installed = settings.InstalledOptionsForVerification;
             settings.Vm.Keyboard = 0; settings.Vm.Save(); settings.Vm.Load();
             settings.ShowSection(MainWindow.Pages.Composition); await Task.Delay(100);
-            if (settings.Vm.ZhuyinOnly) throw new InvalidDataException("Pure Zhuyin is enabled by default");
+            if (selector.SelectedIndex != 0 || settings.Vm.ZhuyinOnly) throw new InvalidDataException("Text output did not default to the normal mode");
             var saved = File.ReadAllBytes(Models.ProfileStore.Path);
-            toggle.SetToggleForVerification(true); await Task.Delay(60);
+            if (!selector.TrySelect(1)) throw new InvalidDataException("Pure Zhuyin cannot be selected");
+            await Task.Delay(60);
             if (!settings.Vm.ZhuyinOnly || !settings.Vm.HasChanges || !File.ReadAllBytes(Models.ProfileStore.Path).SequenceEqual(saved))
-                throw new InvalidDataException("Pure Zhuyin toggle did not remain an unsaved draft");
+                throw new InvalidDataException("Pure Zhuyin choice did not remain an unsaved draft");
             foreach (int keyboard in new[] { 0, 1, 2, 3, 4, 0 }.Where(k => (k != 1 || installed.standard) && (k != 2 || installed.eten)))
             {
                 settings.Vm.Keyboard = keyboard; await Task.Delay(60);
-                if (toggle.IsEnabled != (keyboard < 3)) throw new InvalidDataException("Pure Zhuyin is available for the wrong keyboard");
+                if (selector.IsOptionEnabled(1) != (keyboard < 3) || !selector.IsOptionEnabled(2)
+                    || selector.SelectedIndex != (keyboard < 3 ? 1 : 0))
+                    throw new InvalidDataException("The output selector did not reflect the current keyboard");
+                if (keyboard >= 3 && selector.TrySelect(1)) throw new InvalidDataException("Pinyin allowed the pure Zhuyin option");
                 settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
                 if (!settings.Vm.ZhuyinOnly) throw new InvalidDataException("Reload lost the pure Zhuyin preference");
             }
@@ -85,8 +89,35 @@ internal static class VisualVerifier
                 settings.Vm.Theme = theme; await Task.Delay(100);
                 settings.CaptureElement.UpdateLayout();
             }
-            toggle.SetToggleForVerification(false); settings.Vm.Save(); settings.Vm.Load();
-            if (settings.Vm.ZhuyinOnly) throw new InvalidDataException("Pure Zhuyin opt-out was not saved");
+
+            settings.Vm.Keyboard = 3; await Task.Delay(60);
+            if (!selector.TrySelect(2)) throw new InvalidDataException("Pinyin could not select simplified output");
+            settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
+            var profile = Models.ProfileStore.Load();
+            if (selector.SelectedIndex != 2 || profile.Flag("input", "zhuyin_only", true) || !profile.Flag("input", "simplified_output", false))
+                throw new InvalidDataException("Simplified output did not save as the only selected mode");
+
+            // Older test builds could save both output flags. Read the effective choice for the keyboard.
+            foreach (int keyboard in new[] { 0, 3 })
+            {
+                profile.Set("input", "keyboard", keyboard);
+                profile.Set("input", "zhuyin_only", true);
+                profile.Set("input", "simplified_output", true);
+                Models.ProfileStore.Save(profile.ToString());
+                settings.Vm.Load(); await Task.Delay(60);
+                if (selector.SelectedIndex != (keyboard == 0 ? 1 : 2)) throw new InvalidDataException("Conflicting old output settings loaded the wrong mode");
+                settings.Vm.Save();
+                var resolved = Models.ProfileStore.Load();
+                if (resolved.Flag("input", "zhuyin_only", false) != (keyboard == 0)
+                    || resolved.Flag("input", "simplified_output", false) != (keyboard == 3))
+                    throw new InvalidDataException("Saving retained both old output flags");
+            }
+
+            if (!selector.TrySelect(0)) throw new InvalidDataException("Default output could not be selected");
+            settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
+            profile = Models.ProfileStore.Load();
+            if (selector.SelectedIndex != 0 || profile.Flag("input", "zhuyin_only", true) || profile.Flag("input", "simplified_output", true))
+                throw new InvalidDataException("Default output did not clear the output overrides");
         }
     }
     private static async Task VerifyMixedEnglishWriting(MainWindow settings, string output)
