@@ -51,7 +51,7 @@ fn after_update() {
     let Ok(Some(binaries)) = installer::current_binaries() else {
         return;
     };
-    if let Err(error) = featherkey_windows::broker::retire_and_start(&binaries.join("data")) {
+    if let Err(error) = featherkey_windows::broker::start_installed(&binaries.join("data")) {
         eprintln!("常駐核心未能啟動：{error}");
     }
     if let Err(error) = profile::changed() {

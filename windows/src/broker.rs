@@ -334,69 +334,46 @@ fn connect(data: &Path, start: bool, deadline: Instant) -> io::Result<crate::pip
         }
     }
 }
-/// After an update: stop this session's cores from retired versions and start the current
-/// one, so sandboxed hosts (which cannot start a core) find it. Runs unelevated.
-pub fn retire_and_start(data: &Path) -> io::Result<()> {
+/// Start the installed version without interrupting older TSF sessions.
+pub fn start_installed(data: &Path) -> io::Result<()> {
     if elevated() {
         return Err(io::Error::other("Elevated process cannot start the user core"));
     }
-    let current = identity::path(&executable(data))?;
-    let mut session = 0;
-    unsafe {
-        if ProcessIdToSessionId(GetCurrentProcessId(), &mut session) == 0 {
-            return Err(io::Error::last_os_error());
-        }
-    }
-    let prefix = format!("Shanjie-{}-{session}-", user_sid()?);
-    let ours = endpoint(data)?;
-    for entry in std::fs::read_dir(r"\\.\pipe\")?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let path = format!(r"\\.\pipe\{name}");
-        if !name.starts_with(&prefix) || path == ours {
-            continue;
-        }
-        let _ = stop_retired(&path, &current);
-    }
-    let deadline = Instant::now() + Duration::from_secs(5);
-    connect(data, true, deadline).map(|_| ())
+    connect(data, true, Instant::now() + Duration::from_secs(5)).map(|_| ())
 }
-fn stop_retired(path: &str, current: &Path) -> io::Result<()> {
-    use std::os::windows::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(0x40000000)
-        .open(path)?;
-    let image = unsafe {
-        let mut pid = 0;
-        if GetNamedPipeServerProcessId(file.as_raw_handle(), &mut pid) == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let process = OpenProcess(0x1000, 0, pid);
-        if process.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let mut buffer = vec![0u16; 32768];
-        let mut len = buffer.len() as u32;
-        let ok = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut len);
-        CloseHandle(process);
-        if ok == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        PathBuf::from(String::from_utf16_lossy(&buffer[..len as usize]))
+
+/// An update starts the new core beside this one, and loaded TSF instances switch to it when they are idle;
+/// an instance that cannot switch keeps its pipe here. Once the installer published another version and
+/// no pipe or resumable session is left, this core exits.
+fn exit_when_superseded(data: &Path) {
+    let Some(own) = data.parent().map(Path::to_owned) else { return };
+    let Some(versions) = own.parent().filter(|parent| parent.file_name().is_some_and(|name| name == "versions")).map(Path::to_owned) else {
+        return;
     };
-    // Only our cores (also one from before the rename), never the current one or an unrelated server on a similar name.
-    let image_identity=identity::path(&image)?;
-    if image.file_name().is_none_or(|n| !crate::brand::is_core(n))
-        || image_identity == current
-    {
-        return Ok(());
+    let _ = std::thread::Builder::new().name("Featherkey superseded core".into()).spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(60));
+        if session::CONNECTIONS.load(std::sync::atomic::Ordering::Relaxed) == 0
+            && crate::memory::idle() >= session::IDLE_SESSION
+            && crate::installation::published_version(&versions).is_some_and(|published| published != own)
+        {
+            std::process::exit(0);
+        }
+    });
+}
+
+/// The new user core may still be starting when the installer publishes the version.
+pub(crate) fn ready_for_handoff(data: &Path) -> bool {
+    if std::env::var_os("SHANJIE_CORE_LOCAL").is_some() {
+        return true;
     }
-    let pipe = crate::pipe_io::Pipe(file);
-    let deadline = Instant::now() + Duration::from_secs(1);
-    pipe.send(&Request::Stop, deadline)?;
-    let _ = pipe.receive::<Reply>(deadline);
-    Ok(())
+    connect(data, false, Instant::now())
+        .and_then(|pipe| {
+            // Resolving the endpoint includes hashing the installed core executable.
+            let deadline = Instant::now() + Duration::from_millis(100);
+            pipe.send(&Request::Status, deadline)?;
+            pipe.receive::<Reply>(deadline)
+        })
+        .is_ok_and(|reply| reply.ok)
 }
 /// Sandboxed hosts read the profile through the already running core.
 pub(crate) fn remote_profile() -> Option<String> {
@@ -591,6 +568,7 @@ fn serve_inner(data: &Path, decode: bool) -> io::Result<()> {
     let _warm = warm; // Keep resources resident even with no input clients.
     crate::memory::trim_mapped_views();
     crate::memory::start_idle_trim();
+    exit_when_superseded(data);
     crate::word_helper::start_resident(data);
     unsafe { windows::Win32::System::Threading::SetEvent(warmed) }.map_err(|e| io::Error::other(e.to_string()))?;
     let sessions: session::Sessions = Default::default();

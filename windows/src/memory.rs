@@ -45,6 +45,11 @@ fn now() -> u64 {
     STARTED.get_or_init(std::time::Instant::now).elapsed().as_secs()
 }
 
+/// Time since the last client request.
+pub(crate) fn idle() -> std::time::Duration {
+    std::time::Duration::from_secs(now().saturating_sub(LAST_REQUEST.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
 /// Records client activity for `start_idle_trim`.
 pub(crate) fn touch() {
     LAST_REQUEST.store(now(), std::sync::atomic::Ordering::Relaxed);

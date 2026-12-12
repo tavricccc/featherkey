@@ -10,6 +10,7 @@ mod modifiers;
 mod profile_refresh;
 mod privacy;
 mod recovery;
+mod reload;
 mod retirement;
 mod rerank;
 mod prediction;
@@ -106,7 +107,7 @@ impl IClassFactory_Impl for Factory_Impl {
             if outer.as_ref().is_some() {
                 return Err(CLASS_E_NOAGGREGATION.into());
             }
-            let service = service::new();
+            let service = reload::new().unwrap_or_else(service::new);
             service.query(iid, out).ok()
         }
     }

@@ -731,6 +731,7 @@ fn retire_superseded(target: &Path, version: &str, current_backup: &Path) -> Res
             "versions",
             crate::model_store::MACHINE_FOLDER,
             "installed.json",
+            crate::installation::TIP_VERSION,
             "ui-path.txt",
             "manager-path.txt",
             "settings.cmd",
@@ -953,7 +954,7 @@ const SHELL_HOSTS: [&str; 4] = [
     "TextInputHost.exe",
     "ShellExperienceHost.exe",
 ];
-/// Ends this user's shell hosts that still hold a retired Shanjie DLL. Runs unelevated.
+/// Ends this user's shell hosts that still hold a retired Shanjie DLL that cannot switch versions by itself. Runs unelevated.
 pub fn restart_stale_hosts(current: &Path) -> Result<Vec<String>> {
     use windows::Win32::System::Diagnostics::ToolHelp::*;
     use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
@@ -1012,6 +1013,7 @@ unsafe fn holds_retired(pid: u32, current: &Path) -> bool {
             .file_name()
             .is_some_and(crate::brand::is_dll)
             && !path.starts_with(current)
+            && !switches_versions(&path)
         {
             retired = true;
             break;
@@ -1020,6 +1022,12 @@ unsafe fn holds_retired(pid: u32, current: &Path) -> bool {
     }
     let _ = CloseHandle(snapshot);
     retired
+}
+/// A DLL that exports `FeatherkeyCreateTipV1` hands its loaded instances over to the published version when they are idle.
+/// A DLL that can no longer be read is treated as one that cannot, so its host restarts as before.
+fn switches_versions(dll: &Path) -> bool {
+    const EXPORT: &[u8] = b"FeatherkeyCreateTipV1 ";
+    std::fs::read(dll).is_ok_and(|bytes| bytes.windows(EXPORT.len()).any(|window| window == EXPORT))
 }
 pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     reject_live_test_mutation()?;

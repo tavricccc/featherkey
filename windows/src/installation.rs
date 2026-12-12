@@ -21,6 +21,16 @@ use windows::{
         },
     },
 };
+pub(crate) const TIP_VERSION: &str = "tip-version.txt";
+/// The version folder the installer last published for loaded TSF instances and resident cores.
+pub(crate) fn published_version(versions: &std::path::Path) -> Option<std::path::PathBuf> {
+    let value = std::fs::read_to_string(versions.parent()?.join(TIP_VERSION)).ok()?;
+    let mut parts = std::path::Path::new(&value).components();
+    match (parts.next(), parts.next()) {
+        (Some(std::path::Component::Normal(version)), None) => Some(versions.join(version)),
+        _ => None,
+    }
+}
 pub const STANDARD: &str = "{AC59A613-F813-4DAD-BA97-D221A87A6ACE}";
 pub const ETEN: &str = "{338145B4-047A-4564-A0DE-223DC22C1AE1}";
 pub fn user_sid() -> Result<String> {

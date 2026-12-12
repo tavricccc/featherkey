@@ -168,6 +168,7 @@ pub fn atomic_file(path: &Path, bytes: &[u8]) -> Result<()> {
 fn save_files(target: &Path) -> Result<Vec<FileState>> {
     [
         "installed.json",
+        crate::installation::TIP_VERSION,
         "ui-path.txt",
         "manager-path.txt",
         "settings.cmd",
@@ -448,7 +449,12 @@ impl Effects for Native<'_> {
         )
     }
     fn succeeded(&mut self, phase: Phase) -> Result<()> {
-        journal::event(self.backup, &format!("{phase:?}"), "succeeded", "")
+        journal::event(self.backup, &format!("{phase:?}"), "succeeded", "")?;
+        if phase == Phase::Validate {
+            // The last fallible step publishes the complete version to loaded TSF instances.
+            atomic_file(&self.target.join(crate::installation::TIP_VERSION), self.version.as_bytes())?;
+        }
+        Ok(())
     }
     fn log_directory(&self) -> Option<&Path> {
         Some(self.backup)

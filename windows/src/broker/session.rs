@@ -65,7 +65,15 @@ impl State {
     }
 }
 /// A detached session is kept this long for its client to resume.
-const IDLE_SESSION: Duration = Duration::from_secs(300);
+pub(super) const IDLE_SESSION: Duration = Duration::from_secs(300);
+/// Open client pipes. A TSF instance keeps its pipe while it uses this core.
+pub(super) static CONNECTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+struct Connection;
+impl Drop for Connection {
+    fn drop(&mut self) {
+        CONNECTIONS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 const MAX_SESSIONS: usize = 256;
 /// The session `id`, built when there is none. Building can load the resources for seconds, so it runs outside the
 /// lock: other clients keep opening and resuming. If a retry of the same client got there first, its session stands.
@@ -99,6 +107,8 @@ fn open_or_attach<T>(
 pub fn run(mut pipe: File, data: PathBuf, sessions: Sessions) {
     let mut client_pid = 0;
     if unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut client_pid) } == 0 { return; }
+    CONNECTIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let _connection = Connection;
     let mut attached: Option<(String, Arc<Mutex<State>>)> = None;
     while let Ok(request) = read::<Request>(&mut pipe) {
         crate::memory::touch();
