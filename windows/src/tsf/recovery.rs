@@ -110,16 +110,18 @@ impl Data {
         self.update_privacy(&key.context, cookie)?;
         if let Some((action, old)) = &key.candidate {
             let current = &self.state.borrow().snapshot;
-            let selection_changed = matches!(action, CandidateAction::Scroll { .. })
-                && (current.columns != old.columns || current.selected != old.selected);
-            if current.preedit != old.preedit
-                || current.cursor != old.cursor
-                || current.candidates != old.candidates
-                || current.first != old.first
-                || current.total != old.total
-                || current.prediction != old.prediction
-                || selection_changed
-            {
+            let changed = match action {
+                // The roots cover the full composition, independent of the caret and prediction row.
+                CandidateAction::PickRoot(_) => current.preedit != old.preedit,
+                _ => {
+                    current.preedit != old.preedit || current.cursor != old.cursor
+                        || current.candidates != old.candidates || current.first != old.first
+                        || current.total != old.total || current.prediction != old.prediction
+                        || (matches!(action, CandidateAction::Scroll { .. })
+                            && (current.columns != old.columns || current.selected != old.selected))
+                }
+            };
+            if changed {
                 return Ok(true);
             }
         }
@@ -137,6 +139,7 @@ impl Data {
         } else if let Some((action, _)) = key.candidate.as_ref() {
             match *action {
                 CandidateAction::Pick(index) => self.pick_at(&key.context, cookie, index),
+                CandidateAction::PickRoot(character) => self.pick_root_at(&key.context, cookie, character),
                 CandidateAction::Scroll { forward, by_item: true } => self.step_candidate_at(&key.context, cookie, forward),
                 CandidateAction::Scroll { forward, by_item: false } => self.page_at(&key.context, cookie, forward),
             }

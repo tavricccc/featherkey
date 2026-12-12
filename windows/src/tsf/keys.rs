@@ -498,6 +498,18 @@ impl Data {
         if !p.flag("input", "caps_lock_english", false) {
             key.modifiers &= !16;
         }
+        let root_panel = self.state.borrow().candidates.as_ref().map(|panel| panel.data.clone());
+        if let Some(panel) = &root_panel {
+            use super::candidates::RootKeyAction;
+            match panel.root_key(key)? {
+                RootKeyAction::Handled => return Ok(true),
+                RootKeyAction::Pick(character) => {
+                    self.pick_root_at(context, cookie, character)?;
+                    return Ok(true);
+                }
+                RootKeyAction::Pass => {}
+            }
+        }
         let state = self.state.borrow().snapshot.clone();
         // During code entry a keypad digit is part of the code, handled with the special input below.
         let numpad = self.chinese() && self.state.borrow().special.mode == 0 && numpad_literal(vk, key, &state);
@@ -608,11 +620,13 @@ impl Data {
             && state.selected.is_some()
             && key.modifiers == 0
             && (key.kind == 3 || (key.kind == 1 && input::candidate_digit(key.ch).is_some()));
+        let up_on_prediction = key.kind == 9 && state.prediction;
         key = input::candidate_key(
             key,
             &state,
             p.get("profile", "interaction", "windows") == "windows",
         );
+        let collapse_prediction = up_on_prediction && key.kind == 6;
         if p.flag("shortcuts", "forget_candidate", false)
             && p.flag("input", "learning", true)
             && key.kind == 4
@@ -687,6 +701,13 @@ impl Data {
                     } else if key.kind == 2 && key.modifiers == 0 {
                         raw.push(' ');
                     }
+                    if key.modifiers == 0
+                        && (vk.0 == VK_LEFT.0 as usize || vk.0 == VK_RIGHT.0 as usize)
+                        && s.snapshot.prediction && s.snapshot.selected.is_none()
+                        && s.candidates.as_ref().is_some_and(|panel| panel.data.has_root_preview())
+                    {
+                        key.modifiers = shanjie_core::engine::WINDOWS_KEEP_ROOT_PREDICTIONS;
+                    }
                     let out = if let Some(out) = s.engine.key_with_latin(key, latin) {
                         out
                     } else {
@@ -739,6 +760,9 @@ impl Data {
                 }
             }
             let was_handled = out.handled;
+            if let Some(panel) = root_panel.filter(|_| collapse_prediction) {
+                panel.collapse_prediction(&out.preedit);
+            }
             self.apply(
                 context,
                 cookie,

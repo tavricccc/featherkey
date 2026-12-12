@@ -163,6 +163,14 @@
                             <controls:SettingToggle Label="中英文之間自動加空格" Description="在漢字和半形英文、數字之間自動加一個空格（俗稱「盤古之白」）。只改輕羽注音送出的文字，不受中英混打方式影響；開頭會參考游標前一個字。" IsOn="{x:Bind Vm.CjkSpacing, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="無法轉換的注音／拼音序列輸出英數" IsOn="{x:Bind Vm.Alphanumeric, Mode=TwoWay}"/>
                         </controls:SettingCard>
+                        <TextBlock Text="字根提示" Style="{StaticResource SjGroupTitle}"/>
+                        <controls:SettingCard>
+                            <controls:SettingToggle Label="輸入字根時提示漢字" Description="組字只有兩個以上的字根時提示，例如組出「日月」後，可點選面板上的「明」來替換組字。" IsOn="{x:Bind Vm.RootLookupForward, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="送出後顯示字根" Description="例如送出「明」後，在游標旁提示「明 → 日月」。" IsOn="{x:Bind Vm.RootLookupReverse, Mode=TwoWay}"/>
+                            <controls:SettingRow Label="字根碼表" Description="正查與反查共用。倉頡使用完整字根，速成使用首尾碼。">
+                                <controls:Segmented x:Name="RootLookupCodeSelector" Options="倉頡|速成" SelectedIndex="{x:Bind Vm.RootLookupCode, Mode=TwoWay}" AutomationProperties.Name="字根碼表"/>
+                            </controls:SettingRow>
+                        </controls:SettingCard>
                         <TextBlock Text="組字面板與讀音" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
                             <controls:SettingToggle x:Name="ReadingPanelToggle" Label="組字面板" Description="{x:Bind Vm.ReadingPanelHelp, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanChooseReadingPanel, Mode=OneWay}" IsOn="{x:Bind Vm.ReadingPanelShown, Mode=TwoWay}"/>

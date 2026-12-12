@@ -420,7 +420,7 @@ const PERSONAL: [(&str, &[&str]); 3] = [
         "fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "fuzzy_sh_s", "fuzzy_adjacent", "fuzzy_one_sym", "tone3_sandhi"]),
     (
         "input",
-        &["dictionary", "keyboard", "learning", "context", "chinese", "full_width", "cjk_spacing", "english_overwrite", "simplified_output"],
+        &["dictionary", "keyboard", "learning", "context", "chinese", "full_width", "cjk_spacing", "english_overwrite", "root_lookup_reverse", "root_lookup_forward", "root_lookup_quick", "simplified_output"],
     ),
     ("appearance", &["theme", "font_size", "font_family", "mode_indicator", "glass_tint", "accent", "accent_color", "pure_black", "animation"]),
 ];

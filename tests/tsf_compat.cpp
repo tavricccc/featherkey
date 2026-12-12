@@ -8,7 +8,8 @@ HWND panel() { HWND window=nullptr; while((window=FindWindowExW(nullptr,window,L
 } return nullptr; }
 int wmain(int argc,wchar_t**argv) {
     require(argc==3,900);std::wstring scenario=argv[2];
-    require(GetEnvironmentVariableW(L"SHANJIE_HEADLESS",nullptr,0)>0,901);
+    const bool rootLookup = scenario.starts_with(L"root-lookup-");
+    require(rootLookup || GetEnvironmentVariableW(L"SHANJIE_HEADLESS",nullptr,0)>0,901);
     // Isolate from the user's resident helper. A ready helper correctly disables
     // the legacy TSF gesture on its own desktop; that is not a popup regression.
     auto desktopName=L"Shanjie.Compat."+std::to_wstring(GetCurrentProcessId());
@@ -25,6 +26,7 @@ int wmain(int argc,wchar_t**argv) {
     require(SUCCEEDED(extended->ActivateEx(&client,TF_TMAE_NOACTIVATETIP|TF_TMAE_NOACTIVATEKEYBOARDLAYOUT)),908);
     ComPtr<ITfDocumentMgr> doc;require(SUCCEEDED(thread->CreateDocumentMgr(&doc)),909);
     ComPtr<Store> store;store.Attach(new Store);store->layoutReady=true;
+    if (rootLookup) store->scopeAttribute = ScopeAttribute::Empty;
     if(scenario.starts_with(L"privacy-")) {
         store->text=L"隔離測試前文";store->selection.acpStart=store->selection.acpEnd=LONG(store->text.size());store->privacyBoundary=LONG(store->text.size());
         if(scenario==L"privacy-private")store->inputScope=IS_PRIVATE;
@@ -44,6 +46,7 @@ int wmain(int argc,wchar_t**argv) {
     WNDCLASSW wc{};wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"Shanjie.Compat0122.Test";RegisterClassW(&wc);
     store->window=CreateWindowW(wc.lpszClassName,L"Private fixture",WS_OVERLAPPEDWINDOW,-12000,-12000,800,400,nullptr,nullptr,wc.hInstance,nullptr);
     require(store->window!=nullptr,910);ShowWindow(store->window,SW_SHOWNOACTIVATE);
+    if (rootLookup) SetFocus(store->window);
     HWND passwordOwner=nullptr;
     if(scenario==L"privacy-native-password"){
         passwordOwner=store->window;
@@ -61,7 +64,7 @@ int wmain(int argc,wchar_t**argv) {
     require(SUCCEEDED(doc->CreateContext(client,0,store.Get(),&context,&cookie))&&SUCCEEDED(doc->Push(context.Get()))&&SUCCEEDED(thread->SetFocus(doc.Get())),911);
     ComPtr<ITfClientId> ids;thread.As(&ids);TfClientId serviceClient;require(SUCCEEDED(ids->GetClientId(ServiceId,&serviceClient)),912);
     ComPtr<ThreadProxy> proxy;proxy.Attach(new ThreadProxy(thread.Get(),true));
-    require(SUCCEEDED(tip->ActivateEx(proxy.Get(),serviceClient,TF_TMAE_UIELEMENTENABLEDONLY)),913);
+    require(SUCCEEDED(tip->ActivateEx(proxy.Get(),serviceClient,rootLookup ? 0 : TF_TMAE_UIELEMENTENABLEDONLY)),913);
     ComPtr<ITfKeyEventSink> keys;tip.As(&keys);ComPtr<ITfThreadMgrEventSink> focus;tip.As(&focus);
     ComPtr<ITfCompartmentMgr> mgr;proxy.As(&mgr);ComPtr<ITfCompartment> mode;mgr->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,&mode);
     VARIANT v{};v.vt=VT_I4;v.lVal=1;require(SUCCEEDED(mode->SetValue(serviceClient,&v)),914);
@@ -71,7 +74,136 @@ int wmain(int argc,wchar_t**argv) {
     auto down=[&](int key){BOOL test=FALSE,eaten=FALSE;auto f=flags(key,false);require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),key,f,&test)),917);if(test)require(SUCCEEDED(keys->OnKeyDown(context.Get(),key,f,&eaten)),918);};
     auto up=[&](int key){BOOL e=FALSE;auto f=flags(key,true);require(SUCCEEDED(keys->OnTestKeyUp(context.Get(),key,f,&e)),919);require(SUCCEEDED(keys->OnKeyUp(context.Get(),key,f,&e)),920);};
     auto compositions=[&]{ComPtr<ITfContextComposition> c;context.As(&c);ComPtr<IEnumITfCompositionView> e;c->EnumCompositions(&e);ComPtr<ITfCompositionView> first;ULONG count=0;e->Next(1,&first,&count);return count;};
-    if(scenario.starts_with(L"shift-retain-") || scenario==L"shift-finish-eten") {
+    if (rootLookup) {
+        const bool prediction = scenario == L"root-lookup-prediction";
+        auto press = [&](int key) {
+            keyboard(0);
+            down(key);
+            up(key);
+            pump();
+        };
+        auto visibleWindow = [](const wchar_t* name) {
+            HWND window = nullptr;
+            while ((window = FindWindowExW(nullptr, window, name, nullptr))) {
+                DWORD process = 0;
+                GetWindowThreadProcessId(window, &process);
+                if (process == GetCurrentProcessId() && IsWindowVisible(window)) return true;
+            }
+            return false;
+        };
+        ComPtr<ITfUIElementMgr> manager;
+        require(SUCCEEDED(thread.As(&manager)), 1360);
+        auto words = [&] {
+            ComPtr<IEnumTfUIElements> elements;
+            require(SUCCEEDED(manager->EnumUIElements(&elements)), 1361);
+            ComPtr<ITfUIElement> item;
+            ULONG found = 0;
+            std::vector<std::wstring> result;
+            if (elements->Next(1, &item, &found) != S_OK) return result;
+            ComPtr<ITfCandidateListUIElement> list;
+            UINT count = 0;
+            require(found == 1 && SUCCEEDED(item.As(&list)) && SUCCEEDED(list->GetCount(&count)), 1362);
+            for (UINT i = 0; i < count; ++i) {
+                BSTR word = nullptr;
+                require(SUCCEEDED(list->GetString(i, &word)) && word, 1363);
+                result.emplace_back(word, SysStringLen(word));
+                SysFreeString(word);
+            }
+            return result;
+        };
+        const int dayAndMoon[] = {'B', '4', 'M', VK_OEM_COMMA, '4'};
+        for (int key : dayAndMoon) press(key);
+        require(store->text == L"日月" && store->selection.acpStart == 2 && compositions() == 1, 1364);
+        require(visibleWindow(L"ShanjieRustCandidates") && !visibleWindow(L"Shanjie.Selection.Notice.v2"), 1365);
+        const auto initial = words();
+        if (prediction) require(initial.size() > 1 && initial.front().starts_with(L"日月"), 1366);
+        else require(initial.empty(), 1367);
+        press(VK_LEFT);
+        press(VK_LEFT);
+        require(store->selection.acpStart == 0 && words() == initial, 1409);
+        press(VK_RIGHT);
+        require(store->text == L"日月" && store->selection.acpStart == 1 && words() == initial, 1368);
+        press(VK_RIGHT);
+        require(store->text == L"日月" && store->selection.acpStart == 2 && words() == initial, 1369);
+
+        const int openCandidates = prediction ? VK_TAB : VK_DOWN;
+        press(openCandidates);
+        const auto beforeFold = words();
+        require(beforeFold.size() > 1, 1401);
+        press(VK_UP);
+        require(words().empty() && store->text == L"日月" && compositions() == 1, 1402);
+        press(VK_UP);
+        press(VK_RIGHT);
+        press(VK_ESCAPE);
+        require(words().empty() && store->text == L"日月" && store->selection.acpStart == 2, 1403);
+
+        if (prediction) {
+            // The prediction still replaces the original two readings when picked from a middle caret.
+            press(VK_LEFT);
+            press(VK_TAB);
+            require(store->selection.acpStart == 1 && words() == initial, 1370);
+            press(VK_RIGHT);
+            press(VK_RETURN);
+            require(store->text == initial[1], 1371);
+        } else {
+            press(VK_DOWN);
+            const auto listed = words();
+            require(listed.size() > 1 && listed.front() == L"月", 1372);
+            press(VK_LEFT);
+            press(VK_RIGHT);
+            const auto afterNavigation = words();
+            require(afterNavigation.size() > 1 && afterNavigation[1] == listed[1], 1373);
+            press('2');
+            require(store->text == L"日" + afterNavigation[1], 1374);
+        }
+        const auto chosen = store->text;
+        if (compositions()) press(VK_RETURN);
+        require(store->text == chosen && compositions() == 0, 1375);
+        require(visibleWindow(L"ShanjieRustCandidates") && words().empty(), 1376);
+
+        for (int key : dayAndMoon) press(key);
+        require(store->text == chosen + L"日月" && compositions() == 1, 1404);
+        press(openCandidates);
+        require(words().size() > 1, 1405);
+        press(VK_UP);
+        require(words().empty() && store->text == chosen + L"日月", 1406);
+        press(VK_UP);
+        press(VK_RIGHT);
+        if (prediction) press(VK_LEFT);
+        press(VK_RETURN);
+        const auto root = chosen + (prediction ? L"明" : L"冐");
+        require(store->text == root && compositions() == 1, 1407);
+        press(VK_RETURN);
+        require(store->text == root && compositions() == 0, 1408);
+
+        if (!prediction) {
+            for (int key : dayAndMoon) press(key);
+            press(VK_DOWN);
+            const auto ordinary = words();
+            require(!ordinary.empty() && ordinary.front() == L"月", 1410);
+            press(VK_RIGHT);
+            press(VK_RETURN);
+            require(store->text == root + L"日月" && compositions() == 1, 1411);
+            press(VK_ESCAPE);
+            require(store->text == root && compositions() == 0, 1412);
+        }
+
+        for (int key : dayAndMoon) press(key);
+        if (prediction) require(words().size() > 1, 1413);
+        press(VK_RIGHT);
+        press(VK_RIGHT);
+        press(VK_RETURN);
+        const auto secondRoot = root + L"冐";
+        require(store->text == secondRoot && compositions() == 1, 1414);
+        press(VK_RETURN);
+        require(store->text == secondRoot && compositions() == 0, 1415);
+
+        for (int key : dayAndMoon) press(key);
+        press(VK_RIGHT);
+        press(VK_LEFT);
+        press(VK_RETURN);
+        require(store->text == secondRoot + L"日月" && compositions() == 0, 1416);
+    } else if(scenario.starts_with(L"shift-retain-") || scenario==L"shift-finish-eten") {
         auto tapShift=[&]{
             keyboard(VK_RSHIFT);down(VK_RSHIFT);
             keyboard(0);up(VK_RSHIFT);pump();

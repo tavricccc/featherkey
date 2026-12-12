@@ -125,6 +125,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial int PunctuationLayout { get; set; }
     [ObservableProperty] public partial bool SymbolsInComposition { get; set; }
     [ObservableProperty] public partial bool CjkSpacing { get; set; }
+    [ObservableProperty] public partial bool RootLookupReverse { get; set; }
+    [ObservableProperty] public partial bool RootLookupForward { get; set; }
+    [ObservableProperty] public partial int RootLookupCode { get; set; }
     [ObservableProperty] public partial bool UseContext { get; set; }
     [ObservableProperty] public partial bool Alphanumeric { get; set; }
     [ObservableProperty] public partial bool MixedTolerance { get; set; }

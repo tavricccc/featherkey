@@ -1,4 +1,6 @@
 // Windows composition policy. Chinese candidates/scoring remain upstream.
+pub const WINDOWS_KEEP_ROOT_PREDICTIONS: u32 = 1 << 31;
+
 fn english_word(word: &str) -> bool {
     static WORDS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     WORDS
@@ -1088,6 +1090,10 @@ impl Engine {
     }
 
     pub fn key(&mut self, key: Key) -> Result<Output, EngineError> {
+        let mut key = key;
+        let keep_predictions = key.modifiers == WINDOWS_KEEP_ROOT_PREDICTIONS
+            && matches!(key.kind, KeyKind::Left | KeyKind::Right);
+        key.modifiers &= !WINDOWS_KEEP_ROOT_PREDICTIONS;
         // Consume the context once at the public key boundary, including paths
         // handled entirely by Windows and keys replayed through key_original.
         if !std::mem::take(&mut self.left_fresh) && self.composition_empty()
@@ -1260,6 +1266,13 @@ impl Engine {
                 let out = self.insert_punct(mark)?;
                 return Ok(self.mixed_view(out));
             }
+        }
+        if keep_predictions && self.pred_sel.is_none() && !self.pred.is_empty() {
+            // The lookup row only moves the caret. Keep the predictions for the unchanged composition.
+            let predictions = std::mem::take(&mut self.pred);
+            let out = self.windows_key(key)?;
+            self.pred = predictions;
+            return Ok(self.mixed_view(self.view(out.handled, out.commit)));
         }
         let mut out = self.windows_key(key)?;
         if self.drun.is_some() {

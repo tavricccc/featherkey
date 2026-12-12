@@ -1,5 +1,10 @@
 use super::{service::Data, Count};
-use crate::{candidate::{Host, PICK_MESSAGE, SCROLL_MESSAGE}, engine::Snapshot};
+use crate::{
+    candidate::{Host, PICK_MESSAGE, PICK_ROOT_MESSAGE, SCROLL_MESSAGE},
+    character_roots::{RootFocus, RootMatches},
+    engine::Snapshot,
+};
+use shanjie_core::{engine::KeyKind, ffi::ShanjieKey};
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
@@ -12,11 +17,19 @@ use windows::{
     },
 };
 const TF_INVALID_UIELEMENTID: u32 = u32::MAX;
+const ROOT_NOTICE_TIMER: usize = 1;
 
 #[derive(Clone, Copy)]
 pub(super) enum CandidateAction {
     Pick(u32),
+    PickRoot(char),
     Scroll { forward: bool, by_item: bool },
+}
+
+pub(super) enum RootKeyAction {
+    Pass,
+    Handled,
+    Pick(char),
 }
 
 pub struct Candidates {
@@ -24,6 +37,10 @@ pub struct Candidates {
     manager: ITfUIElementMgr,
     document: RefCell<Option<ITfDocumentMgr>>,
     pub snapshot: RefCell<Snapshot>,
+    root_preview: RefCell<Option<RootMatches>>,
+    root_selected: Cell<Option<RootFocus>>,
+    collapsed_prediction: RefCell<Option<String>>,
+    root_codes: RefCell<Option<String>>,
     host: RefCell<Option<Box<Host>>>,
     window: Cell<HWND>,
     id: Cell<u32>,
@@ -60,6 +77,10 @@ pub unsafe fn new(
         manager: thread.cast()?,
         document: RefCell::new(None),
         snapshot: RefCell::new(Snapshot::default()),
+        root_preview: RefCell::new(None),
+        root_selected: Cell::new(None),
+        collapsed_prediction: RefCell::new(None),
+        root_codes: RefCell::new(None),
         host: RefCell::new(None),
         window: Cell::new(HWND::default()),
         id: Cell::new(TF_INVALID_UIELEMENTID),
@@ -122,10 +143,76 @@ impl Candidates {
             }
         }
         self.document.borrow_mut().take();
+        self.root_preview.borrow_mut().take();
+        self.root_selected.set(None);
+        self.collapsed_prediction.borrow_mut().take();
+        self.set_root_codes(None);
         *self.snapshot.borrow_mut() = Snapshot::default();
     }
     pub fn release(&self) {
         self.close();
+    }
+    pub(super) fn has_root_preview(&self) -> bool {
+        self.root_preview.borrow().is_some()
+    }
+    pub(super) fn root_key(&self, key: ShanjieKey) -> Result<RootKeyAction> {
+        let preview = self.root_preview.borrow();
+        let Some(matches) = preview.as_ref() else { return Ok(RootKeyAction::Pass) };
+        if !self.host.borrow().as_ref().is_some_and(|host| host.shown()) {
+            return Ok(RootKeyAction::Pass);
+        }
+        let kind = KeyKind::from_code(key.kind).filter(|_| key.modifiers == 0);
+        let selected = self.root_selected.get();
+        let next = match (selected, kind) {
+            (Some(RootFocus::Match(index)), Some(KeyKind::Enter)) => {
+                return Ok(RootKeyAction::Pick(matches.characters[index]));
+            }
+            (Some(RootFocus::Match(0)), Some(KeyKind::Left)) => Some(RootFocus::Original),
+            (Some(RootFocus::Match(index)), Some(KeyKind::Left | KeyKind::Up)) => {
+                Some(RootFocus::Match(index.saturating_sub(1)))
+            }
+            (Some(RootFocus::Match(index)), Some(KeyKind::Right | KeyKind::Down)) => {
+                Some(RootFocus::Match((index + 1).min(matches.characters.len() - 1)))
+            }
+            (Some(RootFocus::Original), Some(KeyKind::Right | KeyKind::Up)) => Some(RootFocus::Match(0)),
+            (None, Some(KeyKind::Up | KeyKind::Right)) => {
+                let snapshot = self.snapshot.borrow();
+                (snapshot.selected.is_none()
+                    && (kind == Some(KeyKind::Up)
+                        || snapshot.cursor as usize == snapshot.preedit.encode_utf16().count()))
+                .then_some(RootFocus::Match(0))
+            }
+            _ => None,
+        };
+        drop(preview);
+        if selected != next {
+            self.root_selected.set(next);
+            self.show(true)?;
+        }
+        Ok(if next.is_some() || (selected.is_some() && kind == Some(KeyKind::Esc)) {
+            RootKeyAction::Handled
+        } else {
+            RootKeyAction::Pass
+        })
+    }
+
+    pub(super) fn collapse_prediction(&self, preedit: &str) {
+        self.collapsed_prediction.replace(Some(preedit.to_owned()));
+    }
+    pub(super) fn set_root_codes(&self, codes: Option<String>) {
+        let visible = codes.is_some();
+        let had_codes = self.root_codes.replace(codes).is_some();
+        let window = self.window.get();
+        if window.is_invalid() {
+            return;
+        }
+        unsafe {
+            if visible {
+                SetTimer(Some(window), ROOT_NOTICE_TIMER, 4000, None);
+            } else if had_codes {
+                let _ = KillTimer(Some(window), ROOT_NOTICE_TIMER);
+            }
+        }
     }
     pub unsafe fn update(
         &self,
@@ -134,21 +221,46 @@ impl Candidates {
         range: &ITfRange,
         state: Snapshot,
     ) -> Result<()> {
-        let state = crate::input::prediction_wait_view(state, &self.snapshot.borrow());
+        let mut state = crate::input::prediction_wait_view(state, &self.snapshot.borrow());
+        // Keep the engine's passive prediction available to Tab. Only the panel is folded.
+        let prediction_hidden = {
+            let mut collapsed = self.collapsed_prediction.borrow_mut();
+            if state.selected.is_some() || collapsed.as_deref().is_some_and(|text| text != state.preedit) {
+                collapsed.take();
+            }
+            collapsed.is_some() && state.prediction
+        };
+        if prediction_hidden {
+            state.candidates.clear();
+            state.total = 0;
+        }
         // Use the document cursor before panel_view hides the reading panel and resets its cursor.
         let word_offset = state
             .active_segment
             .filter(|_| !state.candidates.is_empty() && !state.prediction && !state.associated && !state.reading_hint)
             .map(|[start, _]| start as i32 - state.cursor as i32)
             .filter(|&offset| offset != 0);
-        let state = crate::input::panel_view(state, self.reading_panel.get(), self.english_hint.get());
-        if state.candidates.is_empty() && state.preedit.is_empty() && state.english_run_utf16_len == 0 {
+        let root_preview = self.owner.upgrade()
+            .filter(|_| !state.preedit.is_empty() && !state.reading_hint)
+            .and_then(|owner| owner.root_preview(&state.preedit));
+        let state = crate::input::panel_view(
+            state, self.reading_panel.get() || root_preview.is_some(), self.english_hint.get(),
+        );
+        let empty = state.candidates.is_empty() && state.preedit.is_empty()
+            && state.english_run_utf16_len == 0 && self.root_codes.borrow().is_none();
+        if empty && !prediction_hidden {
             self.close();
             return Ok(());
         }
         let listed = !state.candidates.is_empty();
         self.revision.set(self.revision.get() + 1);
+        if state.preedit != self.snapshot.borrow().preedit || state.selected.is_some()
+            || root_preview.as_ref() != self.root_preview.borrow().as_ref()
+        {
+            self.root_selected.set(None);
+        }
         *self.snapshot.borrow_mut() = state;
+        self.root_preview.replace(root_preview);
         *self.document.borrow_mut() = Some(context.GetDocumentMgr()?);
         // Composition without candidates (reading panel on) keeps only that panel; TSF sees no candidate list.
         if !listed {
@@ -169,7 +281,7 @@ impl Candidates {
         if listed {
             self.manager.UpdateUIElement(self.id.get())?;
         }
-        if !self.native.get() {
+        if empty || !self.native.get() {
             self.show(false)?;
             return Ok(());
         }
@@ -244,7 +356,7 @@ impl Candidates {
             && !self.window.get().is_invalid()
             && {
                 let s = self.snapshot.borrow();
-                !s.candidates.is_empty() || !s.preedit.is_empty()
+                !s.candidates.is_empty() || !s.preedit.is_empty() || self.root_codes.borrow().is_some()
             }
             && host.is_none()
         {
@@ -254,6 +366,9 @@ impl Candidates {
             host.appearance = self.appearance.get();
             host.anchor_right = self.anchor_right.get();
             host.english_hint = self.english_hint.get();
+            host.root_preview.clone_from(&self.root_preview.borrow());
+            host.root_selected = self.root_selected.get();
+            host.root_codes.clone_from(&self.root_codes.borrow());
             host.publish(
                 self.snapshot.borrow().clone(),
                 self.theme.get(),
@@ -266,7 +381,9 @@ impl Candidates {
         Ok(())
     }
     fn action(&self, action: CandidateAction) -> Result<()> {
-        if self.snapshot.borrow().prediction_pending { return Ok(()); }
+        if !matches!(action, CandidateAction::PickRoot(_)) && self.snapshot.borrow().prediction_pending {
+            return Ok(());
+        }
         if let Some(owner) = self.owner.upgrade() {
             owner.candidate_action(action, self.revision.get())?;
         }
@@ -288,7 +405,13 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
         p = (*(lp.0 as *const CREATESTRUCTW)).lpCreateParams.cast();
         SetWindowLongPtrW(window, GWLP_USERDATA, p as _);
     }
-    if !p.is_null() && matches!(message, PICK_MESSAGE | SCROLL_MESSAGE) {
+    if !p.is_null() && message == WM_TIMER && wp.0 == ROOT_NOTICE_TIMER {
+        let candidates = &*p;
+        candidates.set_root_codes(None);
+        let _ = candidates.show(true);
+        return LRESULT(0);
+    }
+    if !p.is_null() && matches!(message, PICK_MESSAGE | PICK_ROOT_MESSAGE | SCROLL_MESSAGE) {
         let c = &*p;
         let action = {
             let host = c.host.borrow();
@@ -297,6 +420,9 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
                     PICK_MESSAGE if wp.0 < c.snapshot.borrow().candidates.len() => {
                         Some(CandidateAction::Pick(wp.0 as u32))
                     }
+                    PICK_ROOT_MESSAGE => c.root_preview.borrow().as_ref()
+                        .and_then(|matches| matches.characters.get(wp.0).copied())
+                        .map(CandidateAction::PickRoot),
                     SCROLL_MESSAGE if wp.0 <= 1 && h.can_scroll() => {
                         Some(CandidateAction::Scroll { forward: wp.0 == 1, by_item: h.scroll_by_item() })
                     }

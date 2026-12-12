@@ -12,6 +12,7 @@ mod privacy;
 mod recovery;
 mod reload;
 mod retirement;
+mod root_hint;
 mod rerank;
 mod prediction;
 mod resident;

@@ -1,7 +1,11 @@
 mod raster;
 use std::collections::HashMap;
 
-use crate::{engine::Snapshot, glass::tokens::{FAST_MS, GLIDE, NORMAL_MS, SMOOTH, SPRING}};
+use crate::{
+    character_roots::{RootFocus, RootMatches},
+    engine::Snapshot,
+    glass::tokens::{FAST_MS, GLIDE, NORMAL_MS, SMOOTH, SPRING},
+};
 use raster::{Backdrop, Canvas, Chrome, Ink, Pen, Rect, Shape, Text};
 use std::time::Instant;
 use windows::{
@@ -24,6 +28,13 @@ use windows::{
 
 pub(crate) const PICK_MESSAGE: u32 = WM_APP + 42;
 pub(crate) const SCROLL_MESSAGE: u32 = WM_APP + 43;
+pub(crate) const PICK_ROOT_MESSAGE: u32 = WM_APP + 44;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pressed {
+    Candidate(usize),
+    Root(usize),
+}
 
 fn rgb(value: u32) -> D2D1_COLOR_F {
     rgba(value, 1.0)
@@ -216,7 +227,7 @@ pub struct Host {
     pub window: HWND,
     callback: HWND,
     pub sequence: i32,
-    pressed: Option<usize>,
+    pressed: Option<Pressed>,
     wheel_delta: i32,
     state: Snapshot,
     vertical: bool,
@@ -266,6 +277,10 @@ pub struct Host {
     pub anchor_right: bool,
     /// Show the "空白：英文斷開" hint while an English run is open (profile `english_hint`).
     pub english_hint: bool,
+    pub(crate) root_preview: Option<RootMatches>,
+    pub(crate) root_selected: Option<RootFocus>,
+    pub(crate) root_codes: Option<String>,
+    root_hits: Vec<(usize, f32, f32)>,
     /// The bitmap the last frame was drawn into; it only grows.
     buffer: std::cell::RefCell<Option<Buffer>>,
     /// The panel surface of an earlier frame.
@@ -400,6 +415,10 @@ impl Host {
                 work_height: 0.0,
                 anchor_right: true,
                 english_hint: true,
+                root_preview: None,
+                root_selected: None,
+                root_codes: None,
+                root_hits: Vec::new(),
                 buffer: Default::default(),
                 backdrop: Default::default(),
                 rest: Default::default(),
@@ -455,6 +474,17 @@ impl Host {
     }
     pub fn shown(&self) -> bool {
         unsafe { IsWindowVisible(self.window).as_bool() }
+    }
+    fn root_at(&self, x: i32, y: i32) -> Option<usize> {
+        let ratio = self.size as f32 / 16.0;
+        let x = x as f32 / self.scale - SIDE - READING_SIDE * ratio;
+        let y = y as f32 / self.scale - TOP - READING_TOP * ratio;
+        if !(0.0..self.reading_height).contains(&y) {
+            return None;
+        }
+        self.root_hits.iter().find_map(|&(index, left, right)| {
+            (left..right).contains(&x).then_some(index)
+        })
     }
     pub(crate) fn can_scroll(&self) -> bool {
         let minimum = if self.scroll_by_item() { 1 } else { crate::input::CANDIDATE_PAGE_SIZE };
@@ -578,6 +608,8 @@ impl Host {
                     text = hint.clone();
                     mark = Some((0, hint.len()));
                 }
+            } else if self.root_selected == Some(RootFocus::Original) {
+                mark = Some((0, units.len()));
             } else if self.anchor_right && cursor < units.len() {
                 // Right anchor: the text after the cursor that the selected candidate replaces (one character per
                 // syllable, so as many characters as the candidate has; one when nothing is selected).
@@ -600,6 +632,30 @@ impl Host {
                 if !text.is_empty() { text.extend("  ".encode_utf16()); }
                 text.extend("空白：英文斷開".encode_utf16());
             }
+            let mut root_spans = Vec::new();
+            let root_range = self.root_preview.as_ref().map(|matches| {
+                let start = text.len() as u32;
+                text.extend("  →  ".encode_utf16());
+                for (index, character) in matches.characters.iter().enumerate() {
+                    if index != 0 {
+                        text.push('、' as u16);
+                    }
+                    let start_position = text.len() as u32;
+                    text.extend(character.encode_utf16(&mut [0; 2]).iter().copied());
+                    root_spans.push(DWRITE_TEXT_RANGE {
+                        startPosition: start_position,
+                        length: character.len_utf16() as u32,
+                    });
+                }
+                if matches.has_more {
+                    text.push('…' as u16);
+                }
+                DWRITE_TEXT_RANGE { startPosition: start, length: text.len() as u32 - start }
+            }).or_else(|| self.root_codes.as_ref().map(|codes| {
+                let start = text.len() as u32;
+                text.extend(codes.encode_utf16());
+                DWRITE_TEXT_RANGE { startPosition: start, length: text.len() as u32 - start }
+            }));
             if self.state.learning_unavailable {
                 if !text.is_empty() { text.extend("  ".encode_utf16()); }
                 text.extend("選字學習暫時無法儲存".encode_utf16());
@@ -610,6 +666,7 @@ impl Host {
             self.reading_width = 0.0;
             self.reading_height = 0.0;
             self.reading_mark = None;
+            self.root_hits.clear();
             if !text.is_empty() {
                 // Alone (still typing, nothing to choose yet) the row is the whole panel and takes the
                 // candidates' size; above a candidate row it is smaller.
@@ -655,6 +712,20 @@ impl Host {
                         &self.text_factory,
                         DWRITE_TEXT_RANGE { startPosition: start as u32, length: length as u32 },
                     );
+                }
+                if let Some(range) = root_range {
+                    // Use the panel's hint colour for the results in the reading row.
+                    let _ = layout.SetDrawingEffect(&self.text_factory, range);
+                }
+                for (index, range) in root_spans.into_iter().enumerate() {
+                    let (mut x, mut y) = (0.0, 0.0);
+                    let mut metrics = DWRITE_HIT_TEST_METRICS::default();
+                    layout.HitTestTextPosition(range.startPosition, false, &mut x, &mut y, &mut metrics)?;
+                    let right = x + metrics.width;
+                    if right <= self.reading_width {
+                        layout.SetUnderline(true, range)?;
+                        self.root_hits.push((index, x, right));
+                    }
                 }
                 self.reading = Some(layout);
             }
@@ -823,7 +894,9 @@ impl Host {
             let state = crate::input::prediction_wait_view(state, &self.state);
             self.sequence = self.sequence.wrapping_add(1);
             self.pressed = None;
-            if !visible || (state.candidates.is_empty() && state.preedit.is_empty() && state.english_run_utf16_len == 0) {
+            if !visible || (state.candidates.is_empty() && state.preedit.is_empty()
+                && state.english_run_utf16_len == 0 && self.root_codes.is_none())
+            {
                 self.hide();
                 return Ok(());
             }
@@ -1031,8 +1104,13 @@ impl Host {
         };
         if let Some(reading) = &self.reading {
             let (left, row) = (READING_SIDE * ratio, READING_TOP * ratio);
-            // The Zhuyin being typed (or the character being chosen) sits on a faint accent pill.
-            if let Some((a, b)) = self.reading_mark.filter(|&(a, b)| b > a) {
+            let root_mark = match self.root_selected {
+                Some(RootFocus::Match(selected)) => self.root_hits.iter()
+                    .find(|&&(index, _, _)| index == selected).map(|&(_, a, b)| (a, b)),
+                _ => None,
+            };
+            // The accent pill follows the focused root result or the active reading.
+            if let Some((a, b)) = root_mark.or(self.reading_mark).filter(|&(a, b)| b > a) {
                 let pill = shape(left + a - 3.0 * ratio, row + ratio, left + b + 3.0 * ratio, row + self.reading_height - ratio, 6.0 * ratio);
                 canvas.fill(inside, pill, Ink::new(self.palette.mark));
             }
@@ -1109,18 +1187,37 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
             }
             return LRESULT(0);
         }
+        if message == WM_SETCURSOR && lp.0 as u16 == HTCLIENT as u16 {
+            let host = &*ptr;
+            let mut point = POINT::default();
+            if !host.root_hits.is_empty()
+                && GetCursorPos(&mut point).is_ok()
+                && ScreenToClient(window, &mut point).as_bool()
+                && host.root_at(point.x, point.y).is_some()
+            {
+                SetCursor(LoadCursorW(None, IDC_HAND).ok());
+                return LRESULT(1);
+            }
+        }
         if matches!(message, WM_LBUTTONDOWN | WM_LBUTTONUP) {
             let host = &mut *ptr;
-            if !host.shown() || host.state.reading_hint || host.state.prediction_pending {
+            if !host.shown() || host.state.reading_hint {
                 host.pressed = None;
                 return LRESULT(0);
             }
-            let x = (lp.0 as u16 as i16) as f32 / host.scale - SIDE;
-            let y = ((lp.0 >> 16) as u16 as i16) as f32 / host.scale - TOP;
-            let hit = (host.start..host.end).find(|&i| {
-                if !host.visible_index(i) { return false; }
-                let (left, top, width) = host.slot(i);
-                x >= left && x < left + width && y >= top && y < top + host.row
+            let px = i32::from(lp.0 as u16 as i16);
+            let py = i32::from((lp.0 >> 16) as u16 as i16);
+            let hit = host.root_at(px, py).map(Pressed::Root).or_else(|| {
+                if host.state.prediction_pending {
+                    return None;
+                }
+                let x = px as f32 / host.scale - SIDE;
+                let y = py as f32 / host.scale - TOP;
+                (host.start..host.end).find(|&i| {
+                    if !host.visible_index(i) { return false; }
+                    let (left, top, width) = host.slot(i);
+                    x >= left && x < left + width && y >= top && y < top + host.row
+                }).map(Pressed::Candidate)
             });
             if message == WM_LBUTTONDOWN {
                 host.pressed = hit;
@@ -1132,9 +1229,13 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
                         dwHoverTime: 0,
                     });
                 }
-            } else if let Some(index) = host.pressed.take().filter(|&i| hit == Some(i)) {
+            } else if let Some(pressed) = host.pressed.take().filter(|&pressed| hit == Some(pressed)) {
+                let (action, index) = match pressed {
+                    Pressed::Candidate(index) => (PICK_MESSAGE, index),
+                    Pressed::Root(index) => (PICK_ROOT_MESSAGE, index),
+                };
                 let _ = PostMessageW(
-                    Some(host.callback), PICK_MESSAGE, WPARAM(index), LPARAM(host.sequence as isize),
+                    Some(host.callback), action, WPARAM(index), LPARAM(host.sequence as isize),
                 );
             }
             return LRESULT(0);

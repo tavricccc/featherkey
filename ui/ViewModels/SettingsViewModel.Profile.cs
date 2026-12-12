@@ -81,6 +81,8 @@ public partial class SettingsViewModel
             bool pureZhuyin = profile.Flag("input", "zhuyin_only", false);
             SetTextOutput(pureZhuyin && (IsZhuyin || !simplified) ? TextOutput.Zhuyin
                 : simplified ? TextOutput.Simplified : TextOutput.Default);
+            RootLookupReverse = profile.Flag("input", "root_lookup_reverse", false); RootLookupForward = profile.Flag("input", "root_lookup_forward", false);
+            RootLookupCode = profile.Flag("input", "root_lookup_quick", false) ? 1 : 0;
             PunctuationKeepsReading = profile.Flag("input", "punctuation_keeps_reading", false);
             PunctuationLayout = profile.Read("punctuation", "style", "apple") == "mcbopomofo" ? 1 : 0;
             HalfPunct = profile.Flag("punctuation", "half_punct", false);
@@ -173,6 +175,7 @@ public partial class SettingsViewModel
             ("shortcuts","add_word_shortcut",AddWordShortcut), ("shortcuts","add_word_interval",(int)AddWordInterval),
             ("input","mixed_input",MixedMode == 1), ("input","upstream_english",MixedMode == 2), ("input","english_overwrite",EnglishOverwrite), ("input","english_key_order",EnglishKeyOrder), ("input","english_reversal_guard",EnglishReversalGuard), ("input","cjk_spacing",CjkSpacing),
             ("input","simplified_output",textOutput == TextOutput.Simplified),
+            ("input","root_lookup_reverse",RootLookupReverse), ("input","root_lookup_forward",RootLookupForward), ("input","root_lookup_quick",RootLookupCode == 1),
             ("input","punctuation_keeps_reading",PunctuationKeepsReading),
             ("input","learning",Learning), ("input","associations",Associations), ("input","alphanumeric",Alphanumeric), ("input","keyboard",Keyboard), ("input","context",UseContext),
             ("input","standalone_tones",StandaloneTones),

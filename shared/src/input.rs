@@ -210,10 +210,15 @@ pub fn page_target(selected: usize, len: usize, forward: bool, wrap: bool) -> Op
     };
     (target != page).then_some(target * CANDIDATE_PAGE_SIZE)
 }
-/// The core takes every candidate key as upstream's key scheme defines it, apart from one Windows convenience:
-/// in an entered English completion row the second Tab completes, as in a command line.
+/// The core takes every candidate key as upstream's key scheme defines it, apart from two Windows conveniences:
+/// Up at the first item of a list or an entered prediction row closes it like Escape, and in an entered English
+/// completion row the second Tab completes, as in a command line.
 pub fn candidate_key(mut k: ShanjieKey, s: &Snapshot, windows: bool) -> ShanjieKey {
-    if windows && k.kind == 13 && k.modifiers == 0 && s.prediction && s.selected.is_some()
+    if windows && k.kind == 9 && k.modifiers == 0 && !s.associated
+        && !s.reading_hint && s.first == 0 && s.selected == Some(0) && !s.candidates.is_empty()
+    {
+        k.kind = 6; // Up at the first candidate closes the list, like Escape.
+    } else if windows && k.kind == 13 && k.modifiers == 0 && s.prediction && s.selected.is_some()
         && s.english_run_utf16_len != 0 && !s.candidates.is_empty()
     {
         k.kind = 3;
@@ -251,6 +256,20 @@ mod candidate_tests {
         assert_eq!(candidate_key(key(13), &unentered, true).kind, 13, "the first Tab enters the row");
         let chinese = Snapshot { english_run_utf16_len: 0, ..english };
         assert_eq!(candidate_key(key(13), &chinese, true).kind, 13, "a Chinese row leaves Tab to the core");
+    }
+    #[test]
+    fn up_at_the_first_item_closes_the_list_in_the_windows_interaction_only() {
+        let up = ShanjieKey { kind: 9, ch: 0, modifiers: 0 };
+        let list = Snapshot { candidates: vec!["字".into(); 9], selected: Some(0), ..Default::default() };
+        assert_eq!(candidate_key(up, &list, true).kind, 6, "Up at the first candidate closes the list");
+        assert_eq!(candidate_key(up, &Snapshot { prediction: true, ..list.clone() }, true).kind, 6, "and the entered prediction row");
+        assert_eq!(candidate_key(up, &list, false).kind, 9, "the Shanjie interaction keeps upstream's Up");
+        assert_eq!(candidate_key(up, &Snapshot { selected: Some(1), ..list.clone() }, true).kind, 9, "a later item moves up");
+        assert_eq!(candidate_key(up, &Snapshot { first: 9, ..list.clone() }, true).kind, 9, "a later page moves up");
+        assert_eq!(candidate_key(up, &Snapshot { selected: None, ..list.clone() }, true).kind, 9, "an unentered row is not closed");
+        assert_eq!(candidate_key(up, &Snapshot { associated: true, ..list.clone() }, true).kind, 9);
+        assert_eq!(candidate_key(up, &Snapshot { reading_hint: true, ..list.clone() }, true).kind, 9);
+        assert_eq!(candidate_key(ShanjieKey { modifiers: 1, ..up }, &list, true).kind, 9, "Shift+Up stays the core's");
     }
     #[test]
     fn page_keys_need_an_open_list_and_cycle_only_with_wrap() {

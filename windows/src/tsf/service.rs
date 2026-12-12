@@ -860,6 +860,11 @@ impl Data {
         &self, context: &ITfContext, cookie: u32, caret: &ITfRange,
         out: Snapshot, selected: bool, learning_changed: bool,
     ) -> Result<()> {
+        let codes = if out.preedit.is_empty() && !out.commit.is_empty() {
+            self.root_codes(&out.commit)
+        } else {
+            None
+        };
         let candidates = {
             let mut s = self.state.borrow_mut();
             s.context = Some(context.clone());
@@ -897,6 +902,7 @@ impl Data {
             s.candidates.as_ref().map(|c| c.data.clone())
         };
         if let Some(candidates) = candidates {
+            candidates.set_root_codes(codes);
             if let Err(error) = candidates.update(
                 context,
                 cookie,

@@ -1,5 +1,5 @@
 #Requires -Version 7
-param([Parameter(Mandatory)][string]$Payload,[Parameter(Mandatory)][string]$Harness,[Parameter(Mandatory)][string]$Output,[string[]]$Cases=@('shift-right','shift-left','shift-unknown','shift-proxy-enter','shift-enter','shift-retain-windows','shift-retain-shanjie','shift-finish-eten',
+param([Parameter(Mandatory)][string]$Payload,[Parameter(Mandatory)][string]$Harness,[Parameter(Mandatory)][string]$Output,[string[]]$Cases=@('root-lookup-normal','root-lookup-prediction','shift-right','shift-left','shift-unknown','shift-proxy-enter','shift-enter','shift-retain-windows','shift-retain-shanjie','shift-finish-eten',
  'handoff-same','handoff-timeout','handoff-generation','handoff-context','handoff-different','cmd-commit',
  'status-writable-disjoint','status-writable-regions','status-readonly','status-readonly-disjoint',
  'word-deferred','word-natural','word-disjoint','word-stale','word-readonly','word-password','word-invalid','word-empty',
@@ -47,6 +47,13 @@ try {
     if($scenario -ne 'symbol-width-default'){$profile=$profile -replace '(?m)^windows_custom_punct=0','windows_custom_punct=1'}
     if($scenario -eq 'symbol-width-idle'){$profile=$profile -replace '(?m)^symbols_in_composition=1','symbols_in_composition=0'}
   }
+  $rootLookup=$scenario -like 'root-lookup-*'
+  if($rootLookup) {
+    $profile=$profile -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^rerank=.*','rerank=0' -replace '(?m)^context=.*','context=0' -replace '(?m)^reading_panel=.*','reading_panel=0'
+    $profile=$profile -replace '(?m)^prediction=.*',"prediction=$([int]($scenario -eq 'root-lookup-prediction'))"
+    $rootOptions = "[input]", "root_lookup_forward=1", "root_lookup_reverse=1" -join [Environment]::NewLine
+    $profile=$profile -replace '(?m)^\[input\]\r?$',$rootOptions
+  }
   if($scenario -like 'privacy-*'){$profile=$profile -replace '(?m)^learning=0','learning=1'}
   if($scenario -eq 'privacy-control'){$profile=$profile -replace '(?m)^context=1','context=0'}
   if($scenario -eq 'spacing-english'){$profile=$profile -replace '(?m)^cjk_spacing=0','cjk_spacing=1' -replace '(?m)^context=1','context=0'}
@@ -59,6 +66,10 @@ try {
   New-Item -ItemType Directory -Path "$fixture/temp" -Force|Out-Null
   $start.Environment['TEMP']="$fixture/temp";$start.Environment['TMP']="$fixture/temp"
   foreach($key in @('SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS')){$start.Environment[$key]='1'}
+  if($rootLookup){
+   [void]$start.Environment.Remove('SHANJIE_HEADLESS')
+   $start.Environment['SHANJIE_VERIFY_UI']='1'
+  }
   $residentCase=$scenario -in 'shift-retain-shanjie','punctuation-mcbopomofo','symbol-width-custom','privacy-pin-set-pipe','privacy-query-failed-pipe'
   if($residentCase){[void]$start.Environment.Remove('SHANJIE_CORE_LOCAL')}else{$start.Environment['SHANJIE_CORE_LOCAL']='1'}
   $start.Environment['SHANJIE_TEST_ROOT']=$fixture
