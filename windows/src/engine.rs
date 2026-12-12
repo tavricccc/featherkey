@@ -220,26 +220,25 @@ fn rerank_worker(runner: Runner) {
 /// Shell bits of `Op::Options` beside the core's Windows options (`shanjie_shell::profile::Document::input_options`).
 pub const OPTION_MCBOPOMOFO: u32 = 1 << 26;
 pub const OPTION_VERTICAL: u32 = 1 << 27;
-/// The text shown in reverse inside an underlined composition, `[start, end)` in UTF-16 units.
-/// No composition means no underline, and then nothing is highlighted. The caret at the end of the
-/// composition is still typing, so nothing is reversed. Upstream's span is the word before that caret
-/// and is kept when it is only part of the composition. A span covering the whole composition becomes
-/// the one character at the caret.
+/// The bold underline in the composition, `[start, end)` in UTF-16 units.
+/// An active candidate marks the entire span it can replace. During ordinary editing,
+/// a whole-composition span marks the character at the caret instead.
 fn composition_highlight(
     preedit: &str,
     cursor_utf16: u32,
     engine_start: u32,
     engine_len: u32,
+    selecting_candidate: bool,
 ) -> Option<[u32; 2]> {
     if preedit.is_empty() {
         return None;
     }
     let whole = preedit.encode_utf16().count() as u32;
-    if cursor_utf16 >= whole {
+    if cursor_utf16 >= whole && !selecting_candidate {
         return None;
     }
     let end = engine_start.saturating_add(engine_len);
-    if engine_len != 0 && end <= whole && !(engine_start == 0 && engine_len == whole) {
+    if engine_len != 0 && end <= whole && (selecting_candidate || engine_start != 0 || engine_len != whole) {
         return Some([engine_start, end]);
     }
     let mut passed = 0u32;
@@ -255,14 +254,9 @@ fn composition_highlight(
     }
     None
 }
-/// The word being edited inside the sentence, `[start, end)` in UTF-16 units.
-unsafe fn active_segment(r: &ShanjieOutput) -> Option<[u32; 2]> {
-    let preedit = CStr::from_ptr(r.preedit).to_str().unwrap_or("");
+fn active_segment(r: &ShanjieOutput, preedit: &str, selecting_candidate: bool) -> Option<[u32; 2]> {
     composition_highlight(
-        preedit,
-        r.cursor_utf16,
-        r.active_span_utf16_start,
-        r.active_span_utf16_len,
+        preedit, r.cursor_utf16, r.active_span_utf16_start, r.active_span_utf16_len, selecting_candidate,
     )
 }
 /// The candidate window's grid shape: upstream reports the vertical 3-column window as `candidate_columns` 3
@@ -559,11 +553,11 @@ impl Engine {
             let r = &*ranked;
             out.preedit = string(r.preedit);
             out.cursor = r.cursor_utf16;
-            out.active_segment = active_segment(r);
+            out.selected = usize::try_from(r.candidate_selected).ok();
+            out.active_segment = active_segment(r, &out.preedit, out.selected.is_some());
             out.english_run_utf16_start = r.english_run_utf16_start;
             out.english_run_utf16_len = r.english_run_utf16_len;
             out.candidates = (0..r.candidate_count).map(|i| string(*r.candidates.add(i as usize))).collect();
-            out.selected = usize::try_from(r.candidate_selected).ok();
             out.columns = grid_columns(r);
             out.first = r.candidate_first;
             out.total = r.candidate_total;
@@ -719,15 +713,17 @@ impl Engine {
         unsafe {
             let r = &*raw;
             let string = |p| CStr::from_ptr(p).to_str().unwrap().to_owned();
+            let preedit = string(r.preedit);
+            let selected = usize::try_from(r.candidate_selected).ok();
             let mut out = Snapshot {
                 handled: r.handled != 0,
                 commit: string(r.commit),
-                preedit: string(r.preedit),
                 cursor: r.cursor_utf16,
-                active_segment: active_segment(r),
+                active_segment: active_segment(r, &preedit, selected.is_some()),
+                preedit,
                 english_run_utf16_start: r.english_run_utf16_start,
                 english_run_utf16_len: r.english_run_utf16_len,
-                selected: usize::try_from(r.candidate_selected).ok(),
+                selected,
                 columns: grid_columns(r),
                 first: r.candidate_first,
                 total: r.candidate_total,
@@ -1220,16 +1216,19 @@ mod tests {
 
     #[test]
     fn composition_highlight_stays_inside_an_active_composition() {
-        assert_eq!(composition_highlight("", 0, 0, 1), None);
-        assert_eq!(composition_highlight("", 3, 0, 1), None);
-        assert_eq!(composition_highlight("你", 1, 0, 1), None, "the caret at the end is still typing");
-        assert_eq!(composition_highlight("8你", 2, 0, 2), None);
-        assert_eq!(composition_highlight("8你", 0, 0, 2), Some([0, 1]));
-        assert_eq!(composition_highlight("8你", 1, 0, 2), Some([1, 2]));
-        assert_eq!(composition_highlight("你", 0, 0, 1), Some([0, 1]));
-        assert_eq!(composition_highlight("該修的", 0, 0, 3), Some([0, 1]), "a span of the whole composition is one character at the caret");
-        assert_eq!(composition_highlight("該修的", 1, 0, 2), Some([0, 2]));
-        assert_eq!(composition_highlight("你你你你", 3, 2, 1), Some([2, 3]), "the word before the caret stays marked");
+        let editing = |text, cursor, start, len| composition_highlight(text, cursor, start, len, false);
+        assert_eq!(editing("", 0, 0, 1), None);
+        assert_eq!(editing("", 3, 0, 1), None);
+        assert_eq!(editing("你", 1, 0, 1), None, "the caret at the end is still typing");
+        assert_eq!(editing("8你", 2, 0, 2), None);
+        assert_eq!(editing("8你", 0, 0, 2), Some([0, 1]));
+        assert_eq!(editing("8你", 1, 0, 2), Some([1, 2]));
+        assert_eq!(editing("你", 0, 0, 1), Some([0, 1]));
+        assert_eq!(editing("該修的", 0, 0, 3), Some([0, 1]), "a span of the whole composition is one character at the caret");
+        assert_eq!(editing("該修的", 1, 0, 2), Some([0, 2]));
+        assert_eq!(editing("你你你你", 3, 2, 1), Some([2, 3]), "the word before the caret stays marked");
+        assert_eq!(composition_highlight("日月", 0, 0, 2, true), Some([0, 2]));
+        assert_eq!(composition_highlight("日月", 2, 1, 1, true), Some([1, 2]));
     }
     #[test]
     fn enter_rerank_timeout_leaves_the_current_output_available() {

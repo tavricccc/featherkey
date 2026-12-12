@@ -605,8 +605,8 @@ int wmain(int argc,wchar_t** argv) {
    press(VK_HOME);
    require(ranges()==std::vector{std::pair{offset,1L}},243);
    for(auto i=0;i<3;++i)press(VK_RIGHT);
-   // Upstream marks the word before the caret.
-   require(ranges()==std::vector{std::pair{offset+2L,1L}},244);
+   // The Windows key scheme marks the word at the caret, as the sentence row highlights it.
+   require(ranges()==std::vector{std::pair{offset+3L,1L}},244);
    const bool standard=sequence==L"SU3";
    press(VK_DELETE);require(first->text==prefix+expected.substr(1),245);
    type();require(first->text==prefix+expected,246);
