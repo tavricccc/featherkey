@@ -310,7 +310,7 @@ public static partial class ModelCatalog
         string model=await AssetFile(spec.ModelRelease,"bigram.sjlm",spec.ModelSize,spec.ModelSha256,progress,token);
         string classes=await AssetFile(spec.ClassesRelease,"classes.sjc",spec.ClassesSize,spec.ClassesSha256,progress,token);
         token.ThrowIfCancellationRequested();
-        await Publish(spec,[(model,"bigram.sjlm"),(classes,"classes.sjc")],progress,token);
+        await Publish(spec,new[]{(model,"bigram.sjlm"),(classes,"classes.sjc")},progress,token);
         return new(spec.Id,spec.Name+"（已下載）");
     }
     /// Gathers a verified download with its receipt and hands it to the manager, which copies it into the install
