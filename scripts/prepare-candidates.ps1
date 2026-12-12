@@ -13,8 +13,63 @@ function Replace-Contract([string]$old, [string]$replacement, [int]$count = 1) {
     $script:content = $script:content.Replace($old,$replacement)
 }
 # Add the Windows default table only when the caller enables Windows input options.
-Replace-Contract '    punct: HashMap<char, Vec<String>>,' "    punct: HashMap<char, Vec<String>>,`n    windows_punct_enabled: bool,`n    windows_idle_symbols: bool,"
-Replace-Contract '            punct: default_punct(),' "            punct: default_punct(),`n            windows_punct_enabled: false,`n            windows_idle_symbols: false,"
+Replace-Contract '    punct: HashMap<char, Vec<String>>,' "    punct: HashMap<char, Vec<String>>,`n    windows_punct_enabled: bool,`n    windows_idle_symbols: bool,`n    windows_full_punct_mask: u32,"
+Replace-Contract '            punct: default_punct(),' "            punct: default_punct(),`n            windows_punct_enabled: false,`n            windows_idle_symbols: false,`n            windows_full_punct_mask: 0,"
+# Use the original symbol keys and rules, changing only the width of the matched literal.
+$oldWindowsSymbol = @'
+    /// Key scheme 1 rule 2m: all 21 Shift+<symbol> keys and 6 plain non-Zhuyin/non-tone symbol keys produce half-width ASCII.
+    pub(super) fn ms_punct_of(&self, ch: char, m: u32, is_char: bool) -> Option<char> {
+        if !is_char {
+            return None;
+        }
+        if m == MOD_SHIFT {
+            HALF_PUNCT_SHIFT.iter().find(|e| e.keycap == ch).map(|e| e.ascii)
+        } else if m == 0 && !self.is_zhuyin_or_tone(ch) {
+            HALF_PUNCT_PLAIN.iter().find(|e| e.keycap == ch).map(|e| e.ascii)
+        } else {
+            None
+        }
+    }
+'@
+$windowsSymbol = @'
+    /// Key scheme 1 rule 2m: symbol keys default to ASCII. The Windows mask can widen them in Chinese mode.
+    pub(super) fn ms_punct_of(&self, ch: char, m: u32, is_char: bool) -> Option<char> {
+        if !is_char {
+            return None;
+        }
+        let entry = if m == MOD_SHIFT {
+            HALF_PUNCT_SHIFT.iter().find(|e| e.keycap == ch)
+        } else if m == 0 && !self.is_zhuyin_or_tone(ch) {
+            HALF_PUNCT_PLAIN.iter().find(|e| e.keycap == ch)
+        } else {
+            None
+        }?;
+        if !self.ascii && self.windows_full_punct_mask & (1 << entry.bit) != 0 {
+            char::from_u32(entry.ascii as u32 + 0xfee0)
+        } else {
+            Some(entry.ascii)
+        }
+    }
+'@
+Replace-Contract $oldWindowsSymbol $windowsSymbol
+$idleWindowsSymbol = @'
+                    return Ok(self.view(true, c.to_string()));
+                }
+                self.clear_left();
+                return self.passthrough(String::new());
+            }
+        } else {
+'@
+$idleWindowsSymbolCommit = @'
+                    return Ok(self.view(true, c.to_string()));
+                }
+                self.clear_left();
+                // App passthrough would type the key's ASCII value instead of this configured symbol.
+                return if c.is_ascii() { self.passthrough(String::new()) } else { Ok(self.view(true, c.to_string())) };
+            }
+        } else {
+'@
+Replace-Contract $idleWindowsSymbol $idleWindowsSymbolCommit
 # Add reading and original-key items to the lexicon window opened by upstream.
 Replace-Contract '    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {' "    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {`n        self.open_candidates_upstream(rows, anchor_start, max_l_cap);`n        self.decorate_windows_candidates();`n    }`n`n    fn open_candidates_upstream(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {"
 # The Windows key scheme highlights the character at the caret in the candidate row, so the active word follows it.

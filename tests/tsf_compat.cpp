@@ -149,6 +149,29 @@ int wmain(int argc,wchar_t**argv) {
             down(VK_RETURN);
             require(store->text==expected&&compositions()==0,1185);
         }
+    } else if (scenario.starts_with(L"symbol-width-")) {
+        if (scenario == L"symbol-width-idle") {
+            keyboard(VK_SHIFT);
+            down('1');
+            require(store->text == L"！" && compositions() == 0, 1396);
+            BOOL offered = TRUE;
+            require(SUCCEEDED(keys->OnTestKeyDown(context.Get(), '9', flags('9', false), &offered)) && !offered, 1397);
+            keyboard(0);
+            down(VK_OEM_4);
+            require(store->text == L"！［" && compositions() == 0, 1398);
+        } else {
+            keyboard(0);
+            for (int key : {'S', 'U', '3'}) down(key);
+            keyboard(VK_SHIFT);
+            down('1');
+            down('9');
+            keyboard(0);
+            down(VK_OEM_4);
+            const auto expected = scenario == L"symbol-width-default" ? L"你!([" : L"你！(［";
+            require(store->text == expected && compositions() == 1, 1399);
+            down(VK_RETURN);
+            require(store->text == expected && compositions() == 0, 1400);
+        }
     } else if (scenario.starts_with(L"spacing-english")) {
         v.lVal = 0;
         require(SUCCEEDED(mode->SetValue(serviceClient, &v)) && !chinese(), 1140);

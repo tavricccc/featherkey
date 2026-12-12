@@ -78,6 +78,10 @@ fn windows_default_punct() -> HashMap<char, Vec<String>> {
 }
 
 impl Engine {
+    pub fn set_windows_full_punct(&mut self, mask: u32) {
+        self.windows_full_punct_mask = mask;
+    }
+
     pub fn windows_pause_learning(&mut self) {
         self.set_learning(false);
         self.clear_left();

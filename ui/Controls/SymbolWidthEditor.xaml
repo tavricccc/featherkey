@@ -1,0 +1,64 @@
+<UserControl x:Class="Shanjie_UI.Controls.SymbolWidthEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Shanjie_UI.Controls"
+             xmlns:models="using:Shanjie_UI.Models">
+    <Border BorderBrush="{ThemeResource SjStrokeBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+        <StackPanel Spacing="8">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <controls:Segmented x:Name="GroupOptions" Options="Shift 組合鍵|單按符號鍵"
+                                    HorizontalAlignment="Left" AutomationProperties.Name="符號鍵分組"/>
+                <Button x:Name="ResetButton" Grid.Column="1" Content="回復預設" Click="ResetWidths"/>
+            </Grid>
+            <GridView x:Name="KeyGrid" SelectionMode="Single" SelectionChanged="SelectKey"
+                      ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="選擇按鍵">
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="48" ItemHeight="50"/>
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem">
+                        <Setter Property="MinWidth" Value="0"/>
+                        <Setter Property="MinHeight" Value="0"/>
+                        <Setter Property="Margin" Value="2"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                    </Style>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="models:SymbolWidthKey">
+                        <Border CornerRadius="5" BorderThickness="1" BorderBrush="{ThemeResource SjStrokeBrush}"
+                                AutomationProperties.Name="{x:Bind AccessibleLabel, Mode=OneWay}">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Glyph, Mode=OneWay}" HorizontalAlignment="Center" FontSize="16"/>
+                                <TextBlock Text="{x:Bind Keycap, Mode=OneTime}" HorizontalAlignment="Center" FontSize="11"
+                                           Foreground="{ThemeResource SjText2Brush}"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+            <Border BorderBrush="{ThemeResource SjStrokeBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="KeyLabel" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="OutputLabel" FontSize="12" Foreground="{ThemeResource SjText2Brush}"/>
+                    </StackPanel>
+                    <controls:Segmented x:Name="WidthOptions" Grid.Column="1" Options="半形|全形"
+                                        AutomationProperties.Name="所選按鍵的輸出寬度"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

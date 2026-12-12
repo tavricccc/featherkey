@@ -1,3 +1,7 @@
+pub fn windows_set_full_punct(engine: &mut ShanjieEngine, mask: u32) {
+    engine.0.set_windows_full_punct(mask);
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn shanjie_windows_reading(engine: *mut ShanjieEngine, commit: u32, out: *mut *mut ShanjieOutput) -> i32 {
     guard(|| {

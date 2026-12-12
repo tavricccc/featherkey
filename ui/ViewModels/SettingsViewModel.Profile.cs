@@ -84,6 +84,9 @@ public partial class SettingsViewModel
             PunctuationKeepsReading = profile.Flag("input", "punctuation_keeps_reading", false);
             PunctuationLayout = profile.Read("punctuation", "style", "apple") == "mcbopomofo" ? 1 : 0;
             HalfPunct = profile.Flag("punctuation", "half_punct", false);
+            WindowsCustomPunct = profile.Flag("punctuation", "windows_custom_punct", false);
+            var windowsMask = profile.Number("punctuation", "windows_full_punct_mask", 0);
+            WindowsFullPunctMask = windowsMask is >= 0 and <= 0x07FFFFFF ? windowsMask : 0;
             SymbolsInComposition = profile.Flag("punctuation", "symbols_in_composition", false);
             var halfPunctMask = profile.Number("punctuation", "half_punct_mask", HalfPunctDefaultMask);
             SetHalfPunctMask(halfPunctMask is >= 0 and <= 0x07FFFFFF ? halfPunctMask : HalfPunctDefaultMask);
@@ -183,6 +186,8 @@ public partial class SettingsViewModel
         }) profile.Set(section, key, value);
         profile.Set("punctuation", "style", PunctuationLayout == 1 ? "mcbopomofo" : "apple");
         profile.Set("punctuation", "half_punct", HalfPunct);
+        profile.Set("punctuation", "windows_custom_punct", WindowsCustomPunct);
+        profile.Set("punctuation", "windows_full_punct_mask", WindowsFullPunctMask);
         profile.Set("punctuation", "symbols_in_composition", SymbolsInComposition);
         var halfPunctMask = 0;
         for (int i = 0; i < HalfPunctKeys.Length; i++)

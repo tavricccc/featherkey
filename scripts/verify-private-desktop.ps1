@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$Payload,[Parameter(Mandatory)][string]$Harn
  'handoff-same','handoff-timeout','handoff-generation','handoff-context','handoff-different','cmd-commit',
  'status-writable-disjoint','status-writable-regions','status-readonly','status-readonly-disjoint',
  'word-deferred','word-natural','word-disjoint','word-stale','word-readonly','word-password','word-invalid','word-empty',
- 'modifiers-empty','modifiers-composing','modifiers-candidates','modifiers-english','spacing-english','spacing-english-off','punctuation-mcbopomofo','half-punctuation-local','half-punctuation-eten','range-refresh','privacy-normal','privacy-private','privacy-password','privacy-pin','privacy-native-password','privacy-disabled','privacy-transition',
+ 'modifiers-empty','modifiers-composing','modifiers-candidates','modifiers-english','spacing-english','spacing-english-off','punctuation-mcbopomofo','half-punctuation-local','half-punctuation-eten','symbol-width-default','symbol-width-custom','symbol-width-idle','range-refresh','privacy-normal','privacy-private','privacy-password','privacy-pin','privacy-native-password','privacy-disabled','privacy-transition',
  'privacy-no-scope','privacy-property-unavailable','privacy-pin-set-pipe','privacy-query-failed-pipe','privacy-richedit-unlabelled'))
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
@@ -24,7 +24,7 @@ try {
   $fixture=[IO.Path]::GetFullPath((Join-Path $Output $scenario))
   New-Item -ItemType Directory -Path "$fixture/Featherkey" -Force|Out-Null
   $shiftCase=$scenario -in 'shift-retain-windows','shift-retain-shanjie','shift-finish-eten'
-  # Punctuation styles and half-width overrides are upstream key scheme 0 rules; scheme 1 sends half-width ASCII.
+  # The existing half-width styles use scheme 0. The symbol-width cases use the Windows preset.
   $preset=if($scenario -eq 'shift-retain-shanjie' -or $scenario -eq 'punctuation-mcbopomofo' -or $scenario -like 'half-punctuation-*'){'shanjie'}else{'windows'}
   $profile=Get-Content -LiteralPath "$root/profiles/$(if($preset -eq 'shanjie'){'upstream'}else{$preset}).ini" -Raw -Encoding utf8
   $profile=$profile -replace '(?m)^learning=1','learning=0' -replace '(?m)^mixed_input=.*',"mixed_input=$([int](!$shiftCase))" -replace '(?m)^upstream_english=.*','upstream_english=0'
@@ -41,6 +41,12 @@ try {
    $profile=$profile -replace '(?m)^half_punct=0','half_punct=1' -replace '(?m)^keyboard=.*',"keyboard=$keyboard" -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^(shift_1|shift_9|plain_equal)=0','${1}=1'
     if($scenario -eq 'half-punctuation-eten'){$profile=$profile -replace '(?m)^half_punct_mask=.*','half_punct_mask=134217727'}
   }
+  if($scenario -like 'symbol-width-*'){
+    $profile=$profile -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^rerank=.*','rerank=0'
+    $profile=$profile -replace '(?m)^windows_full_punct_mask=.*','windows_full_punct_mask=8388610'
+    if($scenario -ne 'symbol-width-default'){$profile=$profile -replace '(?m)^windows_custom_punct=0','windows_custom_punct=1'}
+    if($scenario -eq 'symbol-width-idle'){$profile=$profile -replace '(?m)^symbols_in_composition=1','symbols_in_composition=0'}
+  }
   if($scenario -like 'privacy-*'){$profile=$profile -replace '(?m)^learning=0','learning=1'}
   if($scenario -eq 'privacy-control'){$profile=$profile -replace '(?m)^context=1','context=0'}
   if($scenario -eq 'spacing-english'){$profile=$profile -replace '(?m)^cjk_spacing=0','cjk_spacing=1' -replace '(?m)^context=1','context=0'}
@@ -53,7 +59,7 @@ try {
   New-Item -ItemType Directory -Path "$fixture/temp" -Force|Out-Null
   $start.Environment['TEMP']="$fixture/temp";$start.Environment['TMP']="$fixture/temp"
   foreach($key in @('SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS')){$start.Environment[$key]='1'}
-  $residentCase=$scenario -in 'shift-retain-shanjie','punctuation-mcbopomofo','privacy-pin-set-pipe','privacy-query-failed-pipe'
+  $residentCase=$scenario -in 'shift-retain-shanjie','punctuation-mcbopomofo','symbol-width-custom','privacy-pin-set-pipe','privacy-query-failed-pipe'
   if($residentCase){[void]$start.Environment.Remove('SHANJIE_CORE_LOCAL')}else{$start.Environment['SHANJIE_CORE_LOCAL']='1'}
   $start.Environment['SHANJIE_TEST_ROOT']=$fixture
   $arch=if($Harness -match 'x86'){'x86'}else{'x64'}

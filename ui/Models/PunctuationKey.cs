@@ -7,16 +7,32 @@ public sealed partial class PunctuationKey(string key, string label) : Observabl
     [ObservableProperty] public partial string Label { get; set; } = label;
     [ObservableProperty] public partial bool IsOn { get; set; }
     [ObservableProperty] public partial bool Available { get; set; } = true;
-    // Bit order matches the upstream half-width keycap mask.
-    public static PunctuationKey[] HalfWidthRow() => [
-        new("half_0", "~  Shift＋`"), new("half_1", "!  Shift＋1"), new("half_2", "@  Shift＋2"),
-        new("half_3", "#  Shift＋3"), new("half_4", "$  Shift＋4"), new("half_5", "%  Shift＋5"),
-        new("half_6", "^  Shift＋6"), new("half_7", "&  Shift＋7"), new("half_8", "*  Shift＋8"),
-        new("half_9", "(  Shift＋9"), new("half_10", ")  Shift＋0"), new("half_11", "_  Shift＋-"),
-        new("half_12", "+  Shift＋="), new("half_13", "{  Shift＋["), new("half_14", "}  Shift＋]"),
-        new("half_15", "|  Shift＋\\"), new("half_16", ":  Shift＋;"), new("half_17", "\"  Shift＋'"),
-        new("half_18", "<  Shift＋,"), new("half_19", ">  Shift＋."), new("half_20", "?  Shift＋/"),
-        new("half_21", "`"), new("half_22", "="), new("half_23", "["),
-        new("half_24", "]"), new("half_25", "\\"), new("half_26", "'"),
+    // Both punctuation policies use the core's keycap bit order.
+    internal const int ShiftKeyCount = 21;
+    internal static readonly (string Keycap, string Half)[] Bindings = [
+        ("`", "~"), ("1", "!"), ("2", "@"), ("3", "#"), ("4", "$"), ("5", "%"), ("6", "^"),
+        ("7", "&"), ("8", "*"), ("9", "("), ("0", ")"), ("-", "_"), ("=", "+"), ("[", "{"),
+        ("]", "}"), ("\\", "|"), (";", ":"), ("'", "\""), (",", "<"), (".", ">"), ("/", "?"),
+        ("`", "`"), ("=", "="), ("[", "["), ("]", "]"), ("\\", "\\"), ("'", "'"),
     ];
+
+    internal static bool AvailableForLayout(int bit, bool eten) => !eten || bit is not (22 or 26);
+
+    public static PunctuationKey[] HalfWidthRow() => Bindings.Select((key, bit) =>
+        new PunctuationKey($"half_{bit}", bit < ShiftKeyCount ? $"{key.Half}  Shift＋{key.Keycap}" : key.Half)
+    ).ToArray();
+}
+
+public sealed partial class SymbolWidthKey(int bit, string keycap, string half) : ObservableObject
+{
+    public int Bit { get; } = bit;
+    public string Keycap { get; } = keycap;
+    public string Half { get; } = half;
+    public string Full { get; } = ((char)(half[0] + 0xfee0)).ToString();
+    public string Shortcut => Bit < PunctuationKey.ShiftKeyCount ? $"Shift＋{Keycap}" : Keycap;
+    public string Glyph => Wide ? Full : Half;
+    public string AccessibleLabel => $"{Shortcut} {Glyph}（{(Wide ? "全形" : "半形")}）";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Glyph)), NotifyPropertyChangedFor(nameof(AccessibleLabel))]
+    public partial bool Wide { get; set; }
 }

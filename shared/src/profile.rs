@@ -311,7 +311,7 @@ const REMOVED_KEYS: [(&str, &str); 13] = [
     ("input", "space_after_commit"), ("input", "escape"),
 ];
 /// The `set_half_punct` bit of a symbol key, Shift (`shift`) or plain (upstream's HALF_PUNCT_SHIFT and HALF_PUNCT_PLAIN).
-fn half_punct_bit(ch: char, shift: bool) -> u32 {
+pub(crate) fn half_punct_bit(ch: char, shift: bool) -> u32 {
     let keys: &[char] = if shift { &['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']', '\\', ';', '\'', ',', '.', '/'] }
         else { &['`', '=', '[', ']', '\\', '\''] };
     keys.iter().position(|&k| k == ch).map_or(0, |i| 1 << (i + if shift { 0 } else { 21 }))
@@ -351,6 +351,16 @@ impl Document {
         }
         let mask = self.number("punctuation", "half_punct_mask", HALF_PUNCT_DEFAULT_MASK);
         if mask <= HALF_PUNCT_ALL_MASK { mask } else { HALF_PUNCT_DEFAULT_MASK }
+    }
+    pub fn windows_full_punct_mask(&self) -> u32 {
+        if self.get("profile", "interaction", "windows") != "windows"
+            || self.number("input", "keyboard", 0) >= 3
+            || !self.flag("punctuation", "windows_custom_punct", false)
+        {
+            return 0;
+        }
+        let mask = self.number("punctuation", "windows_full_punct_mask", 0);
+        if mask <= HALF_PUNCT_ALL_MASK { mask } else { 0 }
     }
     fn mcbopomofo_punctuation(&self) -> bool {
         self.get("punctuation", "style", "apple") == "mcbopomofo"
@@ -465,7 +475,7 @@ fn shared_preset(text: &str) -> Result<Document> {
                 Some((_, _, allowed)) => allowed.contains(&value.as_str()),
                 None if section == "shortcuts" && key == "add_word_interval" => value.parse::<u32>().is_ok_and(|v| (200..=1000).contains(&v)),
                 None if section == "shortcuts" && (key == "shift_side" || key == "add_word_side") => value.parse::<u32>().is_ok_and(|v| v <= 2),
-                None if section == "punctuation" && key == "half_punct_mask" => {
+                None if section == "punctuation" && matches!(key.as_str(), "half_punct_mask" | "windows_full_punct_mask") => {
                     value.parse::<u32>().is_ok_and(|v| v <= HALF_PUNCT_ALL_MASK)
                 }
                 None if default == "0" || default == "1" => value == "0" || value == "1",

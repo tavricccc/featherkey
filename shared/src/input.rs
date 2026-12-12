@@ -104,6 +104,7 @@ pub struct IdleKeys {
     /// Raw-key mixing or upstream English: Shift with a letter starts a composition.
     pub letters: bool,
     pub half_mask: u32,
+    pub windows_full_punct_mask: u32,
     pub mcbopomofo: bool,
 }
 impl IdleKeys {
@@ -116,6 +117,7 @@ impl IdleKeys {
             idle_symbols: p.flag("punctuation", "symbols_in_composition", false),
             letters: p.raw_key_mixing() || english,
             half_mask: p.half_punct_mask(),
+            windows_full_punct_mask: p.windows_full_punct_mask(),
             mcbopomofo: p.get("punctuation", "style", "apple") == "mcbopomofo",
         }
     }
@@ -123,6 +125,12 @@ impl IdleKeys {
     /// `OnTestKeyDown`: an IMM32 host such as Premiere drops a claimed key that `OnKeyDown` then hands back (#226).
     pub fn passes(&self, k: ShanjieKey) -> bool {
         let Some(ch) = (k.kind == 1).then(|| char::from_u32(k.ch)).flatten() else { return false };
+        // With idle composition disabled, the TIP must still deliver a configured full-width mark.
+        if k.modifiers <= 1 && self.windows_full_punct_mask != 0
+            && self.windows_full_punct_mask & crate::profile::half_punct_bit(ch, k.modifiers == 1) != 0
+        {
+            return false;
+        }
         match k.modifiers {
             0 if self.eten && "56".contains(ch) => !self.letters,
             0 => self.scheme1 && !self.idle_symbols && if self.eten { "`[]\\" } else { "`=[]\\'" }.contains(ch),

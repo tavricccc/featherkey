@@ -375,6 +375,58 @@ internal static class VisualVerifier
         settings.ShowSection(MainWindow.Pages.General);
     }
 
+    private static async Task VerifyWindowsSymbolWidth(MainWindow settings)
+    {
+        var vm = settings.Vm;
+        settings.LoadProfile(true);
+        settings.ShowSection(MainWindow.Pages.Punctuation);
+        var toggle = (Controls.SettingToggle)settings.FindName("WindowsSymbolWidthToggle");
+        var editor = (Controls.SymbolWidthEditor)settings.FindName("WindowsSymbolWidthEditor");
+        var group = (Controls.Segmented)editor.FindName("GroupOptions");
+        var grid = (GridView)editor.FindName("KeyGrid");
+        var width = (Controls.Segmented)editor.FindName("WidthOptions");
+        await Task.Delay(80);
+        if (toggle.Visibility != Visibility.Visible || !toggle.IsEnabled || toggle.IsOn
+            || editor.Visibility != Visibility.Collapsed || vm.WindowsFullPunctMask != 0)
+            throw new InvalidDataException("Microsoft symbol width must start disabled with the editor closed");
+
+        toggle.SetToggleForVerification(true);
+        await Task.Delay(80);
+        if (!vm.WindowsCustomPunct || editor.Visibility != Visibility.Visible || grid.Items.Count != 21
+            || width.SelectedIndex != 0 || !width.TrySelect(1) || vm.WindowsFullPunctMask != 2)
+            throw new InvalidDataException("Shift+1 did not get its own full-width choice");
+        if (!group.TrySelect(1) || width.SelectedIndex != 0 || !width.TrySelect(1))
+            throw new InvalidDataException("The unshifted bracket did not get its own choice");
+        const int selectedWidths = (1 << 1) | (1 << 23);
+        if (vm.WindowsFullPunctMask != selectedWidths)
+            throw new InvalidDataException("Changing groups replaced a saved symbol choice");
+
+        toggle.SetToggleForVerification(false);
+        vm.Save();
+        vm.Load();
+        if (toggle.IsOn || editor.Visibility != Visibility.Collapsed || vm.WindowsFullPunctMask != selectedWidths)
+            throw new InvalidDataException("Disabling symbol customization lost the selected widths");
+        toggle.SetToggleForVerification(true);
+        vm.Save();
+        vm.Load();
+        if (!toggle.IsOn || editor.Visibility != Visibility.Visible || width.SelectedIndex != 1
+            || vm.WindowsFullPunctMask != selectedWidths || !group.TrySelect(0) || width.SelectedIndex != 1)
+            throw new InvalidDataException("Re-enabling symbol customization did not restore both saved choices");
+
+        var pipe = grid.Items.OfType<Models.SymbolWidthKey>().Single(key => key.Bit == 15);
+        grid.SelectedItem = pipe;
+        if (width.SelectedIndex != 0 || width.IsOptionEnabled(2))
+            throw new InvalidDataException("The pipe symbol changed the two width choices");
+        vm.Interaction = 1;
+        if (toggle.Visibility != Visibility.Collapsed || editor.Visibility != Visibility.Collapsed)
+            throw new InvalidDataException("The Microsoft symbol-width controls must belong to the Microsoft scheme");
+
+        settings.LoadProfile(true);
+        vm.Save();
+        vm.Load();
+        settings.ShowSection(MainWindow.Pages.General);
+    }
+
     private static void VerifyAcgSourceDate(MainWindow settings, string output)
     {
         string installedPath = Path.Combine(AppContext.BaseDirectory, "..", "data", "packs", "acg.json");
@@ -415,7 +467,11 @@ internal static class VisualVerifier
         }
         if (feature is null or "acg-source-date") VerifyAcgSourceDate(settings, output);
         if (feature == "acg-source-date") { settings.Close(); return; }
-        if (feature is null or "punctuation") await VerifyPunctuationPage(settings, output);
+        if (feature is null or "punctuation")
+        {
+            await VerifyPunctuationPage(settings, output);
+            await VerifyWindowsSymbolWidth(settings);
+        }
         if (feature == "punctuation") { settings.Close(); return; }
         if (feature is null or "disabled-settings") await VerifyDisabledSettings(settings, output);
         if (feature == "disabled-settings") { settings.Close(); return; }

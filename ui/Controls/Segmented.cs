@@ -59,10 +59,13 @@ public sealed partial class Segmented : UserControl
         return true;
     }
 
-    void Build()
+    void Build() => Build(Options.Split('|'));
+
+    internal void SetLabels(string first, string second) => Build([first, second]);
+
+    void Build(string[] labels)
     {
         row.Children.Clear(); row.ColumnDefinitions.Clear(); items.Clear();
-        var labels = Options.Split('|');
         for (int i = 0; i < labels.Length; i++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

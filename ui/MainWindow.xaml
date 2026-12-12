@@ -122,7 +122,7 @@
                                 </Grid>
                             </controls:SettingRow>
                             <controls:SettingToggle x:Name="HalfPunctuationToggle" Label="部分符號使用半形" Description="在中文模式輸入選定的半形符號。倚天的 ' 與 = 仍是注音鍵。反引號快捷鍵優先。"
-                                                    IsEnabled="{x:Bind Vm.CanUseHalfPunct, Mode=OneWay}" IsOn="{x:Bind Vm.HalfPunct, Mode=TwoWay}"/>
+                                                    Visibility="{x:Bind Vm.UpstreamKeys, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanUseHalfPunct, Mode=OneWay}" IsOn="{x:Bind Vm.HalfPunct, Mode=TwoWay}"/>
                             <Expander x:Name="HalfPunctuationOptions" Header="自訂半形符號" Margin="14,0,14,12"
                                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                       Visibility="{x:Bind Vm.CanCustomizeHalfPunct, Mode=OneWay}">
@@ -142,6 +142,14 @@
                         </controls:SettingCard>
                         <TextBlock Text="標點輸入" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
+                            <controls:SettingToggle x:Name="WindowsSymbolWidthToggle" Label="自訂符號全／半形"
+                                                    Description="在中文半形模式逐鍵指定主鍵盤符號的寬度。"
+                                                    Visibility="{x:Bind Vm.MicrosoftKeys, Mode=OneWay}"
+                                                    IsEnabled="{x:Bind Vm.IsZhuyin, Mode=OneWay}" IsOn="{x:Bind Vm.WindowsCustomPunct, Mode=TwoWay}"/>
+                            <controls:SymbolWidthEditor x:Name="WindowsSymbolWidthEditor" Margin="14,0,14,12"
+                                                        Visibility="{x:Bind Vm.ShowWindowsSymbolWidthEditor, Mode=OneWay}"
+                                                        Eten="{x:Bind Vm.IsEtenKeyboard, Mode=OneWay}"
+                                                        FullWidthMask="{x:Bind Vm.WindowsFullPunctMask, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="沒有組字時，符號鍵留在組字區" Description="主鍵盤的半形符號和數字鍵盤的運算符號可按 ↓ 選替代符號。關閉後，沒有組字時這些符號會直接送出。" IsEnabled="{x:Bind Vm.MicrosoftKeys, Mode=OneWay}" IsOn="{x:Bind Vm.SymbolsInComposition, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="標點保留未完成的注音" Description="關閉時：讀音還沒打完就按標點，未完成的注音會丟掉，標點直接進組字。開啟時注音留著，標點排在後面，補完聲調才一起轉換。" IsEnabled="{x:Bind Vm.IsZhuyin, Mode=OneWay}" IsOn="{x:Bind Vm.PunctuationKeepsReading, Mode=TwoWay}"/>
                         </controls:SettingCard>

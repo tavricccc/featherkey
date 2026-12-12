@@ -173,6 +173,7 @@ pub enum Op {
     Privacy(bool),
     Options(u32),
     HalfPunct(u32),
+    WindowsFullPunct(u32),
     Mixed(bool),
     Tolerance(bool),
     MixedEnglishWriting(bool),

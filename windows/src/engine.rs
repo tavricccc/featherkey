@@ -1154,6 +1154,10 @@ impl Engine {
             Op::HalfPunct(mask) => {
                 self.operation(|h, o| unsafe { shanjie_engine_set_half_punct(h, mask, o) }).map(|_| Snapshot::default())
             }
+            Op::WindowsFullPunct(mask) => {
+                windows_set_full_punct(unsafe { self.handle.as_mut() }?, mask);
+                Some(Snapshot::default())
+            }
             Op::Mixed(on) => (unsafe { shanjie_windows_set_mixed_input(self.handle, on as u32) }
                 == 0)
                 .then(Snapshot::default),

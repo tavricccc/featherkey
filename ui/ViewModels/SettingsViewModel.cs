@@ -7,13 +7,14 @@ public partial class SettingsViewModel : ObservableObject
 {
     /// 0: upstream's Microsoft key scheme (1); 1: upstream's own (0). The keys themselves are the core's.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp)), NotifyPropertyChangedFor(nameof(UpstreamKeys)), NotifyPropertyChangedFor(nameof(MicrosoftKeys)),
-     NotifyPropertyChangedFor(nameof(PunctuationLayoutHelp)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct))]
+     NotifyPropertyChangedFor(nameof(PunctuationLayoutHelp)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)),
+     NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor))]
     public partial int Interaction { get; set; }
     /// Punctuation style and half-width marks only act under upstream's own scheme; the Microsoft one sends half-width marks.
     public bool UpstreamKeys => Interaction == 1;
     public bool MicrosoftKeys => !UpstreamKeys;
     /// Upstream's Windows settings keep the punctuation row under Microsoft keys, fixed to the stock marks, with this note.
-    public string PunctuationLayoutHelp => UpstreamKeys ? "" : "微軟注音按鍵習慣一律採用原廠標點；在「選字」把按鍵習慣改成空白選字，可選擇 Apple 或麥注音。";
+    public string PunctuationLayoutHelp => UpstreamKeys ? "" : "微軟注音預設沿用原廠標點。在「選字」將按鍵習慣改為空白選字，可選擇 Apple 或麥注音。";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial int CandidateLayout { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RankingByApp))] public partial int Ranking { get; set; }
     public bool RankingByApp => Ranking == 0;
@@ -162,22 +163,26 @@ public partial class SettingsViewModel : ObservableObject
         NotifyAbbreviation();
         RefreshHalfPunctKeys();
     }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent))] public partial int Keyboard { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor)), NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial int Keyboard { get; set; }
     public bool IsZhuyin => Keyboard < 3;
-    [ObservableProperty] public partial bool StandardInstalled { get; set; } = true;
-    [ObservableProperty] public partial bool EtenInstalled { get; set; } = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool StandardInstalled { get; set; } = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool EtenInstalled { get; set; } = true;
+    public bool IsEtenKeyboard => Keyboard == 2 || (Keyboard == 0 && !StandardInstalled && EtenInstalled);
     [ObservableProperty] public partial string InstalledKeyboardHelp { get; set; } = "";
     [ObservableProperty] public partial bool SymbolKeyboard { get; set; }
     internal const int HalfPunctDefaultMask = 0x006099FF;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct))] public partial bool HalfPunct { get; set; }
     public bool CanUseHalfPunct => IsZhuyin && UpstreamKeys;
     public bool CanCustomizeHalfPunct => CanUseHalfPunct && HalfPunct;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor))]
+    public partial bool WindowsCustomPunct { get; set; }
+    [ObservableProperty] public partial int WindowsFullPunctMask { get; set; }
+    public bool ShowWindowsSymbolWidthEditor => MicrosoftKeys && IsZhuyin && WindowsCustomPunct;
     public Models.PunctuationKey[] HalfPunctKeys { get; } = Models.PunctuationKey.HalfWidthRow();
     private void RefreshHalfPunctKeys()
     {
-        var eten = Keyboard == 2 || (Keyboard == 0 && !StandardInstalled && EtenInstalled);
-        HalfPunctKeys[22].Available = !eten; // unshifted =
-        HalfPunctKeys[26].Available = !eten; // unshifted apostrophe
+        foreach (int bit in new[] { 22, 26 })
+            HalfPunctKeys[bit].Available = Models.PunctuationKey.AvailableForLayout(bit, IsEtenKeyboard);
     }
     [ObservableProperty] public partial bool StandaloneTones { get; set; }
     [ObservableProperty] public partial bool CtrlBackslash { get; set; }

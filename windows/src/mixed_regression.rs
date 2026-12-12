@@ -1567,7 +1567,7 @@ fn keys_the_tip_leaves_to_the_app_are_the_ones_the_core_passes() {
                             e.set_half_punct(half_mask).unwrap();
                             e.set_mixed_input(mixed);
                             e.set_upstream_english(english, false, true, true).unwrap();
-                            let idle = IdleKeys { scheme1, eten, idle_symbols, letters: mixed || (english && !eten), half_mask, mcbopomofo };
+                            let idle = IdleKeys { scheme1, eten, idle_symbols, letters: mixed || (english && !eten), half_mask, windows_full_punct_mask: 0, mcbopomofo };
                             for modifiers in [0, MOD_SHIFT] {
                                 for c in "abcdefghijklmnopqrstuvwxyz0123456789`-=[]\\;',./".chars() {
                                     e.reset(ResetMode::Discard);
@@ -1633,4 +1633,41 @@ fn active_span_covers_the_highlighted_character() {
         }
     }
     assert!(failures.is_empty(), "underline missed the highlighted character:\n{}", failures.join("\n"));
+}
+
+#[test]
+fn windows_symbol_width_uses_only_the_enabled_keys() {
+    use shanjie_core::ffi::ShanjieKey;
+    use shanjie_shell::{input::IdleKeys, profile::Document};
+    let lexicon = Arc::new(Lexicon::parse("ㄋㄧˇ 你 -1\n").unwrap());
+    let mut profile = Document::parse("[profile]\ninteraction=windows\n[punctuation]\nwindows_full_punct_mask=8388610\n").unwrap();
+    let mut engine = Engine::with_lexicon(Arc::clone(&lexicon), Layout::Standard);
+    engine.set_key_scheme(1).unwrap();
+    for (enabled, expected) in [(false, "!"), (true, "！"), (false, "!"), (true, "！")] {
+        profile.set("punctuation", "windows_custom_punct", enabled as u32);
+        engine.set_windows_full_punct(profile.windows_full_punct_mask());
+        engine.set_windows_input_options(1 << 28);
+        engine.reset(ResetMode::Discard);
+        assert_eq!(engine.key(Key::ch('1', MOD_SHIFT)).unwrap().preedit, expected);
+        assert_eq!(engine.key(Key::ch('9', MOD_SHIFT)).unwrap().preedit, format!("{expected}("));
+        let bracket = if enabled { "［" } else { "[" };
+        assert_eq!(engine.key(Key::ch('[', 0)).unwrap().preedit, format!("{expected}({bracket}"));
+        assert_eq!(engine.key(Key::new(KeyKind::Enter)).unwrap().commit, format!("{expected}({bracket}"));
+        if enabled {
+            engine.set_windows_input_options(0);
+            let idle = IdleKeys::from_profile(&profile, false);
+            assert!(!idle.passes(ShanjieKey { kind: 1, ch: '1' as u32, modifiers: MOD_SHIFT }));
+            assert!(idle.passes(ShanjieKey { kind: 1, ch: '9' as u32, modifiers: MOD_SHIFT }));
+            assert_eq!(engine.key(Key::ch('1', MOD_SHIFT)).unwrap().commit, "！");
+            assert!(!engine.key(Key::ch('9', MOD_SHIFT)).unwrap().handled);
+        }
+    }
+    let mut eten = Engine::with_lexicon(lexicon, Layout::Eten);
+    eten.set_key_scheme(1).unwrap();
+    eten.set_windows_input_options(1 << 28);
+    eten.set_windows_full_punct((1 << 22) | (1 << 26));
+    for (key, reading) in [('=', "ㄦ"), ('\'', "ㄘ")] {
+        eten.reset(ResetMode::Discard);
+        assert_eq!(eten.key(Key::ch(key, 0)).unwrap().preedit, reading);
+    }
 }
