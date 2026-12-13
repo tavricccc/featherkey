@@ -43,7 +43,7 @@ internal static class SetupVerifier
         try
         {
             // Stable channel (default for a stable build) hides newer nightly and old beta builds; the nightly channel shows only the nightly, and is remembered.
-            body = $"[{Release("0.15.3", false)},{Release("0.15.4-beta.1", true)},{Release("0.15.4-nightly.7", true)}]";
+            body = $"[{Release("0.15.3", false)},{Release("0.15.4-beta.1", true)},{Release("0.15.4-Nightly.7-a1b2c3", true)}]";
             // Installers for the running or an older version, under either name, go; a newer download and other files stay.
             string updates = Path.Combine(data[0], "updates");
             Directory.CreateDirectory(updates);
@@ -58,7 +58,7 @@ internal static class SetupVerifier
                 Check(service.Channel == UpdateChannel.Stable && service.State == UpdateState.UpToDate && service.Choices.Count == 0, "Stable channel offered a beta or nightly build");
                 Check(service.SetChannel(UpdateChannel.Nightly), "Channel could not be switched to nightly");
                 await service.CheckAsync(CancellationToken.None);
-                Check(service.Choices.Count == 1 && service.Latest is { Nightly: true, Version: "0.15.4-nightly.7", Label: "開發版" }, "The nightly channel did not offer only the nightly build");
+                Check(service.Choices.Count == 1 && service.Latest is { Nightly: true, Version: "0.15.4-Nightly.7-a1b2c3", Label: "開發版" }, "The nightly channel did not offer only the nightly build");
                 // Leaving the channel drops its release, so a failed re-check cannot download it.
                 Check(service.SetChannel(UpdateChannel.Stable), "Channel could not be switched back");
                 Check(service.Latest is null && service.Choices.Count == 0 && service.State == UpdateState.Idle, "Switching channel kept the old channel's release");
@@ -88,22 +88,22 @@ internal static class SetupVerifier
             }
             // A manual choice is kept across upgrades.
             File.WriteAllText(Path.Combine(data[0], "update-channel.txt"), "stable");
-            using (var kept = new UpdateService("0.15.4-nightly.8", data[0], uri)) Check(kept.Channel == UpdateChannel.Stable, "A nightly build overrode the manual stable choice");
+            using (var kept = new UpdateService("0.15.4-Nightly.8-123456", data[0], uri)) Check(kept.Channel == UpdateChannel.Stable, "A nightly build overrode the manual stable choice");
             // data[1] has no manual channel choice, so the channel follows the running build.
             Check(!File.Exists(Path.Combine(data[1], "update-channel.txt")), "The second profile already has a channel choice");
-            body = $"[{Release("0.15.4-nightly.7", true)},{Release("0.15.4-nightly.9", true)}]";
-            using (var nightly = new UpdateService("0.15.4-nightly.7", data[1], uri))
+            body = $"[{Release("0.15.4-Nightly.7-a1b2c3", true)},{Release("0.15.4-Nightly.10-d4e5f6", true)}]";
+            using (var nightly = new UpdateService("0.15.4-Nightly.7-a1b2c3", data[1], uri))
             {
                 Check(nightly.Channel == UpdateChannel.Nightly, "A nightly build did not default to the nightly channel");
                 await nightly.CheckAsync(CancellationToken.None);
-                Check(nightly.Latest?.Version == "0.15.4-nightly.9", "A nightly build was not offered the next nightly");
-                body = $"[{Release("0.15.4-nightly.9", true)},{Release("0.15.4", false)}]";
+                Check(nightly.Latest?.Version == "0.15.4-Nightly.10-d4e5f6", "A nightly build was not offered the next nightly");
+                body = $"[{Release("0.15.4-Nightly.10-d4e5f6", true)},{Release("0.15.4", false)}]";
                 await nightly.CheckAsync(CancellationToken.None);
                 Check(nightly.Choices.Count == 1 && nightly.Latest is { Version: "0.15.4", Prerelease: false }, "The stable release did not replace the older nightly");
                 // With both a newer stable release and an even newer nightly, go straight to the nightly; the stable one stays selectable.
-                body = $"[{Release("0.15.4", false)},{Release("0.15.5-nightly.2", true)}]";
+                body = $"[{Release("0.15.4", false)},{Release("0.15.5-Nightly.1-012345", true)}]";
                 await nightly.CheckAsync(CancellationToken.None);
-                Check(nightly.Choices.Count == 2 && nightly.Latest?.Version == "0.15.5-nightly.2", "The nightly channel stopped at the stable release before the newer nightly");
+                Check(nightly.Choices.Count == 2 && nightly.Latest?.Version == "0.15.5-Nightly.1-012345", "The nightly channel stopped at the stable release before the newer nightly");
             }
             using (var stable = new UpdateService("0.15.4", data[1], uri))
                 Check(stable.Channel == UpdateChannel.Nightly, "Updating a nightly build to the stable release left the nightly channel");
@@ -212,12 +212,12 @@ internal static class SetupVerifier
         Check(rejected, "A needed model with an invalid digest was accepted");
 
         // Update ordering: a beta is newer than the stable release before it and older than its own stable release.
-        string[] ascending = ["0.15.3", "0.15.4-beta.1", "0.15.4-beta.2", "0.15.4-beta.10", "0.15.4-nightly.3", "0.15.4-nightly.12", "0.15.4", "0.15.10", "0.16.0"];
+        string[] ascending = ["0.15.3", "0.15.4-beta.1", "0.15.4-beta.2", "0.15.4-beta.10", "0.15.4-Nightly.1-abcdef", "0.15.4-Nightly.2-123456", "0.15.4-nightly.3", "0.15.4-Nightly.3-000000", "0.15.4-Nightly.10-000000", "0.15.4-nightly.12", "0.15.4", "0.15.10", "0.16.0"];
         for (int i = 0; i < ascending.Length; i++)
             for (int j = 0; j < ascending.Length; j++)
                 Check(Math.Sign(UpdateService.Compare(ascending[i], ascending[j])) == Math.Sign(i.CompareTo(j)), $"Version order wrong: {ascending[i]} vs {ascending[j]}");
         var running = UpdateService.RunningVersion();
-        Check(System.Text.RegularExpressions.Regex.IsMatch(running, @"^\d+\.\d+\.\d+(-(beta|nightly)\.\d+)?$"), $"Running version has an unexpected format: {running}");
+        Check(System.Text.RegularExpressions.Regex.IsMatch(running, @"^\d+\.\d+\.\d+(-beta\.\d+|-[Nn]ightly\.\d+(-[0-9a-f]{6})?)?$"), $"Running version has an unexpected format: {running}");
         await CheckUpdateChannels();
         CheckUpdateNotice();
         await CaptureUpdateCard(output);
