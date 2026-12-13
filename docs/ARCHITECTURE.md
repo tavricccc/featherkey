@@ -9,11 +9,12 @@ Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux
 | 位置 | 職責 |
 | --- | --- |
 | `upstream/shanjie` | 固定 commit 的上游子模組，保持乾淨 |
-| `platform/`、`scripts/prepare-*.ps1` | Windows 對核心的擴充；prepare 時套入 `build/core`（產生檔，不手改） |
+| `platform/`、`scripts/prepare-*.ps1` | Windows 對核心的擴充，原鍵混打、英文收尾與注音判讀在 `platform/smart_input/`。prepare 時套入 `build/core`（產生檔，不手改） |
 | `shared/` | 平台無關的共用程式：按鍵決策、設定檔解析與遷移、詞庫合併、模型驗證、核心通訊協定 |
-| `windows/src/tsf/` | COM factory、組字與 edit session、sink、按鍵、候選 UI element、工作列模式按鈕 |
+| `windows/src/tsf/` | COM factory、按鍵、候選 UI element、工作列模式按鈕。`service.rs` 負責啟用與組字提交，`service/` 分管編輯工作階段、生命週期、事件、候選、設定和模式切換 |
 | `windows/src/engine.rs`、`input.rs` | 核心 handle、學習 mutex／epoch、拼音、符號／字碼、聯想與按鍵政策 |
-| `windows/src/candidate.rs`（含 `candidate/raster.rs`）、`native.rs` | DirectWrite 量測與軟體繪製的候選窗、DPI 與工作區定位、中英模式提示、設定通知 |
+| `windows/src/candidate.rs`、`candidate/` | 候選窗狀態、視窗事件、DPI 定位、DirectWrite 量測與排版。`raster/` 負責面板、字形快取和繪製回呼 |
+| `windows/src/native.rs` | 中英模式提示、設定通知 |
 | `windows/src/profile.rs`、`bridge.rs` | 設定範本、原子保存、個人詞庫、給 WinUI 的窄 C ABI |
 | `windows/src/registration.rs`、`installer.rs` | 註冊、校驗、更新與回復、舊版清理、解除安裝 |
 | `ui/` | WinUI 3 設定程式（C#／XAML）、快速設定、模型下載與更新／安裝畫面；資料保存與安裝變更透過原生介面執行 |
@@ -105,6 +106,8 @@ DLL、設定程式、工具與內建模型放在唯一的 `versions/<DLL hash>-<
 安裝與解除安裝畫面是設定程式的 `--setup`／`--uninstall` 模式。安裝包根目錄的 `安裝輕羽注音.exe`（`featherkey-setup`）在解壓後的安裝包旁只負責開啟 `ui\Featherkey.UI.exe --setup`；Release 的 `Featherkey-Windows-Setup-Offline.exe` 是同一個 stub 在檔尾附上整個安裝包，`Featherkey-Windows-Setup.exe` 附上的是去掉內建模型檔的同一份安裝包（`setup_bundle.rs`：檔案依序寫成「路徑、大小、內容」串流，`ui\` 與 `tools\` 排在最前面，每 16 MiB 以系統 cabinet.dll 的 LZMS 壓縮，檔尾記錄長度、這兩個資料夾的大小與 SHA-256）。它先校驗整段內容，不顯示任何對話框，把 `ui\`、`tools\` 解開到 `%TEMP%\ShanjieSetup-<隨機>`，隨即從那裡開啟同一個安裝畫面；其餘檔案等使用者按下安裝（畫面寫出 `setup-extract-go`）才解開，進度寫在同資料夾的 `setup-extract.txt`（`running <已寫> <總量>`、`done` 或 `failed <訊息>`，整檔替換）。按下安裝後先顯示解開進度；接著執行 `featherkey-manager models-needed`，列出安裝包和目前安裝都沒有的內建模型（依 `MODEL-SOURCES.json` 的大小與 SHA-256 比對），下載到 `Models\Assets\<sha256>`，再以 `--models` 交給 manager。manager 依序從安裝包、目前安裝（硬連結）或下載資料夾取得每個檔，放進新版本後在安裝目錄裡重新校驗；安裝成功後畫面刪掉下載的副本。只帶部分內建模型的安裝包會被拒絕。設定程式下載的其他配套放在安裝目錄的 `models\<id>`（更新保留、解除安裝刪除），只由提權的 `featherkey-manager model-add <下載資料夾>` 寫入：它先把檔案複製到只有系統管理員能寫的 `models\.staging`，在那裡校驗後才發布，並依目前版本的 data 建好 `predidx-core.sjpi`；每次更新重建這些索引。`model-remove <id>` 刪除配套，核心仍映射的檔案在下次重新開機時刪除。選用的下載配套比內建配套舊時，設定程式開啟時先問要不要改用內建模型（改用就直接儲存），再問要不要刪掉舊配套；每組內建配套與下載配套只問一次，記在設定檔旁的 `model-offer.txt`。核心與設定先找 `models\`，再找舊版下載到使用者資料夾 `Models\` 的配套。畫面關閉後停止解開並刪除暫存；manager 安裝時仍會依 `SHA256SUMS.txt` 再校驗一次。打包由建置用的 `shanjie-pack` 完成，不放進安裝包。畫面不提權，只是 `featherkey-manager` 的外殼：它以一般權限呼叫 `--elevate install`／`uninstall`，由 manager 自己要求 UAC，安裝後也由 manager 的未提權那一半啟動使用者的核心。提權後的 manager 經 `--progress \.\pipe\ShanjieSetup-<隨機>` 把每個階段寫成一行 JSON，最後一行是結果；管道由畫面建立、只開一個實例，manager 以 SECURITY_IDENTIFICATION 連線，不讓管道端冒用提權身分。`install-status` 唯讀回報已安裝版本與鍵盤配置。「已安裝的應用程式」的解除安裝指向 `Featherkey.UI.exe --uninstall`，它先把 `ui` 與 manager 複製到 `%TEMP%\ShanjieUninstall-<隨機>` 再從那裡執行，結束後刪掉這份暫存。解除安裝直接刪除安裝目錄，剩下的使用中檔案交給 `FeatherkeyCleanup`，也清掉 0.12.1 以前留在 `.deleted_files\<時間戳>-<名稱>` 的副本；選擇移除時個人資料直接刪除。命令列腳本放在安裝包的 `scripts\`，`settings.cmd` 與 `uninstall.cmd` 安裝時複製到安裝目錄。
 
 ## 驗證
+
+`scripts/test.ps1` 統籌測試與報告，`test-plan.psm1` 判定變更範圍，`test-ctest.ps1` 負責 CTest 排程和執行，`test-resources.ps1` 記錄資源用量。`windows/src/mixed_regression/` 依輸入情境分檔，由同一個 Rust 測試模組載入，維持 CTest 使用的完整測試名稱。
 
 ```powershell
 pwsh -File scripts/test.ps1 -Level FAST
