@@ -135,6 +135,23 @@ int wmain(int argc,wchar_t** argv) {
         if(shanjie)press(VK_RETURN);
         expect(L"K書K書T字KaraokeCm3"+row[shanjie?1:0],1007);
         press(VK_RETURN);expect(L"K書K書T字KaraokeCm3"+row[shanjie?1:0],1008);
+        if(shanjie) {
+            // Lowercase runs opened by automatic English detection use the same
+            // completion row as Shift-opened runs, without changing earlier text.
+            for(auto [prefix,word]:{std::pair{L"win",L"windows"},std::pair{L"hyp",L"hyper"}}) {
+                const auto before=store->text;
+                for(auto ch:std::wstring(prefix))press(towupper(ch));
+                expect(before+prefix,1510);
+                const auto completions=candidates();
+                auto hit=std::find_if(completions.begin(),completions.end(),
+                    [&](const auto& item){return _wcsicmp(item.c_str(),word)==0;});
+                require(hit!=completions.end(),1511);
+                press(VK_TAB);
+                for(auto i=completions.begin();i!=hit;++i)press(VK_RIGHT);
+                press(VK_RETURN);expect(before+*hit,1512);
+                press(VK_RETURN);expect(before+*hit,1513);
+            }
+        }
     }else if(scenario==L"digit-navigation"){
         std::wstring committed;
         for(auto digit:std::wstring(L"125890")){

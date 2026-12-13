@@ -58,6 +58,9 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
    if($case[1] -like 'mixed-words*'){
       $text=$text -replace '(?m)^prediction=.*','prediction=1' -replace '(?m)^learning=.*','learning=1'
    }
+   if($case[1] -eq 'mixed-words-shanjie'){
+      $text=$text -replace '(?m)^english_overwrite=.*','english_overwrite=1' -replace '(?m)^english_hint=.*','english_hint=0'
+   }
    if($case[1] -eq 'fullwidth'){
       $text=$text -replace '(?m)^symbols_in_composition=.*','symbols_in_composition=0'
    }

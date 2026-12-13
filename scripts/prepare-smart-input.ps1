@@ -22,6 +22,14 @@ Replace-SmartContract 'return self.revert_keys(Revert::Overwrite, k.ch);' 'retur
 Replace-SmartContract 'if occupied && self.english_overwrite {' 'if occupied && (self.english_overwrite || (self.windows_shifted_boundaries && self.mixed_display_char.is_some_and(|ch| ch.is_ascii_uppercase()) && self.shadow_key.iter().flatten().all(|(ch, _)| ch.is_ascii_uppercase()))) {'
 Replace-SmartContract 'return self.revert_keys(Revert::Order, k.ch);' 'return self.revert_keys(Revert::Order, self.mixed_display_char.unwrap_or(k.ch));'
 Replace-SmartContract 'return self.start_run(k.ch.to_ascii_uppercase());' 'return self.start_run(self.latin_character(k));'
+# Windows also completes lowercase runs after automatic English detection.
+# Keep the original Shift-only rule for the unconfigured upstream engine.
+Replace-SmartContract 'let shift = (1..=ENGLISH_RUN_MAX).contains(&u.len()) && u.bytes().all(|b| b.is_ascii_alphabetic()) && u.as_bytes()[0].is_ascii_uppercase();' @'
+let letters = (1..=ENGLISH_RUN_MAX).contains(&u.len()) && u.bytes().all(|b| b.is_ascii_alphabetic());
+        let complete = letters && ((!self.run_rev && u.as_bytes()[0].is_ascii_uppercase())
+            || (self.windows_shifted_boundaries && u.as_bytes()[0].is_ascii_lowercase()));
+'@
+Replace-SmartContract 'shift && self.predict_on && self.english && !self.run_ascii && !self.run_rev' 'complete && self.predict_on && self.english && !self.run_ascii'
 # Upstream #122 separates explicit ASCII input from automatic English detection.
 Replace-SmartContract '    pub fn reset(&mut self, mode: ResetMode) -> Output {' "    pub fn reset(&mut self, mode: ResetMode) -> Output {`n        if std::mem::take(&mut self.windows_shift_ascii) { self.ascii = false; }"
 Replace-SmartContract '        let word = std::mem::take(&mut self.run);' "        let keep = std::mem::take(&mut self.run_ascii) || self.windows_keep_run_writing();`n        let word = std::mem::take(&mut self.run);"
