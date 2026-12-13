@@ -20,7 +20,7 @@ public partial class SettingsViewModel
             if (!loading && e.PropertyName is not (nameof(Status) or nameof(HasChanges) or nameof(DraftHelp) or nameof(CandidateHelp) or nameof(ModelHelp) or nameof(ModelAdvisories))) HasChanges = true;
         };
     }
-    public void Load() { profile = ProfileStore.Load(); ApplyDocument(true); HasChanges = false; Status = ""; ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards()); }
+    public void Load() { pendingDeleteCustomShuangpin = false; profile = ProfileStore.Load(); ApplyDocument(true); HasChanges = false; Status = ""; ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards()); }
     internal void ApplyInstalledKeyboards(uint mask)
     {
         loading = true;
@@ -217,6 +217,12 @@ public partial class SettingsViewModel
         if (ModelVariant<0 || ModelVariant>=AvailableModels.Count || AddWordSide is < 0 or > 2 || AddWordShortcut is < 0 or > 1 || !double.IsFinite(AddWordInterval) || AddWordInterval is < 200 or > 1000)
             throw new InvalidDataException("請選擇有效的加詞快捷鍵與 200–1000 毫秒間隔。");
         WriteDocument();
+        if (pendingDeleteCustomShuangpin)
+        {
+            if (File.Exists(CustomShuangpinPath)) File.Delete(CustomShuangpinPath);
+            pendingDeleteCustomShuangpin = false;
+            OnPropertyChanged(nameof(HasCustomShuangpin));
+        }
         string dictionary = Interop.Native.Take(Interop.Native.sj_profile_save_dictionary(profile.ToString(), DictionaryText, dictionaryBaseline));
         profile.Set("input", "dictionary", dictionary);
         loading = true;

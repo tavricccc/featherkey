@@ -143,8 +143,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool RawPreedit { get; set; }
     [ObservableProperty] public partial int ShuangpinScheme { get; set; }
     [ObservableProperty] public partial string ShuangpinRevision { get; set; } = "0";
+    private bool pendingDeleteCustomShuangpin;
     public bool IsShuangpin => Keyboard == 5;
-    public bool HasCustomShuangpin => File.Exists(CustomShuangpinPath);
+    public bool HasCustomShuangpin => !pendingDeleteCustomShuangpin && File.Exists(CustomShuangpinPath);
     public static string CustomShuangpinPath => Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, "shuangpin-custom.bin");
     public void ImportShuangpin(byte[] bytes)
     {
@@ -152,11 +153,22 @@ public partial class SettingsViewModel : ObservableObject
         if (Interop.Native.sj_validate_shuangpin(bytes, (nuint)bytes.Length) != 0) throw new InvalidDataException("雙拼方案格式不符，請使用唯音、Fcitx5、Rime 或善解 JSON 檔。");
         Directory.CreateDirectory(Path.GetDirectoryName(CustomShuangpinPath)!);
         File.WriteAllBytes(CustomShuangpinPath, bytes);
+        pendingDeleteCustomShuangpin = false;
         ShuangpinScheme = 2;
         ShuangpinRevision = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
         OnPropertyChanged(nameof(HasCustomShuangpin));
         HasChanges = true;
         Status = "已匯入自訂雙拼方案，按儲存後套用。";
+    }
+    public void ClearCustomShuangpin()
+    {
+        if (!HasCustomShuangpin) return;
+        pendingDeleteCustomShuangpin = true;
+        if (ShuangpinScheme == 2) ShuangpinScheme = 0;
+        ShuangpinRevision = "0";
+        OnPropertyChanged(nameof(HasCustomShuangpin));
+        HasChanges = true;
+        Status = "已標記移除自訂雙拼方案，按儲存後刪除檔案並套用。";
     }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial bool EnterToCursor { get; set; }
     public bool SupportsUpstreamEnglish => Keyboard<2 && IsZhuyin && !AbbreviationEnabled;
