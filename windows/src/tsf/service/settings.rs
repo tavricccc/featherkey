@@ -49,7 +49,9 @@ impl Data {
         let mode_changed = current.get("input", "chinese", "") != old.get("input", "chinese", "");
         let width_changed =
             current.get("input", "full_width", "") != old.get("input", "full_width", "");
-        if rebuild || mode_changed {
+        // Before the initial profile arrives there is no composition to cancel.
+        // Keep the first key and its context in the normal recovery queue.
+        if !self.awaiting_profile.replace(false) && (rebuild || mode_changed) {
             self.cancel()?;
         }
         let prediction_changed =
@@ -163,8 +165,13 @@ impl Data {
         }
         Ok(())
     }
-    pub fn ensure_engine(&self) -> Result<()> {
-        self.prepare_engine()?;
+    pub fn ensure_engine(self: &Rc<Self>) -> Result<()> {
+        if self.awaiting_profile.get() {
+            let prefs = profile::load(&profile::path()).map_err(|_| Error::from_hresult(E_FAIL))?;
+            self.apply_profile(prefs, false, None)?;
+        } else {
+            self.prepare_engine()?;
+        }
         let mut s = self.state.borrow_mut();
         if !s.engine.is_open() {
             // Activation already started the load. An unusually early key joins

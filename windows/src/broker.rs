@@ -375,13 +375,13 @@ pub(crate) fn ready_for_handoff(data: &Path) -> bool {
         })
         .is_ok_and(|reply| reply.ok)
 }
-/// Sandboxed hosts read the profile through the already running core.
-pub(crate) fn remote_profile() -> Option<String> {
-    let data = crate::tsf::binary()?.join("data");
+/// Sandboxed hosts read the profile through the already running core without stalling key retries during warmup.
+pub(crate) fn remote_profile() -> io::Result<Option<String>> {
+    let data = crate::tsf::binary().ok_or_else(|| io::Error::other("Missing DLL path"))?.join("data");
+    let pipe = connect(&data, false, Instant::now())?;
     let deadline = Instant::now() + Duration::from_millis(500);
-    let pipe = connect(&data, false, deadline).ok()?;
-    pipe.send(&Request::Profile, deadline).ok()?;
-    pipe.receive::<Reply>(deadline).ok()?.profile
+    pipe.send(&Request::Profile, deadline)?;
+    Ok(pipe.receive::<Reply>(deadline)?.profile)
 }
 /// The add-word popup waits for these off the input thread; a core that is still starting loads the whole model set
 /// first (about 2 s cold), so they get more time than a key.

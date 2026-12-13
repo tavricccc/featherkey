@@ -19,16 +19,34 @@ int wmain(int argc,wchar_t** argv) {
     require(SUCCEEDED(doc->CreateContext(client,0,store.Get(),&context,&cookie))&&SUCCEEDED(doc->Push(context.Get()))&&SUCCEEDED(thread->SetFocus(doc.Get())),810);
     ComPtr<ITfClientId> ids; thread.As(&ids); TfClientId serviceClient=0; require(SUCCEEDED(ids->GetClientId(ServiceId,&serviceClient)),811);
     ComPtr<ThreadProxy> proxy; proxy.Attach(new ThreadProxy(thread.Get(),true));
+    wchar_t local[32768];GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
+    if(scenario==L"remote-mixed") {
+        // An isolated folder with no listening core simulates SearchHost during startup.
+        require(SetEnvironmentVariableW(L"SHANJIE_TEST_REMOTE_PROFILE",L"1"),835);
+        require(SetEnvironmentVariableW(L"LOCALAPPDATA",(std::wstring(local)+L"\\offline").c_str()),836);
+    }
     require(SUCCEEDED(tip->ActivateEx(proxy.Get(),serviceClient,TF_TMAE_UIELEMENTENABLEDONLY)),812);
     BYTE keyboard[256]{}; require(SetKeyboardState(keyboard),813);
     ComPtr<ITfKeyEventSink> keys; tip.As(&keys);
     auto press=[&](WPARAM vk) {BOOL test=FALSE,eaten=FALSE;require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),vk,0,&test))&&test,814);require(SUCCEEDED(keys->OnKeyDown(context.Get(),vk,0,&eaten))&&eaten,815);};
+    auto wait=[&](auto predicate,int check) {auto until=std::chrono::steady_clock::now()+std::chrono::seconds(6);while(!predicate()){require(std::chrono::steady_clock::now()<until,check);MSG m;while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}Sleep(5);}};
+    if(scenario==L"remote-mixed") {
+        press('E');
+        require(SetEnvironmentVariableW(L"LOCALAPPDATA",local),837);
+        for(auto key:std::wstring(L"NGLISH")) press(key);
+        wait([&]{return store->text==L"english";},838);
+        press('5');press('J');press(VK_OEM_2);press(VK_SPACE);press('J');press('P');press('6');
+        require(store->text==L"english中文",839);
+        press(VK_RETURN);
+        require(store->text==L"english中文" && SUCCEEDED(tip->Deactivate()),840);
+        thread->SetFocus(nullptr);doc->Pop(TF_POPF_ALL);thread->Deactivate();
+        std::puts("PASS remote profile restored mixed English and Chinese including the queued first key");return 0;
+    }
     press('S'); auto original=store->text; require(original==L"ㄋ",816);
     ComPtr<ITfUIElementMgr> ui; thread.As(&ui);
     auto listed=[&] {ComPtr<IEnumTfUIElements> items; ui->EnumUIElements(&items); ComPtr<ITfUIElement> item;ULONG count=0;if(items->Next(1,&item,&count)!=S_OK||!count)return false;ComPtr<ITfCandidateListUIElement> list;UINT total=0;return SUCCEEDED(item.As(&list))&&SUCCEEDED(list->GetCount(&total))&&total>1;};
-    auto wait=[&](auto predicate,int check) {auto until=std::chrono::steady_clock::now()+std::chrono::seconds(6);while(!predicate()){require(std::chrono::steady_clock::now()<until,check);MSG m;while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}Sleep(5);}};
     require(!listed(),817);
-    wchar_t local[32768];GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);auto profile=std::wstring(local)+L"\\Featherkey\\profile.ini";
+    auto profile=std::wstring(local)+L"\\Featherkey\\profile.ini";
     require(WritePrivateProfileStringW(L"engine",L"prediction",L"1",profile.c_str()),818);
     auto refreshStart=std::chrono::steady_clock::now();localNotify(L"Shanjie.ProfileChanged.v2");
     wchar_t fault[32]{};GetEnvironmentVariableW(L"SHANJIE_TEST_FAULT",fault,32);

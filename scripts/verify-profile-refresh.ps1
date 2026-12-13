@@ -1,5 +1,5 @@
 #Requires -Version 7
-param([ValidateSet('x64','x86')][string[]]$Architectures=@('x64','x86'),[ValidateSet('none','before-apply','after-apply','drop-reply','hold-state')][string[]]$Faults=@('none','before-apply','after-apply','drop-reply'),[ValidateSet('normal','queued','latest','escape','focus','deadline')][string[]]$Scenarios=@('normal'),[string]$ResultRoot)
+param([ValidateSet('x64','x86')][string[]]$Architectures=@('x64','x86'),[ValidateSet('none','before-apply','after-apply','drop-reply','hold-state')][string[]]$Faults=@('none','before-apply','after-apply','drop-reply'),[ValidateSet('normal','queued','latest','escape','focus','deadline','remote-mixed')][string[]]$Scenarios=@('normal'),[string]$ResultRoot)
 $ErrorActionPreference='Stop';$root=Split-Path $PSScriptRoot -Parent
 if(!$ResultRoot){$ResultRoot=Join-Path $root ('build/profile-refresh-'+[guid]::NewGuid().ToString('N'))}
 $ResultRoot=[IO.Path]::GetFullPath($ResultRoot);New-Item -ItemType Directory $ResultRoot -Force|Out-Null
@@ -19,6 +19,7 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
     foreach($fault in $Faults){foreach($scenario in $Scenarios){
       $folder=Join-Path $out "$fault-$scenario";if(Test-Path $folder){throw 'Use a fresh result directory for fault isolation'};New-Item -ItemType Directory "$folder/profile/Featherkey" -Force|Out-Null
       $text=(Get-Content "$root/profiles/windows.ini" -Raw) -replace '(?m)^learning=.*','learning=0' -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^upstream_english=.*','upstream_english=0'
+      if($scenario -eq 'remote-mixed'){$text=$text.Replace('mixed_input=0','mixed_input=1')}
       Set-Content "$folder/profile/Featherkey/profile.ini" $text -Encoding utf8NoBOM
       $env:LOCALAPPDATA="$folder/profile";$env:SHANJIE_TEST_PROFILE='1';$env:SHANJIE_HEADLESS='1'
       $env:SHANJIE_TEST_FAULT=if($fault -eq 'none'){$null}else{$fault};$env:SHANJIE_TEST_FAULT_OP='prediction'

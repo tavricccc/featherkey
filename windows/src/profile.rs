@@ -101,15 +101,18 @@ fn learning_folders(folder: &Path) -> [PathBuf; 2] {
 pub fn path() -> PathBuf {
     folder().join("profile.ini")
 }
+pub(crate) fn uses_remote_profile() -> bool {
+    crate::broker::app_container() || (std::env::var("SHANJIE_TEST_PROFILE").as_deref() == Ok("1")
+        && std::env::var("SHANJIE_TEST_REMOTE_PROFILE").as_deref() == Ok("1"))
+}
 pub fn load(path: &Path) -> Result<Document> {
-    // Sandboxed hosts cannot see the user folder (exists() is false there), so the core supplies it.
-    if path == self::path() && crate::broker::app_container() {
-        if let Some(text) = crate::broker::remote_profile() {
-            if let Ok(mut doc) = Document::parse(&text) {
-                doc.migrate();
-                return Ok(doc);
-            }
+    // Only a completed reply can tell a sandboxed host that there is no user profile.
+    if path == self::path() && uses_remote_profile() {
+        if let Some(mut doc) = crate::broker::remote_profile()?.and_then(|text| Document::parse(&text).ok()) {
+            doc.migrate();
+            return Ok(doc);
         }
+        return Document::parse(include_str!("../../profiles/windows.ini"));
     }
     if !path.exists() {
         return Document::parse(include_str!("../../profiles/windows.ini"));
