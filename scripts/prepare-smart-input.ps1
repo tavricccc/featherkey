@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 param([Parameter(Mandatory)][string]$CorePath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -22,14 +22,6 @@ Replace-SmartContract 'return self.revert_keys(Revert::Overwrite, k.ch);' 'retur
 Replace-SmartContract 'if occupied && self.english_overwrite {' 'if occupied && (self.english_overwrite || (self.windows_shifted_boundaries && self.mixed_display_char.is_some_and(|ch| ch.is_ascii_uppercase()) && self.shadow_key.iter().flatten().all(|(ch, _)| ch.is_ascii_uppercase()))) {'
 Replace-SmartContract 'return self.revert_keys(Revert::Order, k.ch);' 'return self.revert_keys(Revert::Order, self.mixed_display_char.unwrap_or(k.ch));'
 Replace-SmartContract 'return self.start_run(k.ch.to_ascii_uppercase());' 'return self.start_run(self.latin_character(k));'
-# Windows also completes lowercase runs after automatic English detection.
-# Keep the original Shift-only rule for the unconfigured upstream engine.
-Replace-SmartContract 'let shift = (1..=ENGLISH_RUN_MAX).contains(&u.len()) && u.bytes().all(|b| b.is_ascii_alphabetic()) && u.as_bytes()[0].is_ascii_uppercase();' @'
-let letters = (1..=ENGLISH_RUN_MAX).contains(&u.len()) && u.bytes().all(|b| b.is_ascii_alphabetic());
-        let complete = letters && ((!self.run_rev && u.as_bytes()[0].is_ascii_uppercase())
-            || (self.windows_shifted_boundaries && u.as_bytes()[0].is_ascii_lowercase()));
-'@
-Replace-SmartContract 'shift && self.predict_on && self.english && !self.run_ascii && !self.run_rev' 'complete && self.predict_on && self.english && !self.run_ascii'
 # Upstream #122 separates explicit ASCII input from automatic English detection.
 Replace-SmartContract '    pub fn reset(&mut self, mode: ResetMode) -> Output {' "    pub fn reset(&mut self, mode: ResetMode) -> Output {`n        if std::mem::take(&mut self.windows_shift_ascii) { self.ascii = false; }"
 Replace-SmartContract '        let word = std::mem::take(&mut self.run);' "        let keep = std::mem::take(&mut self.run_ascii) || self.windows_keep_run_writing();`n        let word = std::mem::take(&mut self.run);"
@@ -60,7 +52,7 @@ Replace-SmartContract $upstreamRunSplit ($upstreamRunSplit + "`n" + @'
         }
 '@.Replace("`r`n","`n").TrimEnd())
 Replace-SmartContract "        self.invalidate();`n        self.clear_left();" "        self.invalidate();`n        self.mixed_raw.clear();`n        self.mixed_explicit_english = false;`n        self.mixed_shifted_end = 0;`n        self.run_shifted.clear();`n        self.mixed_latin = false;`n        self.clear_left();"
-Replace-SmartContract "        } else {`n            self.pending()`n        };" "        } else if self.mixed_input && !self.mixed_raw.is_empty() {`n            self.mixed_raw.clone()`n        } else {`n            self.pending()`n        };"
+Replace-SmartContract "        } else {`n            self.pending()`n        }" "        } else if self.mixed_input && !self.mixed_raw.is_empty() {`n            self.mixed_raw.clone()`n        } else {`n            self.pending()`n        }"
 Replace-SmartContract '        text.push_str(&unfinished);' '        text.push_str(&unfinished); text.push_str(&self.pending_literal);'
 Replace-SmartContract '        Output { handled, commit, preedit, cursor_utf16, candidates, selected, columns, first, total, vertical, english_run_utf16_start, english_run_utf16_len, active_span_utf16_start, active_span_utf16_len }' '        self.mixed_view(Output { handled, commit, preedit, cursor_utf16, candidates, selected, columns, first, total, vertical, english_run_utf16_start, english_run_utf16_len, active_span_utf16_start, active_span_utf16_len })'
 Replace-SmartContract '    pub fn pick(&mut self, index: usize) -> Result<Option<Output>, EngineError> {' "    pub fn pick(&mut self, index: usize) -> Result<Option<Output>, EngineError> {`n        if self.is_mixed_hint() { return Ok(None); }"
@@ -90,7 +82,7 @@ Replace-SmartContract '    fn forget_highlighted(&mut self) -> Result<(), Engine
 # Upstream's Down under key scheme 1 moves the shown item first; the Windows literal items move with the list.
 Replace-SmartContract '        c.alt = std::mem::take(&mut c.alt).into_iter().map(|(k, r)| (if k == j { lo } else if (lo..j).contains(&k) { k + 1 } else { k }, r)).collect();' "        c.alt = std::mem::take(&mut c.alt).into_iter().map(|(k, r)| (if k == j { lo } else if (lo..j).contains(&k) { k + 1 } else { k }, r)).collect();`n        c.literals = std::mem::take(&mut c.literals).into_iter().map(|(k, l)| (if k == j { lo } else if (lo..j).contains(&k) { k + 1 } else { k }, l)).collect();"
 Replace-SmartContract '    list: Vec<(String, usize)>,' "    list: Vec<(String, usize)>,`n    literals: HashMap<usize,WindowsLiteralCandidate>,"
-Replace-SmartContract 'Cands { list, sel: 0, expanded: false, top: 0, vertical, first: 0, ms, win_expand, short: None, alt: HashMap::new(), zh: None, mixed: None, rows: Vec::new(), dalt: None, anchor_start: None }' 'Cands { list, literals: HashMap::new(), sel: 0, expanded: false, top: 0, vertical, first: 0, ms, win_expand, short: None, alt: HashMap::new(), zh: None, mixed: None, rows: Vec::new(), dalt: None, anchor_start: None }'
+Replace-SmartContract 'Cands { list, sel: 0, expanded: false, top: 0, vertical, first: 0, ms, win_expand, short: None, alt: HashMap::new(), zh: None, mixed: None, rows: Vec::new(), dalt: None, anchor_start: None, sym: 0 }' 'Cands { list, literals: HashMap::new(), sel: 0, expanded: false, top: 0, vertical, first: 0, ms, win_expand, short: None, alt: HashMap::new(), zh: None, mixed: None, rows: Vec::new(), dalt: None, anchor_start: None, sym: 0 }'
 # Windows option: a mark typed during an unfinished reading follows that reading instead of dropping it.
 foreach ($insert in @('insert_punct','insert_half_punct')) {
     Replace-SmartContract "    fn $($insert)(&mut self, p: char) -> Result<Output, EngineError> {`n        self.clear_pend();" "    fn $($insert)(&mut self, p: char) -> Result<Output, EngineError> {`n        if self.punctuation_keeps_reading && p != ' ' && self.windows_phonetic_pending() { self.cands = None; self.pending_literal.push(p); return Ok(self.view(true, String::new())); }`n        self.clear_pend();"
@@ -153,7 +145,7 @@ $mixedLegal = @'
     }
 '@
 Replace-DigitsContract "        let s: String = keys.iter().map(|&k| symbol_of_key(k)).collect::<Option<String>>()?;`n        self.has_prefix(&s).then(|| units_of(&s))`n    }" $mixedLegal.Replace("`r`n","`n").TrimEnd()
-Replace-DigitsContract '    pub fn decide(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, reuse: &mut PlainReuse) -> Decision {' "    pub fn decide(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, reuse: &mut PlainReuse) -> Decision {`n        self.decide_mixed(c, emitted, buf, extra, prev_d, closing, complete, reorder, reuse, false)`n    }`n`n    #[allow(clippy::too_many_arguments)]`n    pub fn decide_mixed(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, reuse: &mut PlainReuse, mixed_order: bool) -> Decision {"
+Replace-DigitsContract '    pub fn decide(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, comp: Option<&CompCtx<''_>>, zhuyin_first_d0: bool, reuse: &mut PlainReuse) -> Decision {' "    pub fn decide(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, comp: Option<&CompCtx<'_>>, zhuyin_first_d0: bool, reuse: &mut PlainReuse) -> Decision {`n        self.decide_mixed(c, emitted, buf, extra, prev_d, closing, complete, reorder, comp, zhuyin_first_d0, reuse, false)`n    }`n`n    #[allow(clippy::too_many_arguments)]`n    pub fn decide_mixed(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, comp: Option<&CompCtx<'_>>, zhuyin_first_d0: bool, reuse: &mut PlainReuse, mixed_order: bool) -> Decision {"
 Replace-DigitsContract '                let tu = self.legal.tail_units(&tail);' '                let tu = if mixed_order { self.legal.tail_units_mixed(&tail) } else { self.legal.tail_units(&tail) };'
 Set-Content $digitsFile $digitsContent -Encoding utf8NoBOM
 
@@ -164,7 +156,7 @@ function Replace-DigitLayerContract([string]$old,[string]$new,[int]$expected=1) 
     $script:digitLayerContent = $script:digitLayerContent.Replace($old,$new)
 }
 Replace-DigitLayerContract "    pub reuse_on: bool,`n}" "    pub reuse_on: bool,`n    pub mixed_order: bool,`n}"
-Replace-DigitLayerContract "    pub fn scorer(&self) -> Scorer<'_> {`n        Scorer { table: &self.table, lm: &self.st.lm, idx: self.st.capped.predict_index(&self.st.lm), legal: &self.cache.legal, sums: &self.cache.sums, cfg: self.st.lm.scoring(self.profile) }`n    }" "    pub fn scorer(&self) -> Scorer<'_> {`n        Scorer { table: &self.table, lm: &self.st.lm, idx: self.st.capped.predict_index(&self.st.lm), legal: &self.cache.legal, sums: &self.cache.sums, cfg: self.st.lm.scoring(self.profile) }`n    }`n    #[allow(clippy::too_many_arguments)]`n    pub fn decide(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, reuse: &mut PlainReuse) -> Decision {`n        self.scorer().decide_mixed(c, emitted, buf, extra, prev_d, closing, complete, reorder, reuse, self.mixed_order)`n    }"
+Replace-DigitLayerContract "    pub fn scorer(&self) -> Scorer<'_> {`n        Scorer { table: &self.table, lm: &self.st.lm, idx: self.st.capped.predict_index(&self.st.lm), legal: &self.cache.legal, sums: &self.cache.sums, cfg: self.st.lm.scoring(self.profile) }`n    }" "    pub fn scorer(&self) -> Scorer<'_> {`n        Scorer { table: &self.table, lm: &self.st.lm, idx: self.st.capped.predict_index(&self.st.lm), legal: &self.cache.legal, sums: &self.cache.sums, cfg: self.st.lm.scoring(self.profile) }`n    }`n    #[allow(clippy::too_many_arguments)]`n    pub fn decide(&self, c: &str, emitted: &[char], buf: &[char], extra: Option<char>, prev_d: Option<usize>, closing: bool, complete: bool, reorder: Option<(f64, f64)>, comp: Option<&CompCtx<'_>>, zhuyin_first_d0: bool, reuse: &mut PlainReuse) -> Decision {`n        self.scorer().decide_mixed(c, emitted, buf, extra, prev_d, closing, complete, reorder, comp, zhuyin_first_d0, reuse, self.mixed_order)`n    }"
 Replace-DigitLayerContract 'return Some(DigitEnv { st, table, cache: c, profile: self.profile, reorder, reuse_on: self.digit_reuse });' 'return Some(DigitEnv { st, table, cache: c, profile: self.profile, reorder, reuse_on: self.digit_reuse, mixed_order: self.mixed_input });'
 Replace-DigitLayerContract 'Some(DigitEnv { st, table, cache, profile: self.profile, reorder, reuse_on: self.digit_reuse })' 'Some(DigitEnv { st, table, cache, profile: self.profile, reorder, reuse_on: self.digit_reuse, mixed_order: self.mixed_input })'
 Replace-DigitLayerContract 'env.scorer().decide(' 'env.decide(' 5
@@ -183,7 +175,19 @@ $earlyTone = @'
         let mut flushed = Vec::new();
 '@
 Replace-DigitLayerContract "        run.buf.push(c);`n        let mut flushed = Vec::new();" $earlyTone.Replace("`r`n","`n").TrimEnd()
-Replace-DigitLayerContract 'let Some(mut syl) = body.iter().map(|&k| Layout::Standard.symbol_of(k).map(|x| x.1)).collect::<Option<String>>() else { continue };' 'let Some(mut syl) = (if self.mixed_order_active() { self.mixed_reading_order(&body.iter().collect::<String>(), false) } else { body.iter().map(|&k| Layout::Standard.symbol_of(k).map(|x| x.1)).collect::<Option<String>>() }) else { continue };'
+$digitAltFallback = @'
+            let syl = typed_syl.or_else(|| {
+                self.mixed_order_active()
+                    .then(|| self.mixed_reading_order(&body.iter().collect::<String>(), false))
+                    .flatten()
+                    .map(|mut s| {
+                        s.push(mark);
+                        s
+                    })
+                    .filter(|s| env.cache.legal.has_han_syllable(s))
+            }).or_else(|| {
+'@
+Replace-DigitLayerContract '            let syl = typed_syl.or_else(|| {' $digitAltFallback.Replace("`r`n","`n").TrimEnd()
 Set-Content $digitLayerFile $digitLayerContent -Encoding utf8NoBOM
 
 & "$PSScriptRoot/prepare-english.ps1" | Out-Null

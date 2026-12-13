@@ -9,7 +9,7 @@ foreach ($contract in @('pub fn new_with_personal(', 'pub fn load_lm(', 'pub fn 
 }
 $content = $content.Replace('pub fn new_with_personal(', 'fn new_with_personal_uncached(').Replace('pub fn load_lm(', 'fn load_lm_uncached(').Replace('pub fn load_tinylm(', 'fn load_tinylm_uncached(').Replace('pub fn load_colloquial(', 'fn load_colloquial_uncached(')
 $install = '    fn install_lm(&mut self, lm: Arc<Lm>, shared: Option<&Shared>) -> Result<(), EngineError> {'
-$attach = '                if let Err(e) = attach_predidx(&view, &core, dir, &lm) {'
+$attach = '            None => match load_capped_core(&self.lex.core_view(), dir, &lm, Some(&demote)) {'
 $dataDir = '    data_dir: Option<PathBuf>,'
 $dataDirInit = '            data_dir: None,'
 foreach ($contract in @($install,$attach,$dataDir,$dataDirInit)) {
@@ -23,19 +23,8 @@ $content = $content.Replace($install, @'
 
     fn install_lm_with_index(&mut self, lm: Arc<Lm>, shared: Option<&Shared>, index_dir: Option<&Path>) -> Result<(), EngineError> {
 '@.TrimEnd())
-$content = $content.Replace($attach, @'
-                // A personal core has different word IDs and scores: its own index, mapped from the
-                // personal cache when the core is mapped, else built in memory.
-                let mapped = if !self.windows_personal_lexicon {
-                    match attach_predidx(&view, &core, index_dir.unwrap_or(dir), &lm) {
-                        // An index built for another lexicon, model or derivation (a downloaded set after an
-                        // update) is stale, not damaged: build the tables in memory as without a file.
-                        Err(e) if index_dir.is_some() && windows_stale_index(e) => Ok(()),
-                        other => other,
-                    }
-                } else { windows_attach_personal_index(&view, &core, &lm); Ok(()) };
-                if let Err(e) = mapped {
-'@.TrimEnd())
+$content = $content.Replace($attach, '            None => match self.windows_load_capped_core(dir, index_dir, &lm, Some(&demote)) {')
+$content += "`n" + (Get-Content "$root/platform/resident_predidx_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_windows.rs" -Raw)
 Set-Content $engine $content -Encoding utf8NoBOM
 Add-Content (Join-Path $CorePath 'src/ffi.rs') @'

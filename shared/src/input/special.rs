@@ -231,15 +231,20 @@ impl Special {
                 "backquote_symbols",
                 p.get("profile", "interaction", "windows") == "windows",
             ) {
-                let text = punctuation(k);
+                let mut text = punctuation(k).to_string();
+                if text.is_empty() && k.modifiers & 1 == 0 && ch.is_ascii_digit() {
+                    if let Some(full) = char::from_u32(ch as u32 + 0xfee0) {
+                        text.push(full);
+                    }
+                }
                 if !text.is_empty() {
                     self.clear();
                     return Snapshot {
                         handled: true,
                         // A mapped backquote mark returns to normal composition;
                         // Unicode, Big5 and the symbol grid still commit directly.
-                        preedit: text.into(),
                         cursor: text.encode_utf16().count() as u32,
+                        preedit: text,
                         ..Default::default()
                     };
                 }

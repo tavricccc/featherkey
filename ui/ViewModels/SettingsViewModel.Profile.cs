@@ -46,7 +46,7 @@ public partial class SettingsViewModel
             ModelRevision=profile.Read("engine","model_revision","");
             ModelVariant=Math.Max(0,AvailableModels.ToList().FindIndex(m=>m.Id==ModelId));
             Prediction = profile.Flag("engine", "prediction", Interaction == 1); Demote = profile.Flag("engine", "demote", true); AcgPack = profile.Flag("engine", "acg_pack", true);
-            QuotePack = profile.Flag("engine", "quote_pack", false); ItPack = profile.Flag("engine", "it_pack", true); BeautyPack = profile.Flag("engine", "beauty_pack", true); MemePack = profile.Flag("engine", "meme_pack", true); MedicalPack = profile.Flag("engine", "medical_pack", false); Rerank = profile.Flag("engine", "rerank", true);
+            QuotePack = profile.Flag("engine", "quote_pack", false); ItPack = profile.Flag("engine", "it_pack", true); BeautyPack = profile.Flag("engine", "beauty_pack", true); MemePack = profile.Flag("engine", "meme_pack", true); MedicalPack = profile.Flag("engine", "medical_pack", false); LegalPack = profile.Flag("engine", "legal_pack", false); Rerank = profile.Flag("engine", "rerank", true);
             RerankLevel = Math.Max(0, Array.IndexOf(RerankLevels, profile.Read("engine", "rerank_level", "standard")));
             FuzzyEnEng = profile.Flag("engine", "fuzzy_en_eng", false); FuzzyZhZ = profile.Flag("engine", "fuzzy_zh_z", false);
             FuzzyChC = profile.Flag("engine", "fuzzy_ch_c", false); FuzzyShS = profile.Flag("engine", "fuzzy_sh_s", false);
@@ -69,13 +69,16 @@ public partial class SettingsViewModel
             AnimationMode = Math.Max(0,Array.IndexOf(new[] { "system", "on", "off" },profile.Read("appearance","animation","system")));
             Learning = profile.Flag("input", "learning", false); Associations = profile.Flag("input", "associations", false);
             Alphanumeric = profile.Flag("input", "alphanumeric", Interaction == 0); Keyboard = profile.Number("input", "keyboard", 0);
+            ShuangpinScheme = Math.Clamp(profile.Number("input", "shuangpin_scheme", 0), 0, 2);
+            ShuangpinRevision = profile.Read("input", "shuangpin_revision", "0");
+            OnPropertyChanged(nameof(HasCustomShuangpin));
             MixedTolerance = profile.Flag("input", "mixed_tolerance", false); MixedEnglishWriting = profile.Flag("input", "mixed_english_writing", true); ReadingPanel = profile.Flag("candidates", "reading_panel", false);
             AddWord = profile.Flag("shortcuts", "add_word", true);
             AddWordSide = profile.Number("shortcuts", "add_word_side", 0);
             AddWordShortcut = profile.Number("shortcuts", "add_word_shortcut", 0);
             AddWordInterval = Math.Clamp(profile.Number("shortcuts", "add_word_interval", 450), 200, 1000);
             // One choice; raw-key mixing wins over upstream English, as Document::migrate stores it.
-            MixedMode = profile.Flag("input", "mixed_input", false) ? 1 : profile.Flag("input", "upstream_english", false) ? 2 : 0; EnglishOverwrite = profile.Flag("input", "english_overwrite", false); EnglishReversalGuard = profile.Flag("input", "english_reversal_guard", true);
+            MixedMode = profile.Flag("input", "mixed_input", false) ? 1 : profile.Flag("input", "upstream_english", false) ? 2 : 0; EnglishOverwrite = profile.Flag("input", "english_overwrite", false); EnglishReversalGuard = profile.Flag("input", "english_reversal_guard", true); RawPreedit = profile.Flag("input", "raw_preedit", false);
             EnglishKeyOrder = profile.Flag("input", "english_key_order", true); CjkSpacing = profile.Flag("input", "cjk_spacing", false);
             bool simplified = profile.Flag("input", "simplified_output", false);
             bool pureZhuyin = profile.Flag("input", "zhuyin_only", false);
@@ -161,7 +164,7 @@ public partial class SettingsViewModel
         var apps = string.Join(";", ChatApps.Split([';', ',', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).Select(a => a.ToLowerInvariant()).Distinct());
         if (apps == DefaultChatApps) profile.Remove("engine", "chat_apps"); else profile.Set("engine", "chat_apps", apps);
         foreach (var (section, key, value) in new (string, string, object)[] {
-            ("engine","prediction",Prediction), ("engine","demote",Demote), ("engine","acg_pack",AcgPack), ("engine","quote_pack",QuotePack), ("engine","it_pack",ItPack), ("engine","beauty_pack",BeautyPack), ("engine","meme_pack",MemePack), ("engine","medical_pack",MedicalPack),
+            ("engine","prediction",Prediction), ("engine","demote",Demote), ("engine","acg_pack",AcgPack), ("engine","quote_pack",QuotePack), ("engine","it_pack",ItPack), ("engine","beauty_pack",BeautyPack), ("engine","meme_pack",MemePack), ("engine","medical_pack",MedicalPack), ("engine","legal_pack",LegalPack),
             ("engine","rerank",Rerank), ("engine","fuzzy_en_eng",FuzzyEnEng), ("engine","fuzzy_zh_z",FuzzyZhZ),
             ("engine","fuzzy_ch_c",FuzzyChC), ("engine","fuzzy_sh_s",FuzzyShS), ("engine","fuzzy_adjacent",FuzzyAdjacent),
             ("engine","fuzzy_one_sym",FuzzyOneSym),
@@ -173,11 +176,11 @@ public partial class SettingsViewModel
             ("input","mixed_tolerance",MixedTolerance), ("input","mixed_english_writing",MixedEnglishWriting), ("candidates","reading_panel",ReadingPanel),
             ("shortcuts","add_word",AddWord), ("shortcuts","add_word_side",AddWordSide),
             ("shortcuts","add_word_shortcut",AddWordShortcut), ("shortcuts","add_word_interval",(int)AddWordInterval),
-            ("input","mixed_input",MixedMode == 1), ("input","upstream_english",MixedMode == 2), ("input","english_overwrite",EnglishOverwrite), ("input","english_key_order",EnglishKeyOrder), ("input","english_reversal_guard",EnglishReversalGuard), ("input","cjk_spacing",CjkSpacing),
+            ("input","mixed_input",MixedMode == 1), ("input","upstream_english",MixedMode == 2), ("input","english_overwrite",EnglishOverwrite), ("input","english_key_order",EnglishKeyOrder), ("input","english_reversal_guard",EnglishReversalGuard), ("input","raw_preedit",RawPreedit), ("input","cjk_spacing",CjkSpacing),
             ("input","simplified_output",textOutput == TextOutput.Simplified),
             ("input","root_lookup_reverse",RootLookupReverse), ("input","root_lookup_forward",RootLookupForward), ("input","root_lookup_quick",RootLookupCode == 1),
             ("input","punctuation_keeps_reading",PunctuationKeepsReading),
-            ("input","learning",Learning), ("input","associations",Associations), ("input","alphanumeric",Alphanumeric), ("input","keyboard",Keyboard), ("input","context",UseContext),
+            ("input","learning",Learning), ("input","associations",Associations), ("input","alphanumeric",Alphanumeric), ("input","keyboard",Keyboard), ("input","shuangpin_scheme",ShuangpinScheme), ("input","shuangpin_revision",ShuangpinRevision), ("input","context",UseContext),
             ("input","standalone_tones",StandaloneTones),
             ("input","space_inputs_zhuyin",SpaceInputsZhuyin), ("candidates","reading_item",ReadingItem),
             ("input","zhuyin_only",ZhuyinOnly),
@@ -207,7 +210,7 @@ public partial class SettingsViewModel
     public void ResetHalfPunctuation() => SetHalfPunctMask(HalfPunctDefaultMask);
     public void Save()
     {
-        if (Keyboard is < 0 or > 4 || MixedMode is < 0 or > 2 || RerankLevel is < 0 or > 2 || Ranking is < 0 or > 2 || !double.IsFinite(FontSize) || FontSize is < 14 or > 32 || FontChoice < 0 || FontChoice >= FontChoices.Count)
+        if (Keyboard is < 0 or > 6 || ShuangpinScheme is < 0 or > 2 || MixedMode is < 0 or > 2 || RerankLevel is < 0 or > 2 || Ranking is < 0 or > 2 || !double.IsFinite(FontSize) || FontSize is < 14 or > 32 || FontChoice < 0 || FontChoice >= FontChoices.Count)
             throw new InvalidDataException("請選擇有效的操作選項與 14–32 的候選文字大小。");
         if (Keyboard == 1 && !StandardInstalled || Keyboard == 2 && !EtenInstalled)
             throw new InvalidDataException("此鍵盤配置尚未安裝，請選擇可用配置。");

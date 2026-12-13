@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 # The runtime data besides the models, the same files upstream's build-app.sh puts in the app.
 param([string]$Output = 'dist/data', [string]$Licenses = "$Output/LICENSES")
 $ErrorActionPreference = 'Stop'
@@ -27,7 +27,7 @@ $outputPaths = @("$Output/packs",$Licenses,"$Output/$($builtin.folder)/$compiled
 $inputPaths = @(
     'UPSTREAM.json','MODEL-SOURCES.json','scripts/prepare-data.ps1','scripts/export-upstream.ps1',
     'data/pinyin-map.tsv','data/README.md','LICENSES',
-    'upstream/shanjie/scripts/build-app.sh','upstream/shanjie/tools/build_english_words.py',
+    'upstream/shanjie/scripts/cc-by-sa-4.0-attribution.txt.in','upstream/shanjie/scripts/bundled-data.txt',
     'build/core/src/lexbin.rs','build/core/src/lib.rs','build/core/src/engine.rs',
     'build/core/src/eval.rs','build/core/src/tone3.rs','build/core/src/map_lexicon.rs',
     'build/core/src/mmap.rs','build/core/Cargo.toml',
@@ -46,7 +46,7 @@ try {
     }
 
     $exportRoot = Join-Path $root "build/upstream-data/$pin"
-    $exportPaths = @('data/lexicon','data/packs','LICENSES','scripts/build-app.sh')
+    $exportPaths = @('data/lexicon','data/packs','LICENSES','scripts/cc-by-sa-4.0-attribution.txt.in')
     $exportKey = Get-ContentFingerprint -Root $root -Paths (@('UPSTREAM.json','scripts/export-upstream.ps1') + $upstreamLexiconBackports) -Values (@($pin) + $exportPaths)
     $exportManifest = Join-Path $exportRoot '.source-cache.json'
     if (!(Test-ContentCache -Root $exportRoot -ManifestPath $exportManifest -Key $exportKey -Paths $exportPaths)) {
@@ -78,26 +78,24 @@ try {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
         Copy-Item "$exportRoot/data/packs/quotes-add.tsv","$exportRoot/data/packs/quotes.json" "$data/packs" -Force
-        # Off until chosen, but always shipped as upstream's app bundles it, with the pack's own word-boost table.
-        Copy-Item "$exportRoot/data/packs/medical-add.tsv","$exportRoot/data/packs/medical-boost.tsv","$exportRoot/data/packs/medical-sources.tsv","$exportRoot/data/packs/medical.json" "$data/packs" -Force
+        # Off until chosen, but always shipped as upstream's app bundles them, with boost and protect tables.
+        foreach ($pack in @('medical','legal')) {
+            Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-boost.tsv","$exportRoot/data/packs/$pack-protect.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
+        }
         # The English list of Windows mixed input is compiled into the core; its notices live in this repo since upstream 0.6.1 dropped the list.
         Copy-Item "$upstream/LICENSE","$exportRoot/LICENSES/*","$root/LICENSES/windows-models.md","$root/LICENSES/mode-icons.md","$root/LICENSES/english-words-attribution.txt","$root/LICENSES/SCOWL.txt","$root/LICENSES/SymSpell-MIT.txt" $licenseDir -Force
         Copy-Item "$root/data/README.md" (Join-Path $licenseDir 'pinyin-data.md') -Force
         Copy-Item "$root/LICENSES/chinese-output-data.md","$root/LICENSES/OpenCC-LICENSE.txt","$root/LICENSES/ChiaKey-LICENSE.txt" $licenseDir -Force
         Copy-Item "$root/LICENSES/character-roots-data.md" $licenseDir -Force
-        # The two notices upstream's build-app.sh writes into the app, taken from that script so they follow it.
-        $buildApp = [IO.File]::ReadAllText("$exportRoot/scripts/build-app.sh").Replace("`r`n","`n")
-        $symspell = [regex]::Match([IO.File]::ReadAllText("$upstream/tools/build_english_words.py"), '(?m)^SYMSPELL_COMMIT = "([0-9a-f]{40})"').Groups[1].Value
-        foreach ($notice in @('CC-BY-SA-4.0-attribution.txt')) {
-            $match = [regex]::Match($buildApp, "(?ms)^cat > `"\`$RES/LICENSES/$([regex]::Escape($notice))`" <<'?EOF'?`n(.*?)`nEOF`n")
-            $text = $match.Groups[1].Value.Replace('$EN_COMMIT', $symspell)
-            if (!$match.Success -or !$symspell -or $text.Contains('$')) { throw "Upstream notice changed: $notice" }
-            [IO.File]::WriteAllText((Join-Path $licenseDir $notice), "$text`n", [Text.UTF8Encoding]::new($false))
+        # Upstream attribution template (scripts/attribution.sh): expand @name-suggestion-index-BSD-3-Clause.txt@.
+        $template = [IO.File]::ReadAllText("$exportRoot/scripts/cc-by-sa-4.0-attribution.txt.in").Replace("`r`n","`n")
+        $nsi = [IO.File]::ReadAllText("$exportRoot/LICENSES/name-suggestion-index-BSD-3-Clause.txt").Replace("`r`n","`n").TrimEnd("`n")
+        $marker = '@name-suggestion-index-BSD-3-Clause.txt@'
+        if ([regex]::Matches($template, "(?m)^$([regex]::Escape($marker))$").Count -ne 1) {
+            throw 'Upstream notice changed: cc-by-sa-4.0-attribution.txt.in marker'
         }
-        # The medical pack's attribution paragraph, which upstream appends to the same notice.
-        $medical = [regex]::Match($buildApp, "(?ms)^cat >> `"\`$RES/LICENSES/CC-BY-SA-4\.0-attribution\.txt`" <<'EOF'`n(.*?)`nEOF`n")
-        if (!$medical.Success -or !$medical.Groups[1].Value.Contains('packs/medical-add.tsv')) { throw 'Upstream notice changed: medical pack attribution' }
-        [IO.File]::AppendAllText((Join-Path $licenseDir 'CC-BY-SA-4.0-attribution.txt'), "$($medical.Groups[1].Value)`n", [Text.UTF8Encoding]::new($false))
+        $noticeText = [regex]::Replace($template, "(?m)^$([regex]::Escape($marker))$", { $nsi })
+        [IO.File]::WriteAllText((Join-Path $licenseDir 'CC-BY-SA-4.0-attribution.txt'), $noticeText, [Text.UTF8Encoding]::new($false))
         # The per-source attribution of 常談 ships beside the licenses, as upstream's app does.
         Copy-Item -LiteralPath $attribution -Destination $licenseDir -Force
     }

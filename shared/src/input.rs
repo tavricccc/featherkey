@@ -133,7 +133,7 @@ impl IdleKeys {
         }
         match k.modifiers {
             0 if self.eten && "56".contains(ch) => !self.letters,
-            0 => self.scheme1 && !self.idle_symbols && if self.eten { "`[]\\" } else { "`=[]\\'" }.contains(ch),
+            0 => self.scheme1 && !self.idle_symbols && if self.eten { "[]\\" } else { "=[]\\'" }.contains(ch),
             1 if ch.is_ascii_lowercase() => !self.letters,
             1 if self.scheme1 => !self.idle_symbols,
             // Scheme 0 types the other Shift symbols as Chinese punctuation, or half-width when their bit is set.

@@ -17,14 +17,15 @@ Replace-Contract '    punct: HashMap<char, Vec<String>>,' "    punct: HashMap<ch
 Replace-Contract '            punct: default_punct(),' "            punct: default_punct(),`n            windows_punct_enabled: false,`n            windows_idle_symbols: false,`n            windows_full_punct_mask: 0,"
 # Use the original symbol keys and rules, changing only the width of the matched literal.
 $oldWindowsSymbol = @'
-    /// Key scheme 1 rule 2m: all 21 Shift+<symbol> keys and 6 plain non-Zhuyin/non-tone symbol keys produce half-width ASCII.
+    /// Key scheme 1 rule 2m: all 21 Shift+<symbol> keys and 5 plain non-Zhuyin/non-tone symbol keys (`[ ] \ ' =`) produce half-width ASCII.
+    /// Plain backtick (`` ` ``) is handled by rule 2b (leader key) instead.
     pub(super) fn ms_punct_of(&self, ch: char, m: u32, is_char: bool) -> Option<char> {
         if !is_char {
             return None;
         }
         if m == MOD_SHIFT {
             HALF_PUNCT_SHIFT.iter().find(|e| e.keycap == ch).map(|e| e.ascii)
-        } else if m == 0 && !self.is_zhuyin_or_tone(ch) {
+        } else if m == 0 && ch != '`' && !self.is_zhuyin_or_tone(ch) {
             HALF_PUNCT_PLAIN.iter().find(|e| e.keycap == ch).map(|e| e.ascii)
         } else {
             None
@@ -33,13 +34,14 @@ $oldWindowsSymbol = @'
 '@
 $windowsSymbol = @'
     /// Key scheme 1 rule 2m: symbol keys default to ASCII. The Windows mask can widen them in Chinese mode.
+    /// Plain backtick (`` ` ``) is handled by rule 2b (leader key) instead.
     pub(super) fn ms_punct_of(&self, ch: char, m: u32, is_char: bool) -> Option<char> {
         if !is_char {
             return None;
         }
         let entry = if m == MOD_SHIFT {
             HALF_PUNCT_SHIFT.iter().find(|e| e.keycap == ch)
-        } else if m == 0 && !self.is_zhuyin_or_tone(ch) {
+        } else if m == 0 && ch != '`' && !self.is_zhuyin_or_tone(ch) {
             HALF_PUNCT_PLAIN.iter().find(|e| e.keycap == ch)
         } else {
             None

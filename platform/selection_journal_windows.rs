@@ -27,20 +27,40 @@ impl Learner {
                 WindowsLearningUndo::Appended => self.remove_at(vec![self.records.len() - 1]),
                 WindowsLearningUndo::Removed(i, record) => {
                     let last = self.records.len();
-                    let key = reading_key(&record.reading);
+                    let key = record.reading.clone();
+                    let ctx = record.context.clone();
                     self.new_count += (record.context == NEWWORD) as usize;
                     if i == last {
                         self.records.push(record);
                     } else {
                         let moved = std::mem::replace(&mut self.records[i], record);
-                        let bucket = self.index.get_mut(&reading_key(&moved.reading)).expect("indexed");
+                        let bucket = self.index.get_mut(moved.reading.as_slice()).expect("indexed");
                         *bucket.iter_mut().find(|j| **j == i).expect("indexed") = last;
+                        if moved.context == SENTINEL {
+                            if let Some(slot) = self.sentence_end.iter_mut().find(|j| **j == i) {
+                                *slot = last;
+                            }
+                        } else if let Some(ch) = moved.context.chars().last() {
+                            if let Some(list) = self.by_last_han.get_mut(&ch) {
+                                if let Some(slot) = list.iter_mut().find(|j| **j == i) {
+                                    *slot = last;
+                                }
+                            }
+                        }
                         self.records.push(moved);
                     }
-                    self.index.entry(key).or_default().push(i);
+                    let bucket = self.index.entry(key.clone()).or_default();
+                    if bucket.is_empty() {
+                        if let Some(firsts) = reading_firsts(&key) {
+                            self.by_first.entry(firsts).or_default().push(key);
+                        }
+                    }
+                    bucket.push(i);
+                    push_ctx_idx(&mut self.sentence_end, &mut self.by_last_han, &ctx, i);
                 }
             }
         }
+        self.gen = self.gen.wrapping_add(1);
         true
     }
 }
@@ -57,13 +77,14 @@ mod windows_selection_journal_tests {
         }).collect();
         let mut learner = Learner::from_records(records);
         let before = learner.records.clone();
-        let bucket = learner.index["ㄋㄧˇ"].as_ptr();
+        let key = vec!["ㄋㄧˇ".to_string()];
+        let bucket = learner.index[&key].as_ptr();
         learner.windows_begin_preview();
         learner.teach("字字", &["ㄋㄧˇ".into()], "你", "妳", 20_000);
         assert!((1..=3).contains(&learner.windows_undo.as_ref().unwrap().len()));
         learner.windows_rollback_preview();
         assert!(learner.records == before);
-        assert_eq!(learner.index["ㄋㄧˇ"].as_ptr(), bucket, "rollback must not rebuild the index");
+        assert_eq!(learner.index[&key].as_ptr(), bucket, "rollback must not rebuild the index");
         assert!(!learner.windows_rollback_preview());
     }
 

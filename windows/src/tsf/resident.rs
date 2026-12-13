@@ -45,7 +45,7 @@ impl Config {
         if std::env::var("SHANJIE_TEST_PROFILE").as_deref() == Ok("1")
             && std::env::var("SHANJIE_TEST_PRED_ASYNC").as_deref() == Ok("1")
         { engine.perform(Op::PredictionAsync(true))?; }
-        let pinyin = if self.keyboard >= 3 {
+        let pinyin = if matches!(self.keyboard, 3 | 4) {
             Pinyin::load(&self.data, self.keyboard == 4).ok()?
         } else {
             Pinyin::default()

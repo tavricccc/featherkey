@@ -48,7 +48,8 @@
                         <TextBlock Style="{StaticResource SjNote}" Text="預設只改按鍵、選字與預測，按儲存後才套用。詞句偏好、模型、詞包、語意校正、模糊輸入、自動空格、詞庫、學習、鍵盤配置與外觀會保留；匯出的檔案也不包含這些內容，可以放心分享。"/>
                         <TextBlock Text="輸入" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
-                            <controls:SettingRow Label="鍵盤配置"><ComboBox x:Name="KeyboardSelector" SelectedIndex="{x:Bind Vm.Keyboard, Mode=TwoWay}"><ComboBoxItem Content="跟隨已安裝的 Windows 配置"/><ComboBoxItem x:Name="StandardKeyboardOption" Content="標準注音" IsEnabled="{x:Bind Vm.StandardInstalled, Mode=OneWay}"/><ComboBoxItem x:Name="EtenKeyboardOption" Content="倚天注音" IsEnabled="{x:Bind Vm.EtenInstalled, Mode=OneWay}"/><ComboBoxItem Content="漢語拼音"/><ComboBoxItem Content="臺灣拼音（通用拼音）"/></ComboBox></controls:SettingRow>
+                            <controls:SettingRow Label="鍵盤配置"><ComboBox x:Name="KeyboardSelector" SelectedIndex="{x:Bind Vm.Keyboard, Mode=TwoWay}"><ComboBoxItem Content="跟隨已安裝的 Windows 配置"/><ComboBoxItem x:Name="StandardKeyboardOption" Content="標準注音" IsEnabled="{x:Bind Vm.StandardInstalled, Mode=OneWay}"/><ComboBoxItem x:Name="EtenKeyboardOption" Content="倚天注音" IsEnabled="{x:Bind Vm.EtenInstalled, Mode=OneWay}"/><ComboBoxItem Content="漢語拼音"/><ComboBoxItem Content="臺灣拼音（通用拼音）"/><ComboBoxItem Content="雙拼"/><ComboBoxItem Content="漢語拼音（無聲調連打）"/></ComboBox></controls:SettingRow>
+                            <controls:SettingRow Label="雙拼方案" Description="內建微軟與國標雙拼；其他方案（含小鶴）可匯入 64 KB 以內的唯音、Fcitx5、Rime 或善解 JSON。" Visibility="{x:Bind Vm.IsShuangpin, Mode=OneWay}"><StackPanel Orientation="Horizontal" Spacing="8"><ComboBox SelectedIndex="{x:Bind Vm.ShuangpinScheme, Mode=TwoWay}"><ComboBoxItem Content="微軟雙拼"/><ComboBoxItem Content="國標雙拼"/><ComboBoxItem Content="自訂方案" IsEnabled="{x:Bind Vm.HasCustomShuangpin, Mode=OneWay}"/></ComboBox><Button Content="匯入方案…" Click="ImportShuangpin"/></StackPanel></controls:SettingRow>
                         </controls:SettingCard>
                         <TextBlock Text="{x:Bind Vm.InstalledKeyboardHelp, Mode=OneWay}" Style="{StaticResource SjNote}"/>
                         <controls:SettingCard>
@@ -86,9 +87,10 @@
                         </controls:SettingCard>
                         <TextBlock Style="{StaticResource SjNote}" Text="{x:Bind Vm.MixedModeNote, Mode=OneTime}"/>
                         <controls:SettingCard>
-                            <controls:SettingToggle Label="重打同一個位置算英文" Description="只對事後判斷有效：ok、rust、gta6 這類字要靠它。開了之後，用重打同一個位置來改錯的注音也會變成英文（馬上按 Esc 變回注音）。" IsEnabled="{x:Bind Vm.UsesUpstreamEnglish, Mode=OneWay}" IsOn="{x:Bind Vm.EnglishOverwrite, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="重複打同一個位置算英文" Description="只對事後判斷有效：ok、rust、gta6 這類字要靠它。開了之後，用重複打同一個位置來改錯的注音也會變成英文（馬上按 Esc 變回注音）。" IsEnabled="{x:Bind Vm.UsesUpstreamEnglish, Mode=OneWay}" IsOn="{x:Bind Vm.EnglishOverwrite, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="依按鍵順序判斷英文" Description="只對事後判斷有效：打了聲調鍵才發現音節不存在時，整段變成英文（馬上按 Esc 變回注音）；「快打時鍵序顛倒不當英文」關著時，注音鍵沒照順序也會變成英文。" IsEnabled="{x:Bind Vm.UsesUpstreamEnglish, Mode=OneWay}" IsOn="{x:Bind Vm.EnglishKeyOrder, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="快打時鍵序顛倒不當英文" Description="只對事後判斷有效：同一個字的注音鍵先後顛倒（例如 ㄍㄜˋ 打成 ㄜㄍˋ）照注音處理。關掉而且「依按鍵順序判斷英文」開著時，ls、mv 這類字不用按 Shift，但快打容易誤觸。" IsEnabled="{x:Bind Vm.UsesUpstreamEnglish, Mode=OneWay}" IsOn="{x:Bind Vm.EnglishReversalGuard, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="未完成音節顯示原始按鍵" Description="只對事後判斷有效：還沒打完的注音先顯示原本的鍵，不顯示注音；僅標準注音、可省略韻母關閉時生效，預設關閉。" IsEnabled="{x:Bind Vm.UsesUpstreamEnglish, Mode=OneWay}" IsOn="{x:Bind Vm.RawPreedit, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="混打相鄰重複鍵容錯" Description="{x:Bind Vm.MixedToleranceHelp, Mode=OneTime}" IsEnabled="{x:Bind Vm.IsZhuyin, Mode=OneWay}" IsOn="{x:Bind Vm.MixedTolerance, Mode=TwoWay}"/>
                             <controls:SettingToggle x:Name="MixedEnglishWritingToggle" Label="原鍵混打套用英文正式拼寫" Description="{x:Bind Vm.MixedEnglishWritingHelp, Mode=OneTime}" IsEnabled="{x:Bind Vm.UsesRawKeyMixing, Mode=OneWay}" IsOn="{x:Bind Vm.MixedEnglishWriting, Mode=TwoWay}"/>
                         </controls:SettingCard>
@@ -252,7 +254,8 @@
                             <controls:SettingToggle Label="資訊與 AI 詞" Description="約一千個程式、軟體與 AI 相關的詞；變更會重新載入核心。" IsOn="{x:Bind Vm.ItPack, Mode=TwoWay}"/>
                             <controls:SettingToggle x:Name="BeautyPackToggle" Label="美妝與保養詞" Description="539 個保養、彩妝、香水與美髮相關詞，預設開啟；變更會重新載入核心。" IsOn="{x:Bind Vm.BeautyPack, Mode=TwoWay}"/>
                             <controls:SettingToggle x:Name="MemePackToggle" Label="迷因與直播用語" Description="139 個迷因、網路及直播用語，預設開啟；變更會重新載入核心。" IsOn="{x:Bind Vm.MemePack, Mode=TwoWay}"/>
-                            <controls:SettingToggle Label="醫學與藥品詞" Description="1,220 個醫學、藥品與醫療院所相關詞，預設關閉；變更會重新載入核心。" IsOn="{x:Bind Vm.MedicalPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="醫學與藥品詞" Description="17,294 個醫學、藥品與醫療院所相關詞，預設關閉；變更會重新載入核心。" IsOn="{x:Bind Vm.MedicalPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="法律與法規詞" Description="669 個法律、法規與常見法律用語，預設關閉；變更會重新載入核心。" IsOn="{x:Bind Vm.LegalPack, Mode=TwoWay}"/>
                         </controls:SettingCard>
                         <TextBlock Text="模糊輸入" Style="{StaticResource SjGroupTitle}"/>
                         <TextBlock Style="{StaticResource SjNote}" Text="勾選的注音互相通用，例如開啟 ㄣ／ㄥ 後打 ㄅㄣ 也找得到 ㄅㄥ 的詞。變調與口語讀音預設開啟，其餘預設關閉；變更會重新載入核心。"/>

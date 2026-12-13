@@ -18,58 +18,6 @@ fn count_windows_load(model: bool) {
         loads.set(if model { (lex, lm + 1) } else { (lex + 1, lm) });
     });
 }
-/// The refusals of a model folder's `predidx-core.sjpi` that mean it was built for other inputs (another lexicon,
-/// model, capping or derivation), which an app update causes; a damaged file is still a failed load.
-fn windows_stale_index(error: crate::predidx::PredidxError) -> bool {
-    use crate::predidx::PredidxError::*;
-    matches!(error, DeriveVersion | UnseenCeil | ZeroLexHash | LexHash | LmHash | CapBits)
-}
-/// Builds `predidx-core.sjpi` beside `model` once per process on a background thread, replacing the file
-/// atomically; the next load maps it. Failures leave the in-memory tables, as before.
-fn windows_refresh_index(data: &std::path::Path, model: &std::path::Path) {
-    static STARTED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
-    let index = model.with_file_name(crate::predidx::FILE);
-    {
-        let Ok(mut started) = STARTED.lock() else { return };
-        if started.contains(&index) {
-            return;
-        }
-        started.push(index.clone());
-    }
-    let (data, model) = (data.to_owned(), model.to_owned());
-    let _ = std::thread::Builder::new().name("Featherkey prediction index".into()).spawn(move || {
-        if let Ok(image) = crate::predidx::build_image(&data, &model) {
-            let _ = crate::lexbin::write_atomic(&index, &image);
-        }
-    });
-}
-/// Gives a mapped personal core's capped core its prediction index from the personal cache, writing the file first when
-/// it is missing or was built for another model or capping. Any failure leaves the index to be built in memory, as for a
-/// core built from the text.
-fn windows_attach_personal_index(view: &Lexicon, capped: &crate::lm::CappedCore, lm: &Lm) {
-    let Some(path) = crate::windows_personal_index_path(view, lm.sha256()) else { return };
-    let base = Arc::new(view.core_view());
-    let open = || crate::predidx::open(&path, base.clone(), lm, capped);
-    let index = match open() {
-        Ok(index) => index,
-        Err(_) => {
-            let bind = crate::predidx::Bind::of(&base, lm, capped);
-            let image = crate::predidx::encode(&capped.index_core(base.clone(), lm), &bind, crate::predidx::TOOL);
-            if crate::lexbin::write_atomic(&path, &image).is_err() {
-                return;
-            }
-            drop(image);
-            match open() {
-                Ok(index) => index,
-                Err(_) => {
-                    let _ = std::fs::remove_file(&path);
-                    return;
-                }
-            }
-        }
-    };
-    capped.set_index(index);
-}
 /// (lexicon, model) loads made by the current thread.
 #[cfg(test)]
 fn thread_loads() -> (u64, u64) {
@@ -799,9 +747,14 @@ fn core_resource_stamp(data: &Path, personal: Option<&Path>) -> Result<FileStamp
         Ok(_) => {
             // Identify real targets as well as the lookup paths. A development
             // symlink can be retargeted while its former target is still mapped.
-            let targets = crate::lexbin::SOURCES.into_iter().chain([LEXICON_BIN_FILE])
-                .map(|name| data.join(name).canonicalize().map_err(|_| EngineError::LoadFailed))
-                .collect::<Result<Vec<_>, _>>()?;
+            let mut targets = Vec::new();
+            for (i, name) in crate::lexbin::SOURCES.into_iter().enumerate() {
+                let p = data.join(name);
+                if i < crate::lexbin::REQUIRED_SOURCES || p.exists() {
+                    targets.push(p.canonicalize().map_err(|_| EngineError::LoadFailed)?);
+                }
+            }
+            targets.push(image.canonicalize().map_err(|_| EngineError::LoadFailed)?);
             stamp.extend(stamp_files(targets)?);
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
@@ -965,6 +918,10 @@ impl Engine {
     fn load_lm_with_shared(&mut self, path: &Path, shared: Option<&Shared>) -> Result<(), EngineError> {
         self.catch_up_pred();
         self.predidx_error = None;
+        self.lmidx_error = None;
+        if self.data_dir.is_none() {
+            return Err(EngineError::LoadFailed);
+        }
         // Models under other names (test fixtures) are not shared.
         if path.extension().is_none_or(|x| x != "sjlm") {
             return self.load_lm_uncached(path);
@@ -982,11 +939,13 @@ impl Engine {
         // The lexicon stamp only tracks metadata. Include the checked boost
         // content so a same-size update cannot reuse a stale capped table.
         let boost_sha = self.word_boost.as_ref().map(|table| table.sha256().to_owned());
+        let other = if self.profile == Profile::Chat { Profile::Formal } else { Profile::Chat };
         {
             let mut cache = SESSION_MODEL_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
             cache.retain(|(_, lex, lm, capped, _)| lex.strong_count() > 0 && lm.strong_count() > 0 && capped.strong_count() > 0);
-            if let Some(index) = cache.iter().position(|((key, sha), lex, _, _, _)| {
+            if let Some(index) = cache.iter().position(|((key, sha), lex, lm, _, _)| {
                 key == &stamp && sha == &boost_sha && lex.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &self.lex))
+                    && lm.upgrade().is_some_and(|l| !l.tri_loaded(other))
             }) {
                 let entry = cache.remove(index);
                 if let (Some(lm), Some(capped)) = (entry.2.upgrade(), entry.3.upgrade()) {
@@ -1012,7 +971,7 @@ impl Engine {
             let cached_lm = {
                 let mut cache = LM_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
                 cache.retain(|(_, lm)| lm.strong_count() > 0);
-                cache.iter().position(|(key, _)| key == &lm_stamp).and_then(|index| {
+                cache.iter().position(|(key, lm)| key == &lm_stamp && lm.upgrade().is_some_and(|l| !l.tri_loaded(other))).and_then(|index| {
                     let entry = cache.remove(index);
                     let upgraded = entry.1.upgrade();
                     if upgraded.is_some() {
@@ -1026,10 +985,15 @@ impl Engine {
             } else {
                 // A model without a class table beside it loads without the class term, as before (fixtures, user packages).
                 // Upstream S2k: a model without its classes.sjc is a failed load, never a class-less model.
-                let loaded = Arc::new(Lm::load(path).map_err(|_| EngineError::LoadFailed)?);
+                let forced = LMIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let idx = forced.as_deref().map_or(crate::lm::LmIdxFrom::Beside, crate::lm::LmIdxFrom::File);
+                let loaded = Arc::new(Lm::load_indexed_for_profile(path, idx, self.profile).map_err(|e| {
+                    if let crate::lm::LmError::Index(kind) = e { self.lmidx_error = Some(kind); }
+                    EngineError::LoadFailed
+                })?);
                 count_windows_load(true);
                 let mut cache = LM_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-                cache.retain(|(key, lm)| lm.strong_count() > 0 && key != &lm_stamp);
+                cache.retain(|(key, lm)| lm.strong_count() > 0 && !(key == &lm_stamp && lm.upgrade().is_some_and(|l| !l.tri_loaded(other))));
                 cache.push((lm_stamp.clone(), Arc::downgrade(&loaded)));
                 loaded
             }

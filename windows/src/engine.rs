@@ -1,3 +1,4 @@
+mod shuangpin;
 use shanjie_core::ffi::*;
 use std::{
     ffi::{CStr, CString},
@@ -415,6 +416,7 @@ impl Engine {
             // The Windows interaction is upstream's Microsoft key scheme with the 3-column vertical expand.
             e.operation(|h, o| shanjie_engine_set_key_scheme(h, config.key_scheme, o))?;
             e.operation(|h, o| shanjie_engine_set_vertical_expand(h, (config.key_scheme == 1) as i32, o))?;
+            if config.layout == 2 { e.apply_shuangpin(config.shuangpin_scheme); }
             if config.learning {
                 let name = format!(
                     "Local\\ShanjieLearning-{}",
@@ -1151,13 +1153,9 @@ impl Engine {
                 self.operation(|h, o| unsafe { shanjie_engine_set_candidate_vertical(h, (flags & OPTION_VERTICAL != 0) as u32, o) })
                     .map(|_| Snapshot::default())
             }
-            Op::HalfPunct(mask) => {
-                self.operation(|h, o| unsafe { shanjie_engine_set_half_punct(h, mask, o) }).map(|_| Snapshot::default())
-            }
-            Op::WindowsFullPunct(mask) => {
-                windows_set_full_punct(unsafe { self.handle.as_mut() }?, mask);
-                Some(Snapshot::default())
-            }
+            Op::HalfPunct(mask) => self.set_half_punct_mask(mask),
+            Op::WindowsFullPunct(mask) => self.set_windows_full_punct_mask(mask),
+            Op::RawPreedit(on) => self.set_raw_preedit(on),
             Op::Mixed(on) => (unsafe { shanjie_windows_set_mixed_input(self.handle, on as u32) }
                 == 0)
                 .then(Snapshot::default),

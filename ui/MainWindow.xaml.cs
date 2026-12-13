@@ -149,6 +149,22 @@ public sealed partial class MainWindow : UserControl
         ShowResult(() => Vm.ImportPreset(text, Path.GetFileNameWithoutExtension(file.Path)), InfoBarSeverity.Informational);
         RefreshPresets();
     }
+    private async void ImportShuangpin(object sender, RoutedEventArgs args)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker();
+        foreach (var ext in new[] { ".json", ".ini", ".yaml", ".yml" }) picker.FileTypeFilter.Add(ext);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, Handle);
+        var file = await picker.PickSingleFileAsync(); if (file is null) return;
+        byte[] bytes;
+        try
+        {
+            var info = new FileInfo(file.Path);
+            if (info.Length == 0 || info.Length > 65536) { Vm.Status = "雙拼方案檔須在 1 至 65,536 位元組以內。"; StatusBar.Severity = InfoBarSeverity.Error; StatusBar.IsOpen = true; return; }
+            bytes = await File.ReadAllBytesAsync(file.Path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Vm.Status = "無法讀取雙拼方案：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; StatusBar.IsOpen = true; return; }
+        ShowResult(() => Vm.ImportShuangpin(bytes), InfoBarSeverity.Informational);
+    }
     private async void ExportPreset(object sender, RoutedEventArgs args)
     {
         var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "我的輕羽注音操作" };
