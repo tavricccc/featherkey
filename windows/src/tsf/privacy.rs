@@ -3,7 +3,7 @@ use super::service::{compartment, range, selection, Data};
 use windows::{core::*, Win32::{Foundation::{E_FAIL, E_NOTIMPL, E_UNEXPECTED, S_FALSE}, System::{Com::CoTaskMemFree, Variant::VARIANT},
     UI::{Input::KeyboardAndMouse::GetFocus, TextServices::*, WindowsAndMessaging::*}}};
 
-fn app_allows_learning(name: Option<&str>) -> bool {
+pub(super) fn app_allows_learning(name: Option<&str>) -> bool {
     let Some(name) = name.filter(|n| !n.is_empty()) else { return false; };
     !["1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe", "enpass.exe", "dashlane.exe"]
         .iter().any(|excluded| name.eq_ignore_ascii_case(excluded))
