@@ -199,8 +199,8 @@ pub fn pages_candidates(s: &Snapshot, modifiers: u32) -> bool {
 }
 /// The first item of the page Page Up／Page Down goes to from `selected`, or `None` when it stays.
 /// With `wrap` the ends cycle, as Microsoft Bopomofo's Page Up does on the first page.
-pub fn page_target(selected: usize, len: usize, forward: bool, wrap: bool) -> Option<usize> {
-    let (page, last) = (selected / CANDIDATE_PAGE_SIZE, len.max(1).div_ceil(CANDIDATE_PAGE_SIZE) - 1);
+pub fn page_target(selected: usize, len: usize, size: usize, forward: bool, wrap: bool) -> Option<usize> {
+    let (page, last) = (selected / size, len.max(1).div_ceil(size) - 1);
     let target = match forward {
         true if page < last => page + 1,
         false if page > 0 => page - 1,
@@ -208,7 +208,7 @@ pub fn page_target(selected: usize, len: usize, forward: bool, wrap: bool) -> Op
         false if wrap => last,
         _ => page,
     };
-    (target != page).then_some(target * CANDIDATE_PAGE_SIZE)
+    (target != page).then_some(target * size)
 }
 /// The core takes every candidate key as upstream's key scheme defines it, apart from two Windows conveniences:
 /// Up at the first item of a list or an entered prediction row closes it like Escape, and in an entered English
@@ -282,7 +282,7 @@ mod candidate_tests {
             (19, 20, true, true, Some(0)), (19, 20, true, false, None), (4, 20, false, true, Some(18)),
             (4, 20, false, false, None), (13, 20, false, false, Some(0)), (3, 9, true, true, None), (3, 9, false, true, None),
             (3, 10, true, true, Some(9))] {
-            assert_eq!(page_target(selected, len, forward, wrap), expected, "{selected}/{len} forward={forward} wrap={wrap}");
+            assert_eq!(page_target(selected, len, CANDIDATE_PAGE_SIZE, forward, wrap), expected, "{selected}/{len} forward={forward} wrap={wrap}");
         }
     }
     #[test]
@@ -317,6 +317,9 @@ pub struct Special {
     pub mode: u32,
     digits: String,
     selected: usize,
+    // Snapshot layout: 0 collapsed, 1 column-first, 9 row-first.
+    columns: u32,
+    top_row: usize,
 }
 impl Special {
     pub fn starts(k: ShanjieKey, p: &Document) -> bool {
@@ -338,8 +341,33 @@ impl Special {
     pub fn grid(&self) -> bool {
         self.mode == 4
     }
+    fn page_size(&self) -> usize {
+        match self.columns {
+            0 => CANDIDATE_PAGE_SIZE,
+            1 => GRID_COLUMNS * CANDIDATE_PAGE_SIZE,
+            _ => shanjie_core::engine::GRID_ROWS * HORIZONTAL_COLUMNS,
+        }
+    }
+    fn first(&self) -> usize {
+        if self.columns > 1 {
+            self.top_row * HORIZONTAL_COLUMNS
+        } else {
+            let size = self.page_size();
+            self.selected / size * size
+        }
+    }
     pub fn page(&mut self, forward: bool, wrap: bool) -> Snapshot {
-        if let Some(start) = page_target(self.selected, SYMBOLS.chars().count(), forward, wrap).filter(|_| self.grid()) {
+        let total = SYMBOLS.chars().count();
+        if self.columns > 1 {
+            let rows = shanjie_core::engine::GRID_ROWS;
+            if !forward {
+                self.top_row = self.top_row.saturating_sub(rows);
+                self.selected = self.first();
+            } else if self.first() + self.page_size() < total {
+                self.top_row += rows;
+                self.selected = self.first();
+            }
+        } else if let Some(start) = page_target(self.selected, total, self.page_size(), forward, wrap).filter(|_| self.grid()) {
             self.selected = start;
         }
         self.view()
@@ -352,12 +380,13 @@ impl Special {
         if self.mode == 4 {
             s.preedit = "符號".into();
             s.cursor = 2;
-            s.first = (self.selected / CANDIDATE_PAGE_SIZE * CANDIDATE_PAGE_SIZE) as u32;
+            s.columns = self.columns;
+            s.first = self.first() as u32;
             s.total = SYMBOLS.chars().count() as u32;
             s.candidates = SYMBOLS
                 .chars()
                 .skip(s.first as usize)
-                .take(CANDIDATE_PAGE_SIZE)
+                .take(self.page_size())
                 .map(|c| c.to_string())
                 .collect();
             s.selected = Some(self.selected - s.first as usize);
@@ -401,19 +430,44 @@ impl Special {
         }
         if self.mode == 4 {
             if k.modifiers & !16 == 0 {
+                let active = self.selected - self.first();
+                let vertical = p.vertical_candidates();
+                let expand = if vertical { 8 } else { 10 }; // Right for a column, Down for a row.
+                let total = SYMBOLS.chars().count();
                 match k.kind {
-                    1 => { if let Some(index) = candidate_digit(k.ch) { return self.pick(index); } }
-                    3 => return self.pick(self.selected % CANDIDATE_PAGE_SIZE),
-                    10 | 8 | 13 => {
-                        self.selected = (self.selected + 1).min(SYMBOLS.chars().count() - 1)
+                    1 => if let Some(index) = candidate_digit(k.ch) {
+                        return self.pick(active / CANDIDATE_PAGE_SIZE * CANDIDATE_PAGE_SIZE + index);
+                    },
+                    3 => return self.pick(active),
+                    kind if self.columns == 0 && (kind == expand || kind == 13) => {
+                        self.columns = if vertical { 1 } else { HORIZONTAL_COLUMNS as u32 };
+                        self.top_row = self.selected / HORIZONTAL_COLUMNS;
                     }
+                    7 | 8 if self.columns == 1 => {
+                        if let Some(next) = page_target(self.selected, total, CANDIDATE_PAGE_SIZE, k.kind == 8, true) {
+                            self.selected = (next + self.selected % CANDIDATE_PAGE_SIZE).min(total - 1);
+                        }
+                    }
+                    9 if self.columns > 1 && self.selected < HORIZONTAL_COLUMNS => self.columns = 0,
+                    9 if self.columns > 1 => self.selected -= HORIZONTAL_COLUMNS,
+                    2 | 10 if self.columns > 1 => {
+                        if self.selected / HORIZONTAL_COLUMNS < (total - 1) / HORIZONTAL_COLUMNS {
+                            self.selected = (self.selected + HORIZONTAL_COLUMNS).min(total - 1);
+                        } else if k.kind == 2 {
+                            self.selected %= HORIZONTAL_COLUMNS;
+                        }
+                    }
+                    10 if self.columns == 1 => self.selected = (self.selected + 1) % total,
+                    9 if self.columns == 1 => self.selected = (self.selected + total - 1) % total,
+                    10 | 8 => self.selected = (self.selected + 1).min(total - 1),
                     9 | 7 => self.selected = self.selected.saturating_sub(1),
-                    2 => {
-                        let next = self.selected / CANDIDATE_PAGE_SIZE * CANDIDATE_PAGE_SIZE + CANDIDATE_PAGE_SIZE;
-                        self.selected = if next < SYMBOLS.chars().count() { next } else { 0 };
-                    }
+                    2 => return self.page(true, true),
                     4 => self.clear(),
                     _ => {}
+                }
+                if self.columns > 1 {
+                    let row = self.selected / HORIZONTAL_COLUMNS;
+                    self.top_row = self.top_row.clamp((row + 1).saturating_sub(shanjie_core::engine::GRID_ROWS), row);
                 }
             }
             return self.view();
@@ -537,7 +591,7 @@ impl Associated {
             }
     }
     pub fn page(&mut self, forward: bool, wrap: bool) -> Snapshot {
-        if let Some(start) = page_target(self.selected, self.words.len(), forward, wrap) {
+        if let Some(start) = page_target(self.selected, self.words.len(), CANDIDATE_PAGE_SIZE, forward, wrap) {
             self.selected = start;
         }
         self.view()
