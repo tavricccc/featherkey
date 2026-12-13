@@ -99,7 +99,7 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `shortcuts.ctrl_punctuation` | Ctrl／Ctrl＋Shift 標點 | 1／0 |
 | `shortcuts.backquote_symbols` | 反引號＋標點 | 1／0 |
 | `shortcuts.code_input` | 反引號＋U 的 Unicode 字碼，按 Space 或 Enter 結束；微軟另有反引號＋B 的內碼輸入，這裡不提供 | 1／0 |
-| `shortcuts.symbol_keyboard` | Ctrl＋Alt＋逗號符號候選清單，中英文模式都能開，選一個就離開；不是微軟的符號鍵盤 | 1／0 |
+| `shortcuts.symbol_keyboard` | Ctrl＋Alt＋逗號開啟符號清單，中英文模式都能用。直排按 → 展開三欄，橫排按 ↓ 展開五列，也可按 Tab 展開。數字 1–9 選反白所在欄或列的符號，選取後關閉 | 1／0 |
 | `shortcuts.ctrl_backslash` | 上游的 Ctrl＋反斜線頓號 | 0／1 |
 | `shortcuts.forget_candidate` | Ctrl＋Shift＋Backspace 忘記目前反白項的學習 | 0／1；學習開啟時生效 |
 | `shortcuts.add_word`、`add_word_side`、`add_word_interval`、`add_word_shortcut` | 反白加詞的開關、哪一邊 Ctrl、雙按間隔、替代快捷鍵 | 1、0、450、0／相同 |
