@@ -97,7 +97,7 @@ function Get-VerificationImpact([string]$Path) {
         '^windows/src/installer(\.rs|/)|^windows/src/(runtime_log|wer|registry_snapshot|process_wait|setup_bundle|bin/featherkey-setup)\.rs$' {
             $labels=@('windows');$reason='Installer, crash-report and diagnostic logic use the Windows unit suite.';break
         }
-        '^windows/src/tsf/service\.rs$' {
+        '^windows/src/tsf/service(\.rs|/[^/]+\.rs)$' {
             $full=$true;$labels=@('windows','tsf','ui','mode');$reason='TSF service lifecycle and appearance cross native and WinUI boundaries.';break
         }
         '^windows/src/tsf/' {
