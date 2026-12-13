@@ -59,21 +59,22 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `engine.ranking` | 一般：依 App 自動／聊天／正式權重 | auto／auto；保留 |
 | `engine.chat_apps` | 自動時算聊天的程式；未設定用內建清單 | 未設定；保留 |
 | `engine.acg_pack`／`engine.it_pack`／`engine.quote_pack` | 動漫遊戲／資訊 AI／經典台詞詞包。動漫與遊戲詞說明顯示套件內 `acg.json` 的資料更新日期。[BopoMola #183](https://github.com/Nanako0129/BopoMola/pull/183) | 1、1、0；保留 |
-| `engine.medical_pack` | 醫學與藥品詞包，連同詞包加權表 | 0／0；保留 |
+| `engine.medical_pack`／`engine.legal_pack` | 醫學與藥品詞包（17,294 詞）、法律與法規詞包（669 詞），連同詞包加權與保護表 | 0、0／0、0；保留 |
 | `engine.rerank`／`engine.rerank_level` | 語意校正與等級 | 1、standard；保留 |
 | `engine.fuzzy_en_eng`、`fuzzy_zh_z`、`fuzzy_ch_c`、`fuzzy_sh_s`、`fuzzy_adjacent` | 模糊音與鄰鍵打錯 | 全 0；保留 |
 | `engine.prediction` | 未完成讀音的即時預測 | 0／1 |
 | `engine.demote` | 避免特定敏感詞排名過高，詞仍可選 | 1／1；保留 |
 | `input.chinese` | 一般：預設中文／英文 | 1／1；保留 |
 | `input.full_width` | 一般：預設全／半形 | 0／0；保留 |
-| `input.keyboard` | 跟隨 TSF profile／標準／倚天／漢語／臺灣拼音 | 0／0；保留 |
+| `input.keyboard`／`input.shuangpin_scheme` | 跟隨 TSF profile／標準／倚天／漢語／臺灣拼音／雙拼（微軟、國標或自訂方案）／漢語拼音（無聲調連打） | 0、0／0、0；保留 |
 | `input.caps_lock_english` | Caps Lock 暫時輸入英文；關閉時仍輸入注音 | 0／1 |
 | `input.mixed_input`／`input.upstream_english` | 中英混打與切換：關閉／原鍵混打／上游英文，三選一（兩個都開的舊設定讀成原鍵混打） | 兩個範本都是 0、1，預設上游英文 |
 | `input.zhuyin_only` | 純注音輸出：注音與聲調逐鍵以字面輸出，不開候選、預測或聯想 | 0／0 |
 | `candidates.layout` | 候選排列：由上往下／由左到右 | vertical／horizontal |
 | `candidates.reading_panel` | 組字面板：顯示整句組字並標出游標所在的字，可依需要開啟；原鍵混打時固定開啟 | 0／0 |
-| `input.english_overwrite` | 上游判斷：重打同一個位置算英文 | 0／0，保留使用者已儲存的值。限標準注音 |
+| `input.english_overwrite` | 上游判斷：重複打同一個位置算英文 | 0／0，保留使用者已儲存的值。限標準注音 |
 | `input.english_key_order` | 上游判斷：聲調後音節不存在、注音鍵沒照順序算英文 | 1／1（舊設定檔保留原值）；限標準注音 |
+| `input.raw_preedit` | 上游判斷：未完成音節顯示原始按鍵 | 0／0；限標準注音、可省略韻母關閉時生效 |
 | `input.english_reversal_guard` | 上游判斷：快打時鍵序顛倒不當英文 | 1／1；限標準注音 |
 | `input.mixed_tolerance` | 原鍵混打片段的相鄰重複鍵容錯 | 0／0 |
 | `input.alphanumeric` | 拼音鍵盤無法轉換的序列輸出實際英數；注音鍵盤只用在引擎失敗的後備，注音的英文判斷靠混打 | 1／0 |
@@ -116,8 +117,7 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 
 | 項目 | 輕羽注音 | 善解輸入法 v1.1.0 |
 | --- | --- | --- |
-| 單按 Shift 切換中英 | 兩個範本都開 | Windows 版預設關 |
-| 醫學與藥品詞（`engine.medical_pack`） | 附上，預設關 | Windows 版未附 |
+| 醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`） | 附上，預設關 | 相同（預設關） |
 | 反白加詞（`add_word`） | 開 | 沒有這項功能 |
 | 玻璃濃度（`glass_tint`） | 42，有最低濃度 | 沒有這個設定 |
 | 標點保留未完成讀音 | 新設定檔關；舊版升級的設定檔開 | 關 |
@@ -147,7 +147,7 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 
 ## 可選的智慧組字
 
-上游英文模式開啟即時預測後，Windows 也會為已判定為英文的小寫字母提供補全。例如開啟「重打同一個位置算英文」，輸入 `win` 可以選取 `windows`，輸入 `hyp` 可以選取 `hyper`。仍在組注音時維持中文預測。
+上游英文模式開啟即時預測後，已判定為英文的小寫字母也會提供補全。例如開啟「重複打同一個位置算英文」，輸入 `win` 可以選取 `windows`，輸入 `hyp` 可以選取 `hyper`。仍在組注音時維持中文預測。
 
 「中英混打與切換」提供關閉、原鍵混打、上游判斷三選一。以下例子說明原鍵混打模式，適用標準／倚天注音，拼音鍵盤時停用。上游英文模式限標準注音，Shift＋字母可開始英文組字段，Caps Lock 與 Shift＋Caps Lock 保留 Windows 實際大小寫。容錯只屬於原鍵混打，不改寫上游英文組字段。
 
