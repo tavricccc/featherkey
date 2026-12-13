@@ -92,6 +92,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool ItPack { get; set; }
     [ObservableProperty] public partial bool BeautyPack { get; set; }
     [ObservableProperty] public partial bool MedicalPack { get; set; }
+    [ObservableProperty] public partial bool LegalPack { get; set; }
     [ObservableProperty] public partial bool MemePack { get; set; }
     /// Upstream makes no rerank job while 避免敏感詞 is off, so both rerank choices grey with it.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RerankLevelEnabled))] public partial bool Rerank { get; set; }
@@ -139,6 +140,24 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial int MixedMode { get; set; }
     [ObservableProperty] public partial bool EnglishOverwrite { get; set; }
     [ObservableProperty] public partial bool EnglishReversalGuard { get; set; }
+    [ObservableProperty] public partial bool RawPreedit { get; set; }
+    [ObservableProperty] public partial int ShuangpinScheme { get; set; }
+    [ObservableProperty] public partial string ShuangpinRevision { get; set; } = "0";
+    public bool IsShuangpin => Keyboard == 5;
+    public bool HasCustomShuangpin => File.Exists(CustomShuangpinPath);
+    public static string CustomShuangpinPath => Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, "shuangpin-custom.bin");
+    public void ImportShuangpin(byte[] bytes)
+    {
+        if (bytes.Length == 0 || bytes.Length > 65536) throw new InvalidDataException("雙拼方案檔須在 1 至 65,536 位元組以內。");
+        if (Interop.Native.sj_validate_shuangpin(bytes, (nuint)bytes.Length) != 0) throw new InvalidDataException("雙拼方案格式不符，請使用唯音、Fcitx5、Rime 或善解 JSON 檔。");
+        Directory.CreateDirectory(Path.GetDirectoryName(CustomShuangpinPath)!);
+        File.WriteAllBytes(CustomShuangpinPath, bytes);
+        ShuangpinScheme = 2;
+        ShuangpinRevision = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(HasCustomShuangpin));
+        HasChanges = true;
+        Status = "已匯入自訂雙拼方案，按儲存後套用。";
+    }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial bool EnterToCursor { get; set; }
     public bool SupportsUpstreamEnglish => Keyboard<2 && IsZhuyin && !AbbreviationEnabled;
     public bool UsesUpstreamEnglish => SupportsUpstreamEnglish && MixedMode == 2;
@@ -146,7 +165,7 @@ public partial class SettingsViewModel : ObservableObject
     /// Display name of the mode stored as `[input] mixed_input`; change it here and every settings text follows.
     public const string RawKeyMixingName = "原鍵混打";
     public string RawKeyMixingLabel => RawKeyMixingName;
-    public string MixedModeNote => $"{RawKeyMixingName}：按鍵排不成合法注音就當英文，組字區先顯示英文按鍵並提示注音，輸入聲調後轉成中文，Enter 保留英文；一定會開啟組字面板。事後判斷：注音不可能是想打的字時（重打同一個位置、按空白或聲調後音節不存在）整段變回原本的按鍵當英文，馬上按 Esc 可變回注音；ai、up 這類也是注音的字，按 ↓ 從候選最後兩項選英文。事後判斷下 Shift＋字母可開始英文組字段；事後判斷僅支援標準注音。倚天可使用{RawKeyMixingName}；跟隨配置時依實際鍵盤生效。使用事後判斷時，數字列的鍵也會打出數字（例如 2026年、3.14），由前文判斷是數字還是注音。";
+    public string MixedModeNote => $"{RawKeyMixingName}：按鍵排不成合法注音就當英文，組字區先顯示英文按鍵並提示注音，輸入聲調後轉成中文，Enter 保留英文；一定會開啟組字面板。事後判斷：注音不可能是想打的字時（重複打同一個位置、按空白或聲調後音節不存在）整段變回原本的按鍵當英文，馬上按 Esc 可變回注音；ai、up 這類也是注音的字，按 ↓ 從候選最後兩項選英文。事後判斷下 Shift＋字母可開始英文組字段；事後判斷僅支援標準注音。倚天可使用{RawKeyMixingName}；跟隨配置時依實際鍵盤生效。使用事後判斷時，數字列的鍵也會打出數字（例如 2026年、3.14），由前文判斷是數字還是注音。";
     public string MixedToleranceHelp => $"只修正{RawKeyMixingName}的相鄰重複鍵；事後判斷的英文段保持原樣。預設關閉，原始按鍵可由候選選回。";
     public string MixedEnglishWritingHelp => $"只在{RawKeyMixingName}生效：套用英文正式拼寫表（如 ChatGPT、GitHub、macOS），保留{RawKeyMixingName}判斷、容錯與刻意輸入的大小寫。預設開啟。";
     /// The mode needs the panel for its Zhuyin hint (`Document::reading_panel`). The stored choice survives, so leaving the mode restores it.
@@ -166,7 +185,7 @@ public partial class SettingsViewModel : ObservableObject
         NotifyAbbreviation();
         RefreshHalfPunctKeys();
     }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor)), NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial int Keyboard { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(IsShuangpin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor)), NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial int Keyboard { get; set; }
     public bool IsZhuyin => Keyboard < 3;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool StandardInstalled { get; set; } = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool EtenInstalled { get; set; } = true;
