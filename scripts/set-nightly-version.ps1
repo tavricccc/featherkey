@@ -1,18 +1,38 @@
 #Requires -Version 7
-# Nightly builds only: stamps X.Y.Z-nightly.N into the four version files and commits it in the
-# throwaway Actions checkout, so release identity checks see one consistent, clean version.
-# X.Y.Z is the next release (the beta's own version, or the patch after the stable one); N is the
-# workflow run number, which only grows. Never run it in a working copy that is pushed.
-param([Parameter(Mandatory)][ValidateRange(1,[int]::MaxValue)][int]$RunNumber)
+# Nightly builds only: stamps X.Y.Z-Nightly.N-<sha6> into the four version files and commits it
+# in the throwaway Actions checkout, so release identity checks see one consistent, clean version.
+# X.Y.Z is the next release (the beta's own version, or the patch after the stable one); N resets
+# to 1 after each release version bump and increments per first-parent commit on main. Never run it
+# in a working copy that is pushed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Nightly versions are stamped only in GitHub Actions checkouts.' }
+$isShallow = (& git -C $root rev-parse --is-shallow-repository).Trim()
+if ($LASTEXITCODE -or $isShallow -eq 'true') { throw 'Full git history (fetch-depth: 0) is required to compute the nightly build number.' }
+$headSha = (& git -C $root rev-parse --verify HEAD).Trim()
+if ($LASTEXITCODE -or $headSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify the current commit SHA.' }
+$shortSha = $headSha.Substring(0, 6).ToLowerInvariant()
+
 $channelPath = Join-Path $root 'RELEASE-CHANNEL.json'
 $channel = Get-Content -LiteralPath $channelPath -Raw | ConvertFrom-Json
 $match = [regex]::Match($channel.version, '^(\d+)\.(\d+)\.(\d+)(?:-beta\.\d+)?$')
 if (!$match.Success) { throw "Unexpected release version: $($channel.version)" }
+$channelCommits = @(& git -C $root log --first-parent --format=%H -- RELEASE-CHANNEL.json)
+if ($LASTEXITCODE -or !$channelCommits.Count) { throw 'Cannot find RELEASE-CHANNEL.json history.' }
+$baseCommit = $null
+foreach ($commit in $channelCommits) {
+    $raw = (& git -C $root show "${commit}:RELEASE-CHANNEL.json" 2>$null) -join "`n"
+    if ($LASTEXITCODE) { break }
+    try { $ver = ($raw | ConvertFrom-Json).version } catch { break }
+    if ($ver -cne $channel.version) { break }
+    $baseCommit = $commit
+}
+if (!$baseCommit) { throw "Cannot find the commit that set version $($channel.version)." }
+$sinceBase = [int](& git -C $root rev-list --first-parent --count "$baseCommit..HEAD").Trim()
+if ($LASTEXITCODE) { throw 'Cannot count commits since the last release version.' }
+$buildNumber = $sinceBase + 1
 $patch = [int]$match.Groups[3].Value + ($(if ($channel.prerelease) { 0 } else { 1 }))
-$version = "$($match.Groups[1].Value).$($match.Groups[2].Value).$patch-nightly.$RunNumber"
+$version = "$($match.Groups[1].Value).$($match.Groups[2].Value).$patch-Nightly.$buildNumber-$shortSha"
 
 function Set-VersionText([string]$Path, [string]$Pattern, [string]$Replacement) {
     $full = Join-Path $root $Path
