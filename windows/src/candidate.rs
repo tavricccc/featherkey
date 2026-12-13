@@ -1,4 +1,11 @@
+mod animation;
+mod grid;
+mod palette;
 mod raster;
+
+use animation::{animated, progress};
+use grid::{grid_window, COLUMN_ROWS};
+pub(crate) use palette::Palette;
 use std::collections::HashMap;
 
 use crate::{
@@ -9,15 +16,13 @@ use crate::{
 use raster::{Backdrop, Canvas, Chrome, Ink, Pen, Rect, Shape, Text};
 use std::time::Instant;
 use windows::{
-    core::{w, Result, BOOL},
+    core::{w, Result},
     Win32::{
         Foundation::*,
         Graphics::{
             Direct2D::Common::*, DirectWrite::*, Dwm::*, Gdi::*,
         },
-        System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD},
         UI::{
-            Accessibility::*,
             Controls::WM_MOUSELEAVE,
             HiDpi::*,
             Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT},
@@ -36,113 +41,6 @@ enum Pressed {
     Root(usize),
 }
 
-fn rgb(value: u32) -> D2D1_COLOR_F {
-    rgba(value, 1.0)
-}
-fn rgba(value: u32, a: f32) -> D2D1_COLOR_F {
-    D2D1_COLOR_F {
-        r: ((value >> 16) & 255) as f32 / 255.0,
-        g: ((value >> 8) & 255) as f32 / 255.0,
-        b: (value & 255) as f32 / 255.0,
-        a,
-    }
-}
-/// Colors: a near-opaque glass surface (the candidate window lives in other apps' processes, so it has no
-/// system blur), a hairline outline with a light top edge, a soft shadow and the 霧藍 accent.
-pub(crate) struct Palette {
-    pub(crate) background: D2D1_COLOR_F,
-    pub(crate) border: D2D1_COLOR_F,
-    pub(crate) text: D2D1_COLOR_F,
-    label: D2D1_COLOR_F,
-    number: D2D1_COLOR_F,
-    pub(crate) accent: D2D1_COLOR_F,
-    pub(crate) selected: D2D1_COLOR_F,
-    pub(crate) hint: D2D1_COLOR_F,
-    edge: D2D1_COLOR_F,
-    mark: D2D1_COLOR_F,
-    divider: D2D1_COLOR_F,
-    shadow: f32,
-}
-impl Palette {
-    pub(crate) fn new(theme: u32) -> Result<Self> {
-        Self::with(theme, crate::appearance::Appearance::default())
-    }
-    pub(crate) fn with(theme: u32, appearance: crate::appearance::Appearance) -> Result<Self> {
-        unsafe {
-            let mut contrast = HIGHCONTRASTW {
-                cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
-                ..Default::default()
-            };
-            SystemParametersInfoW(
-                SPI_GETHIGHCONTRAST,
-                contrast.cbSize,
-                Some((&mut contrast as *mut HIGHCONTRASTW).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )?;
-            if contrast.dwFlags & HCF_HIGHCONTRASTON != HIGHCONTRASTW_FLAGS(0) {
-                let system = |role| {
-                    let c = GetSysColor(role);
-                    rgb(((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255))
-                };
-                return Ok(Self {
-                    background: system(COLOR_WINDOW),
-                    border: system(COLOR_WINDOWTEXT),
-                    text: system(COLOR_WINDOWTEXT),
-                    label: system(COLOR_WINDOWTEXT),
-                    number: system(COLOR_WINDOWTEXT),
-                    accent: system(COLOR_HIGHLIGHT),
-                    selected: system(COLOR_HIGHLIGHTTEXT),
-                    hint: system(COLOR_WINDOWTEXT),
-                    edge: rgba(0, 0.0),
-                    mark: rgba(0, 0.0),
-                    divider: system(COLOR_WINDOWTEXT),
-                    shadow: 0.0,
-                });
-            }
-            let mut light = 1u32;
-            if theme == 0 {
-                let mut size = 4;
-                // An absent personalization value is Windows' default light appearance.
-                let _ = RegGetValueW(HKEY_CURRENT_USER,
-                    w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-                    w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None,
-                    Some((&mut light as *mut u32).cast()), Some(&mut size));
-            }
-            let accent = appearance.accent(if matches!(appearance.accent,shanjie_shell::appearance::Accent::Windows){crate::appearance::system_accent()}else{crate::appearance::DEFAULT_ACCENT});
-            let selected = appearance.selected_text(accent);
-            if theme == 2 || (theme == 0 && light == 0) {
-                return Ok(Self {
-                    background: if appearance.pure_black { rgb(0) } else { rgba(0x1c1c20, 0.97) },
-                    border: rgba(0xffffff, 0.08),
-                    text: rgba(0xffffff, 0.94),
-                    label: rgba(0xffffff, 0.64),
-                    number: rgba(0xffffff, 0.4),
-                    accent: rgb(accent),
-                    selected: rgb(selected),
-                    hint: rgb(shanjie_shell::appearance::text_accent(accent,if appearance.pure_black{0}else{0x1c1c20})),
-                    edge: rgba(0xffffff, 0.12),
-                    mark: rgba(accent, 0.3),
-                    divider: rgba(0xffffff, 0.08),
-                    shadow: 0.42,
-                });
-            }
-            Ok(Self {
-                background: rgba(0xf8f8fa, 0.97),
-                border: rgba(0x000000, 0.08),
-                text: rgba(0x141418, 0.92),
-                label: rgba(0x141418, 0.62),
-                number: rgba(0x141418, 0.42),
-                accent: rgb(accent),
-                selected: rgb(selected),
-                hint: rgb(shanjie_shell::appearance::text_accent(accent,0xf8f8fa)),
-                edge: rgba(0xffffff, 0.8),
-                mark: rgba(accent, 0.14),
-                divider: rgba(0x000000, 0.06),
-                shadow: 0.18,
-            })
-        }
-    }
-}
 /// Room around the panel for its shadow, in DIPs.
 const SIDE: f32 = 16.0;
 const TOP: f32 = 12.0;
@@ -158,9 +56,6 @@ const TIMER: usize = 7;
 const READING_SIDE: f32 = 12.0;
 const READING_TOP: f32 = 4.0;
 
-/// From a one-line layout's top to the middle of its glyphs. A CJK font's line box leaves more room above the
-/// characters than below (Noto Sans TC: ascent 1.16 em, the ideographic box 0.88 em above the baseline and
-/// 0.12 em below), so centring the line box leaves the text visibly off; centre the ideographic box instead.
 /// UTF-16 length of the first `chars` characters of `units`, clamped to the text that is there.
 fn mark_units(units: &[u16], chars: usize) -> usize {
     let mut at = 0;
@@ -174,6 +69,9 @@ fn mark_units(units: &[u16], chars: usize) -> usize {
     at
 }
 
+/// From a one-line layout's top to the middle of its glyphs. A CJK font's line box leaves more room above the
+/// characters than below (Noto Sans TC: ascent 1.16 em, the ideographic box 0.88 em above the baseline and
+/// 0.12 em below), so centring the line box leaves the text visibly off; centre the ideographic box instead.
 fn middle(layout: &IDWriteTextLayout, size: f32) -> f32 {
     let mut line = [DWRITE_LINE_METRICS::default()];
     let mut count = 0;
@@ -181,31 +79,6 @@ fn middle(layout: &IDWriteTextLayout, size: f32) -> f32 {
         Ok(()) if count > 0 => line[0].baseline - 0.38 * size,
         _ => 0.62 * size,
     }
-}
-/// Cubic Bézier easing (CSS `cubic-bezier`), `x` in 0..1.
-fn ease(curve: [f32; 4], x: f32) -> f32 {
-    let [x1, y1, x2, y2] = curve;
-    let at = |a: f32, b: f32, t: f32| 3.0 * a * (1.0 - t) * (1.0 - t) * t + 3.0 * b * (1.0 - t) * t * t + t * t * t;
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..24 {
-        let mid = (lo + hi) / 2.0;
-        if at(x1, x2, mid) < x { lo = mid } else { hi = mid }
-    }
-    at(y1, y2, (lo + hi) / 2.0)
-}
-/// Eased progress of an animation that started at `start`, or `None` once it has ended.
-fn progress(start: Option<Instant>, ms: f32, curve: [f32; 4]) -> Option<f32> {
-    let t = start?.elapsed().as_secs_f32() * 1000.0 / ms;
-    (t < 1.0).then(|| ease(curve, t.max(0.0)))
-}
-/// Whether Windows' animation effects are on (and this is not a capture run, which needs the final frame).
-fn animated(policy: shanjie_shell::appearance::Animation) -> bool {
-    let mut on = BOOL(1);
-    unsafe {
-        let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&mut on as *mut BOOL).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-    }
-    policy.enabled(on.as_bool()) && std::env::var_os("SHANJIE_VERIFY_UI").is_none()
 }
 struct Item {
     word: IDWriteTextLayout,
@@ -344,32 +217,6 @@ struct Word {
 }
 /// Measures a word layout is kept for after its last use.
 const WORD_MEASURES: u64 = 4;
-const COLUMN_ROWS: usize = crate::input::CANDIDATE_PAGE_SIZE;
-/// One logical column means column-first; otherwise `columns` is the horizontal row width.
-fn grid_window(count: usize, selected: Option<usize>, start: usize, max_rows: usize, columns: usize) -> (usize, usize, usize) {
-    let vertical = columns == 1;
-    let columns = if vertical { crate::input::GRID_COLUMNS } else { columns };
-    if vertical {
-        let total_rows = count.min(COLUMN_ROWS).max(1);
-        let rows = max_rows.clamp(1, total_rows);
-        let mut column = (start / COLUMN_ROWS).min(count.div_ceil(COLUMN_ROWS).saturating_sub(columns));
-        let mut top = (start % COLUMN_ROWS).min(total_rows - rows);
-        if let Some(index) = selected {
-            let (col, row) = (index / COLUMN_ROWS, index % COLUMN_ROWS);
-            if col < column { column = col } else if col >= column + columns { column = col + 1 - columns }
-            if row < top { top = row } else if row >= top + rows { top = row + 1 - rows }
-        }
-        // A shortened window keeps the same visible rows in each column.
-        return (column * COLUMN_ROWS + top, ((column + columns) * COLUMN_ROWS).min(count), rows);
-    }
-    let total = count.div_ceil(columns);
-    let rows = max_rows.clamp(1, total.max(1));
-    let mut top = (start / columns).min(total.saturating_sub(rows));
-    if let Some(row) = selected.map(|i| i / columns) {
-        if row < top { top = row } else if row >= top + rows { top = row + 1 - rows }
-    }
-    (top * columns, ((top + rows) * columns).min(count), rows)
-}
 impl Host {
     pub fn start(callback: HWND, owner: Option<HWND>) -> Result<Box<Self>> {
         unsafe {
@@ -1346,18 +1193,6 @@ impl Drop for Buffer {
 mod grid_tests {
     use super::*;
     #[test]
-    fn custom_accent_and_black_surface_follow_the_profile() {
-        if crate::appearance::high_contrast() { return; }
-        let mut appearance = crate::appearance::Appearance::default();
-        appearance.accent = shanjie_shell::appearance::Accent::Custom(0xffff00);
-        appearance.pure_black = true;
-        let dark = Palette::with(2, appearance).unwrap();
-        assert_eq!((dark.background.r, dark.background.g, dark.background.b, dark.background.a), (0.0, 0.0, 0.0, 1.0));
-        assert_eq!((dark.accent.r, dark.accent.g, dark.accent.b), (1.0, 1.0, 0.0));
-        assert_eq!((dark.selected.r, dark.selected.g, dark.selected.b), (0.0, 0.0, 0.0), "a light accent selects with black text");
-        assert!(Palette::with(1, appearance).unwrap().background.r > 0.9, "pure black only applies to the dark theme");
-    }
-    #[test]
     fn candidate_order_and_numbers_follow_the_requested_layout() { unsafe {
         use windows::Win32::System::Com::*;
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
@@ -1459,23 +1294,4 @@ mod grid_tests {
         assert!(kept_layouts && vertical_first_page && horizontal_first_row && repeated_numbers && passive_numbers,
             "kept_layouts={kept_layouts}, vertical_first_page={vertical_first_page}, repeated_numbers={repeated_numbers}, passive_numbers={passive_numbers}");
     }}
-    #[test]
-    fn the_grid_window_keeps_whole_rows_and_the_selection_visible() {
-        assert_eq!(grid_window(45, Some(0), 0, 20, 3), (0, 45, 15), "everything fits");
-        assert_eq!(grid_window(44, Some(43), 0, 20, 3), (0, 44, 15), "a short last row");
-        assert_eq!(grid_window(45, Some(0), 0, 4, 3), (0, 12, 4));
-        assert_eq!(grid_window(45, Some(12), 0, 4, 3), (3, 15, 4), "down scrolls one row");
-        assert_eq!(grid_window(45, Some(5), 3, 4, 3), (3, 15, 4), "inside: no movement");
-        assert_eq!(grid_window(45, Some(2), 3, 4, 3), (0, 12, 4), "up scrolls one row");
-        assert_eq!(grid_window(45, Some(44), 0, 4, 3), (33, 45, 4));
-        assert_eq!(grid_window(44, Some(43), 0, 4, 3), (33, 44, 4));
-        assert_eq!(grid_window(45, Some(20), 0, 0, 3), (18, 21, 1), "always one row");
-        assert_eq!(grid_window(9, None, 6, 20, 3), (0, 9, 3), "a stale start is clamped");
-        assert_eq!(grid_window(45, Some(0), 0, 20, 9), (0, 45, 5), "a horizontal row holds one page");
-        assert_eq!(grid_window(45, Some(44), 0, 4, 9), (9, 45, 4), "horizontal scrolling keeps whole pages");
-        assert_eq!(grid_window(45, Some(9), 0, 20, 1), (0, 27, 9), "the original page is the first column");
-        assert_eq!(grid_window(45, Some(30), 0, 20, 1), (9, 36, 9), "later columns remain visible");
-        assert_eq!(grid_window(45, Some(44), 0, 4, 1), (23, 45, 4), "a short work area scrolls rows and columns");
-        assert_eq!(grid_window(5, Some(4), 0, 20, 1), (0, 5, 5), "a short list uses one column");
-    }
 }
