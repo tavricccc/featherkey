@@ -1,5 +1,5 @@
 //! The core reranks an output after replying, as upstream runs the job off the main thread (s7c2b section 2.1); the
-//! result is asked for here once the core says it is done. Enter can also apply the result before commit.
+//! result is asked for here once the core says it is done.
 use super::service::{output, Data};
 use crate::broker::Op;
 use std::{

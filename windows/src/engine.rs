@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     ptr,
     sync::{Arc, Condvar, Mutex},
-    time::{Duration, Instant},
+    time::Instant,
 };
 use windows::{
     core::PCWSTR,
@@ -580,21 +580,11 @@ impl Engine {
         }
         false
     }
-    fn rerank(&mut self, timeout: Option<Duration>) -> Option<Snapshot> {
-        self.rerank_with_source(timeout, 3)
-    }
-    fn rerank_with_source(&mut self, timeout: Option<Duration>, _source: u16) -> Option<Snapshot> {
+    fn rerank(&mut self) -> Option<Snapshot> {
         let (finished, _finished_tid) = if let Some(runner) = &self.reranks {
             let (slot, signal) = runner.as_ref();
-            let mut r = slot.lock().unwrap();
-            if let Some(timeout) = timeout {
-                r = signal.wait_timeout_while(r, timeout, |state| state.busy()).unwrap().0;
-                if r.busy() {
-                    return None;
-                }
-            } else {
-                r = signal.wait_while(r, |state| state.busy()).unwrap();
-            }
+            let r = slot.lock().unwrap();
+            let mut r = signal.wait_while(r, |state| state.busy()).unwrap();
             let latest = r.latest;
             let fin = r.finished.take().filter(|f| f.0 == latest);
             #[cfg(feature = "rerank-timing")]
@@ -619,7 +609,7 @@ impl Engine {
                 0,
                 0,
                 _changed as u8,
-                _source,
+                crate::rerank_timing::APPLY_CORE_OP_RERANK,
             );
         }
         self.last = out.clone();
@@ -979,77 +969,22 @@ impl Engine {
                 modifiers,
                 latin,
             } => {
-                if kind == 3 && modifiers == 0 && self.last.rerank && !self.last.preedit.is_empty()
-                    && (self.last.candidates.is_empty() || self.last.prediction && self.last.selected.is_none())
-                {
-                    #[cfg(feature = "rerank-timing")]
-                    {
-                        let job_id = self.current_rerank_job_id().unwrap_or(0);
-                        let was_busy = !self.rerank_ready();
-                        let t0 = crate::rerank_timing::qpc_now();
-                        crate::rerank_timing::record_span(
-                            crate::rerank_timing::ROLE_CORE,
-                            crate::rerank_timing::EV_ENTER_WAIT_START,
-                            t0,
-                            0,
-                            0,
-                            job_id,
-                            was_busy as u64,
-                            0,
-                            0,
-                            0,
-                        );
-                        let waited = self.rerank_with_source(
-                            Some(Duration::from_millis(100)),
-                            crate::rerank_timing::APPLY_ENTER_WAIT,
-                        );
-                        let t1 = crate::rerank_timing::qpc_now();
-                        let wait_us = crate::rerank_timing::qpc_delta_us(t0, t1);
-                        let timed_out = waited.is_none();
-                        crate::rerank_timing::record_span(
-                            crate::rerank_timing::ROLE_CORE,
-                            crate::rerank_timing::EV_ENTER_WAIT_END,
-                            t1,
-                            0,
-                            0,
-                            job_id,
-                            wait_us,
-                            was_busy as u64,
-                            timed_out as u8,
-                            waited.is_some() as u16,
-                        );
-                        if timed_out {
-                            crate::rerank_timing::record_span(
-                                crate::rerank_timing::ROLE_CORE,
-                                crate::rerank_timing::EV_ENTER_TIMEOUT,
-                                t1,
-                                0,
-                                0,
-                                job_id,
-                                wait_us,
-                                0,
-                                1,
-                                0,
-                            );
-                        }
+                // Enter commits the displayed path. Only an explicit Rerank may apply a worker result.
+                let cursor = self.last.cursor;
+                let mut out = self.operation(|h, o| {
+                    // SAFETY: operation supplies a live engine and an exclusive output slot.
+                    unsafe { shanjie_windows_key_with_latin(h, ShanjieKey { kind, ch, modifiers }, latin.map_or(0, |c| c as u32), o) }
+                })?;
+                // Left, Right, Home, End can also navigate candidates. Freeze only a moved caret.
+                if matches!(kind, 7 | 8 | 11 | 12) && out.cursor != cursor && out.rerank {
+                    if let Some(runner) = &self.reranks {
+                        runner.0.lock().unwrap().discard();
+                        runner.1.notify_all();
                     }
-                    #[cfg(not(feature = "rerank-timing"))]
-                    {
-                        self.rerank(Some(Duration::from_millis(100)));
-                    }
+                    self.last.rerank = false;
+                    out.rerank = false;
                 }
-                self.operation(|h, o| unsafe {
-                shanjie_windows_key_with_latin(
-                    h,
-                    ShanjieKey {
-                        kind,
-                        ch,
-                        modifiers,
-                    },
-                    latin.map_or(0, |c| c as u32),
-                    o,
-                )
-                })
+                Some(out)
             }
             Op::Reset(true) => self.invoke(|h, o| unsafe { shanjie_engine_reset(h, 1, o) }),
             Op::Reset(false) | Op::ShiftMode { .. } => {
@@ -1170,7 +1105,7 @@ impl Engine {
             Op::PredictionNotify(window) => self.set_prediction_notification(window, std::process::id()),
             Op::PredictionApply if !self.handle.is_null() => self.apply_prediction(),
             Op::PredictionApply => None,
-            Op::Rerank if !self.handle.is_null() => self.rerank(None),
+            Op::Rerank if !self.handle.is_null() => self.rerank(),
             Op::Rerank => None,
         }
     }
@@ -1233,16 +1168,13 @@ mod tests {
         assert_eq!(composition_highlight("日月", 2, 1, 1, true), Some([1, 2]));
     }
     #[test]
-    fn enter_rerank_timeout_leaves_the_current_output_available() {
+    fn discarded_rerank_leaves_the_current_output_available() {
         let mut engine = Engine::default();
         engine.last = Snapshot { preedit: "原組字".into(), rerank: true, ..Default::default() };
         let runner = Arc::new((Mutex::new(Reranks { latest: 1, running: Some(1), ..Default::default() }), Condvar::new()));
         engine.reranks = Some(runner.clone());
-        assert!(engine.rerank(Some(Duration::from_millis(1))).is_none());
-        assert!(engine.last.rerank);
-        assert_eq!(engine.last.preedit, "原組字");
-        runner.0.lock().unwrap().latest += 1;
-        let output = engine.rerank(Some(Duration::ZERO)).unwrap();
+        runner.0.lock().unwrap().discard();
+        let output = engine.rerank().unwrap();
         assert!(!output.rerank);
         assert_eq!(output.preedit, "原組字");
     }
