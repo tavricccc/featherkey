@@ -184,6 +184,7 @@ impl Drop for State {
 pub struct Data {
     pub state: RefCell<State>,
     pub(super) active_word_atom: Cell<Option<u32>>,
+    pub(super) symbol_key_registered: Cell<bool>,
     pub ending: Cell<bool>,
     pub editing: Cell<bool>,
     pending_edits: Cell<usize>,
@@ -240,6 +241,7 @@ pub fn new() -> ITfTextInputProcessorEx {
     let data = Rc::new(Data {
         state: RefCell::new(State::default()),
         active_word_atom: Cell::new(None),
+        symbol_key_registered: Cell::new(false),
         ending: Cell::new(false),
         editing: Cell::new(false),
         pending_edits: Cell::new(0),
@@ -527,6 +529,8 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
             self.data.state.borrow_mut().candidates = Some(candidates);
             let keys: ITfKeystrokeMgr = thread.cast()?;
             keys.AdviseKeyEventSink(client, &self.to_interface::<ITfKeyEventSink>(), true)?;
+            self.data
+                .preserve_symbol_key(preferences.flag("shortcuts", "symbol_keyboard", true));
             let source: ITfSource = thread.cast()?;
             let thread_sink = source.AdviseSink(
                 &ITfThreadMgrEventSink::IID,

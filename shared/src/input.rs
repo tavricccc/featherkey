@@ -199,8 +199,8 @@ pub fn pages_candidates(s: &Snapshot, modifiers: u32) -> bool {
 }
 /// The first item of the page Page Up／Page Down goes to from `selected`, or `None` when it stays.
 /// With `wrap` the ends cycle, as Microsoft Bopomofo's Page Up does on the first page.
-pub fn page_target(selected: usize, len: usize, forward: bool, wrap: bool) -> Option<usize> {
-    let (page, last) = (selected / CANDIDATE_PAGE_SIZE, len.max(1).div_ceil(CANDIDATE_PAGE_SIZE) - 1);
+pub fn page_target(selected: usize, len: usize, size: usize, forward: bool, wrap: bool) -> Option<usize> {
+    let (page, last) = (selected / size, len.max(1).div_ceil(size) - 1);
     let target = match forward {
         true if page < last => page + 1,
         false if page > 0 => page - 1,
@@ -208,7 +208,7 @@ pub fn page_target(selected: usize, len: usize, forward: bool, wrap: bool) -> Op
         false if wrap => last,
         _ => page,
     };
-    (target != page).then_some(target * CANDIDATE_PAGE_SIZE)
+    (target != page).then_some(target * size)
 }
 /// The core takes every candidate key as upstream's key scheme defines it, apart from two Windows conveniences:
 /// Up at the first item of a list or an entered prediction row closes it like Escape, and in an entered English
@@ -282,7 +282,7 @@ mod candidate_tests {
             (19, 20, true, true, Some(0)), (19, 20, true, false, None), (4, 20, false, true, Some(18)),
             (4, 20, false, false, None), (13, 20, false, false, Some(0)), (3, 9, true, true, None), (3, 9, false, true, None),
             (3, 10, true, true, Some(9))] {
-            assert_eq!(page_target(selected, len, forward, wrap), expected, "{selected}/{len} forward={forward} wrap={wrap}");
+            assert_eq!(page_target(selected, len, CANDIDATE_PAGE_SIZE, forward, wrap), expected, "{selected}/{len} forward={forward} wrap={wrap}");
         }
     }
     #[test]
@@ -310,182 +310,8 @@ mod candidate_tests {
     }
 }
 
-const SYMBOLS: &str =
-    "，。？！；：、（）「」『』【】《》〈〉—…～·「」＋－×÷＝≠≤≥±∞√％‰℃℉°′″→←↑↓★☆○●□■△▲◎※〒＄€£¥";
-#[derive(Clone, Default)]
-pub struct Special {
-    pub mode: u32,
-    digits: String,
-    selected: usize,
-}
-impl Special {
-    pub fn starts(k: ShanjieKey, p: &Document) -> bool {
-        k.kind == 1
-            && ((k.ch == 96
-                && k.modifiers == 0
-                && (p.flag("shortcuts", "backquote_symbols", p.get("profile", "interaction", "windows") == "windows")
-                    || p.flag("shortcuts", "code_input", true)))
-                || Self::symbol_keyboard(k, p))
-    }
-    /// Ctrl+Alt+comma, in either input mode; Caps Lock does not change the shortcut.
-    pub fn symbol_keyboard(k: ShanjieKey, p: &Document) -> bool {
-        p.flag("shortcuts", "symbol_keyboard", true) && k.kind == 1 && k.ch == 44 && k.modifiers & !16 == 6
-    }
-    pub fn clear(&mut self) {
-        *self = Self::default();
-    }
-    /// Whether the symbol grid is open for Page Up／Page Down.
-    pub fn grid(&self) -> bool {
-        self.mode == 4
-    }
-    pub fn page(&mut self, forward: bool, wrap: bool) -> Snapshot {
-        if let Some(start) = page_target(self.selected, SYMBOLS.chars().count(), forward, wrap).filter(|_| self.grid()) {
-            self.selected = start;
-        }
-        self.view()
-    }
-    fn view(&self) -> Snapshot {
-        let mut s = Snapshot {
-            handled: true,
-            ..Default::default()
-        };
-        if self.mode == 4 {
-            s.preedit = "符號".into();
-            s.cursor = 2;
-            s.first = (self.selected / CANDIDATE_PAGE_SIZE * CANDIDATE_PAGE_SIZE) as u32;
-            s.total = SYMBOLS.chars().count() as u32;
-            s.candidates = SYMBOLS
-                .chars()
-                .skip(s.first as usize)
-                .take(CANDIDATE_PAGE_SIZE)
-                .map(|c| c.to_string())
-                .collect();
-            s.selected = Some(self.selected - s.first as usize);
-        } else if self.mode != 0 {
-            s.preedit = format!(
-                "`{}{}",
-                match self.mode {
-                    2 => "U",
-                    3 => "B",
-                    _ => "",
-                },
-                self.digits
-            );
-            s.cursor = s.preedit.encode_utf16().count() as u32;
-        }
-        s
-    }
-    pub fn pick(&mut self, index: usize) -> Snapshot {
-        let s = self.view();
-        if self.mode == 4 {
-            if let Some(word) = s.candidates.get(index) {
-                let out = Snapshot {
-                    handled: true,
-                    commit: word.clone(),
-                    ..Default::default()
-                };
-                self.clear();
-                return out;
-            }
-        }
-        s
-    }
-    pub fn key(&mut self, k: ShanjieKey, p: &Document) -> Snapshot {
-        if self.mode == 0 {
-            self.mode = if k.ch == 44 { 4 } else { 1 };
-            return self.view();
-        }
-        if k.kind == 6 {
-            self.clear();
-            return self.view();
-        }
-        if self.mode == 4 {
-            if k.modifiers & !16 == 0 {
-                match k.kind {
-                    1 => { if let Some(index) = candidate_digit(k.ch) { return self.pick(index); } }
-                    3 => return self.pick(self.selected % CANDIDATE_PAGE_SIZE),
-                    10 | 8 | 13 => {
-                        self.selected = (self.selected + 1).min(SYMBOLS.chars().count() - 1)
-                    }
-                    9 | 7 => self.selected = self.selected.saturating_sub(1),
-                    2 => {
-                        let next = self.selected / CANDIDATE_PAGE_SIZE * CANDIDATE_PAGE_SIZE + CANDIDATE_PAGE_SIZE;
-                        self.selected = if next < SYMBOLS.chars().count() { next } else { 0 };
-                    }
-                    4 => self.clear(),
-                    _ => {}
-                }
-            }
-            return self.view();
-        }
-        if self.mode == 1 && k.kind == 3 {
-            self.clear();
-            return Snapshot {
-                handled: true,
-                commit: "`".into(),
-                ..Default::default()
-            };
-        }
-        if k.kind == 4 {
-            if !self.digits.is_empty() {
-                self.digits.pop();
-            } else if self.mode != 1 {
-                self.mode = 1;
-            } else {
-                self.clear();
-            }
-            return self.view();
-        }
-        let ch = char::from_u32(k.ch).unwrap_or('\0');
-        if self.mode == 1 && k.kind == 1 && k.modifiers & 30 == 0 {
-            let lower = ch.to_ascii_lowercase();
-            if p.flag("shortcuts", "code_input", true) && lower == 'u' {
-                self.mode = 2;
-                return self.view();
-            }
-            if p.flag("shortcuts", "backquote_symbols", p.get("profile", "interaction", "windows") == "windows") {
-                let text = punctuation(k);
-                if !text.is_empty() {
-                    self.clear();
-                    return Snapshot {
-                        handled: true,
-                        // A mapped backquote mark returns to normal composition;
-                        // Unicode, Big5 and the symbol grid still commit directly.
-                        preedit: text.into(),
-                        cursor: text.encode_utf16().count() as u32,
-                        ..Default::default()
-                    };
-                }
-            }
-        }
-        if self.mode == 2
-            && k.kind == 1
-            && k.modifiers & 30 == 0
-            && ch.is_ascii_hexdigit()
-        {
-            if self.digits.len() < 6 {
-                self.digits.push(ch);
-            }
-            return self.view();
-        }
-        if [2, 3].contains(&k.kind) && !self.digits.is_empty() {
-            let code = u32::from_str_radix(&self.digits, 16).unwrap();
-            let text = char::from_u32(code)
-                .filter(|c| *c != '\0')
-                .map(|c| c.to_string())
-                .unwrap_or_default();
-            if !text.is_empty() {
-                self.clear();
-                return Snapshot {
-                    handled: true,
-                    commit: text,
-                    ..Default::default()
-                };
-            }
-        }
-        self.view()
-    }
-}
+mod special;
+pub use special::Special;
 #[derive(Clone, Default)]
 pub struct Associated {
     words: Vec<String>,
@@ -537,7 +363,7 @@ impl Associated {
             }
     }
     pub fn page(&mut self, forward: bool, wrap: bool) -> Snapshot {
-        if let Some(start) = page_target(self.selected, self.words.len(), forward, wrap) {
+        if let Some(start) = page_target(self.selected, self.words.len(), CANDIDATE_PAGE_SIZE, forward, wrap) {
             self.selected = start;
         }
         self.view()

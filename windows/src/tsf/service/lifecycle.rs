@@ -102,6 +102,7 @@ impl Data {
         self.rebuild.borrow_mut().reset();
         let cancelled = self.cancel();
         self.retire_before_deactivate();
+        self.preserve_symbol_key(false);
         // Unadvising TSF and destroying the last native window can synchronously
         // call OnPopContext. Detach ownership before any external cleanup.
         let (thread, client, sinks, bar, button, mode_sink, candidates, watcher, observer) = {

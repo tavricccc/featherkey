@@ -81,6 +81,7 @@ impl Data {
             }
             update_candidates(&mut s, &current);
         }
+        self.preserve_symbol_key(current.flag("shortcuts", "symbol_keyboard", true));
         if let Some(engine) = retired {
             resident::retire(engine);
         }

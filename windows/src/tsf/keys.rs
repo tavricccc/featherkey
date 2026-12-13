@@ -127,6 +127,7 @@ fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
     !s.prefs.zhuyin_only() && out.candidates.is_empty() && input::pending(out)
         && out.english_run_utf16_len == 0 && !s.engine.mixed_pending()
 }
+mod preserved;
 fn held(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
 }
@@ -911,9 +912,7 @@ impl ITfKeyEventSink_Impl for Service_Impl {
         self.data.diagnostic("up.exit",context.as_ref(),Some(key),Some(0));
         Ok(false.into())
     }
-    fn OnPreservedKey(&self, _: Ref<ITfContext>, _: *const GUID) -> Result<BOOL> {
-        Ok(false.into())
-    }
+    fn OnPreservedKey(&self, context: Ref<ITfContext>, id: *const GUID) -> Result<BOOL> { self.handle_preserved_key(context, id) }
 }
 #[cfg(test)]
 mod tests {

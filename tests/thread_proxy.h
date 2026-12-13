@@ -1,12 +1,14 @@
 #pragma once
 #include "support/input_compartments.h"
-// Only keyboard-sink registration is substituted: Windows requires a registered
-// active TIP for AdviseKeyEventSink. Everything else uses the real TSF manager.
+// Windows requires an active TIP for key sink and preserved key registration.
+// Keep those registrations local to this unregistered TSF fixture.
 class ThreadProxy final : public ITfThreadMgr, public ITfKeystrokeMgr {
     long refs_ = 1;
     ComPtr<ITfThreadMgr> real_;
     ComPtr<ITfKeystrokeMgr> keys_;
     ComPtr<ITfKeyEventSink> sink_;
+    GUID preservedId_{};
+    TF_PRESERVEDKEY preserved_{};
     ComPtr<InputCompartments> input_;
 public:
     ThreadProxy(ITfThreadMgr* real,bool isolateInput=false) : real_(real) { real->QueryInterface(IID_PPV_ARGS(&keys_));if(isolateInput)input_.Attach(new InputCompartments(real)); }
@@ -37,10 +39,18 @@ public:
     HRESULT STDMETHODCALLTYPE TestKeyUp(WPARAM w,LPARAM l,BOOL* out) override { return keys_->TestKeyUp(w,l,out); }
     HRESULT STDMETHODCALLTYPE KeyDown(WPARAM w,LPARAM l,BOOL* out) override { return keys_->KeyDown(w,l,out); }
     HRESULT STDMETHODCALLTYPE KeyUp(WPARAM w,LPARAM l,BOOL* out) override { return keys_->KeyUp(w,l,out); }
-    HRESULT STDMETHODCALLTYPE GetPreservedKey(ITfContext* c,const TF_PRESERVEDKEY* k,GUID* out) override { return keys_->GetPreservedKey(c,k,out); }
+    HRESULT STDMETHODCALLTYPE GetPreservedKey(ITfContext*,const TF_PRESERVEDKEY* k,GUID* out) override {
+        if(k->uVKey!=preserved_.uVKey || k->uModifiers!=preserved_.uModifiers) return S_FALSE;
+        *out=preservedId_;return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE IsPreservedKey(REFGUID id,const TF_PRESERVEDKEY* k,BOOL* out) override { return keys_->IsPreservedKey(id,k,out); }
-    HRESULT STDMETHODCALLTYPE PreserveKey(TfClientId c,REFGUID id,const TF_PRESERVEDKEY* k,const WCHAR* desc,ULONG len) override { return keys_->PreserveKey(c,id,k,desc,len); }
-    HRESULT STDMETHODCALLTYPE UnpreserveKey(REFGUID id,const TF_PRESERVEDKEY* k) override { return keys_->UnpreserveKey(id,k); }
+    HRESULT STDMETHODCALLTYPE PreserveKey(TfClientId,REFGUID id,const TF_PRESERVEDKEY* k,const WCHAR*,ULONG) override {
+        preservedId_=id;preserved_=*k;return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE UnpreserveKey(REFGUID id,const TF_PRESERVEDKEY* k) override {
+        if(id!=preservedId_ || k->uVKey!=preserved_.uVKey || k->uModifiers!=preserved_.uModifiers) return S_FALSE;
+        preserved_={};preservedId_={};return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE SetPreservedKeyDescription(REFGUID id,const WCHAR* desc,ULONG len) override { return keys_->SetPreservedKeyDescription(id,desc,len); }
     HRESULT STDMETHODCALLTYPE GetPreservedKeyDescription(REFGUID id,BSTR* out) override { return keys_->GetPreservedKeyDescription(id,out); }
     HRESULT STDMETHODCALLTYPE SimulatePreservedKey(ITfContext* c,REFGUID id,BOOL* out) override { return keys_->SimulatePreservedKey(c,id,out); }
