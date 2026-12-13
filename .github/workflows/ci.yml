@@ -34,17 +34,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node.js 24)
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 2  # The merge commit and its parents supply the PR base.
       - name: Initialize pinned upstream (official, then mirror)
         run: pwsh -NoProfile -File scripts/sync-upstream.ps1
-      - name: Check PowerShell syntax
-        run: |
-          $files = Get-ChildItem scripts -Recurse -File | Where-Object Extension -In '.ps1','.psm1'
-          foreach ($file in $files) {
-            $tokens = $null; $parseErrors = $null
-            $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$parseErrors)
-            if ($parseErrors) { throw "$($file.Name): $($parseErrors.Message -join '; ')" }
-          }
       - name: Identify Cargo compilation cache
         id: cargo-cache-key
         env:
@@ -91,10 +83,13 @@ jobs:
           restore-keys: windows-nuget-
       # Compile only: catches C#/XAML errors that the CTest baseline never builds.
       - name: Build the WinUI settings app
-        run: dotnet build ui/Shanjie.UI.csproj -c Release -p:Platform=x64 --nologo
+        run: dotnet build ui/Shanjie.UI.csproj -c Release -p:Platform=x64 --nologo -p:EnableNETAnalyzers=true -p:WarningsAsErrors=nullable
       # Cargo still validates its inputs and executes both suites on a cache hit.
       - name: Configure and run the fixed lightweight CTest baseline
         run: pwsh -File scripts/test.ps1 -Level CI -CiSafe
+      # CI prepares build/core for both Cargo workspaces. Compare the merge result with the base parent.
+      - name: Check source quality
+        run: pwsh -NoProfile -File scripts/lint.ps1 -Base 'HEAD^1'
       - name: Record runner performance diagnostics
         if: always()
         run: pwsh -NoProfile -File scripts/runner-diagnostics.ps1 -Phase post -RunnerLabel windows-2025-vs2026 -TestLevel CI -Jobs 4

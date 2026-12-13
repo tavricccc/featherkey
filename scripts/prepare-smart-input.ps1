@@ -58,6 +58,7 @@ Replace-SmartContract '        Output { handled, commit, preedit, cursor_utf16, 
 Replace-SmartContract '    pub fn pick(&mut self, index: usize) -> Result<Option<Output>, EngineError> {' "    pub fn pick(&mut self, index: usize) -> Result<Option<Output>, EngineError> {`n        if self.is_mixed_hint() { return Ok(None); }"
 # A lone digit key shows as the digit; its keys stay buffered, so later keys can still form Zhuyin.
 Replace-SmartContract '        text.push_str(&unfinished); text.push_str(&self.pending_literal);' '        match self.lone_digit() { Some(digit) => text.push(digit), None => text.push_str(&unfinished) } text.push_str(&self.pending_literal);'
+Copy-Item -LiteralPath "$root/platform/smart_input" -Destination "$CorePath/src" -Recurse -Force
 $content += "`n" + (Get-Content "$root/platform/smart_input_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/composition_windows.rs" -Raw)
 Replace-SmartContract '    mixed_input: bool,' "    mixed_input: bool,`n    mixed_tolerance: bool,`n    mixed_english_writing: bool,`n    enter_to_cursor: bool,`n    punctuation_keeps_reading: bool,`n    lone_digit_literal: bool,`n    tones_over_digits: bool,`n    space_inputs_zhuyin: bool,`n    windows_reading_item: bool,`n    windows_ms_max: usize,`n    zhuyin_only: bool,`n    windows_raw: String,`n    pending_literal: String,`n    typed_literals: HashMap<usize,String>,"

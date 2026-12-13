@@ -64,7 +64,7 @@ DRIVER = {
 INFRASTRUCTURE = (".github/", "scripts/", "tests/test_infrastructure.ps1", "tests/release_guard.ps1",
                   "tests/release_parallel.ps1", "CMakeLists.txt", "CMakePresets.json", *PIN)
 SELECTORS = ("CMakeLists.txt", "CMakePresets.json", "scripts/release_ci.py", "scripts/release-ci.psm1",
-             "scripts/test-plan.psm1", "scripts/diagnostic_progress.py", "scripts/release-costs.json")
+             "scripts/test-plan.psm1", "scripts/test-ctest.ps1", "scripts/diagnostic_progress.py", "scripts/release-costs.json")
 TOOLCHAIN = ("native_toolchain", "rustc", "cargo", "cmake", "pwsh", "python_sha256", "pwsh_sha256", "git_sha256")
 ENVIRONMENT = ("ImageOS", "ImageVersion", "os", "machine", "workspace", "logical_processors", "system_dlls")
 ENV_OPTIONS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUST_TEST_THREADS", "TZ", "LANG", "test_environment")
