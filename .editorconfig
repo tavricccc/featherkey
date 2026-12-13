@@ -1,0 +1,20 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.{rs,cs,xaml,ps1,psm1,py,cpp,h}]
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{csproj,yml,yaml}]
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+[*.cs]
+dotnet_diagnostic.CA2200.severity = error
+dotnet_diagnostic.CA2012.severity = error

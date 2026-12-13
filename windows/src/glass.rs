@@ -4,6 +4,9 @@
 //! backdrop (system blur) plus saturation, a luminosity and a tint layer, a gradient highlight edge and two drop
 //! shadows; panels open with a slight spring scale and fade, and close by shrinking and fading out.
 mod effect;
+mod ffi;
+
+pub use ffi::*;
 
 use std::sync::Once;
 use windows_numerics::{Matrix4x4, Vector2, Vector3};
@@ -479,78 +482,3 @@ trait Tap: Sized {
     }
 }
 impl<T> Tap for T {}
-
-// C ABI for Shanjie.UI's WinUI windows.
-
-#[no_mangle]
-pub extern "C" fn sj_glass_create(owner: isize) -> *mut Glass {
-    // Verification only: exercise the solid fallback of systems without the glass APIs.
-    if std::env::var_os("SHANJIE_TEST_PROFILE").is_some() && std::env::var("SHANJIE_TEST_GLASS_FAIL").as_deref() == Ok("1") {
-        crate::bridge::failure("glass unavailable (test)");
-        return std::ptr::null_mut();
-    }
-    let owner = (owner != 0).then_some(HWND(owner as _));
-    match Glass::new(owner) {
-        Ok(glass) => Box::into_raw(Box::new(glass)),
-        Err(error) => {
-            crate::bridge::failure(error.message());
-            std::ptr::null_mut()
-        }
-    }
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_window(glass: *mut Glass) -> isize {
-    unsafe { glass.as_ref() }.map_or(0, |g| g.window.0 as isize)
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_theme(glass: *mut Glass, dark: bool, solid: bool, tint: f32) -> bool {
-    unsafe { glass.as_mut() }.is_some_and(|g| g.set_theme(dark, solid, tint).is_ok())
-}
-#[no_mangle]
-pub extern "C" fn sj_glass_appearance(glass: *mut Glass, dark: bool, solid: bool, tint: f32, pure_black: bool) -> bool {
-    unsafe { glass.as_mut() }.is_some_and(|g|g.set_appearance(dark,solid,tint,pure_black).is_ok())
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_saved_tint() -> f32 {
-    saved_tint()
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_place(glass: *mut Glass, x: i32, y: i32, width: i32, height: i32, dpi: f32, above: isize) -> bool {
-    unsafe { glass.as_mut() }.is_some_and(|g| g.place(x, y, width, height, dpi, HWND(above as _)).is_ok())
-}
-
-/// `state`: 0 hide now, 1 animate open, 2 animate close, 3 show now. Returns the animation length in ms.
-#[no_mangle]
-pub extern "C" fn sj_glass_state(glass: *mut Glass, state: u32, speed: f32) -> u32 {
-    let Some(g) = (unsafe { glass.as_mut() }) else { return 0 };
-    match state {
-        0 => g.reset_hidden().map(|_| 0),
-        1 => g.animate(true, speed),
-        2 => g.animate(false, speed),
-        _ => g.show_now().map(|_| 0),
-    }
-    .unwrap_or(0)
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_cloak(glass: *mut Glass, on: bool) {
-    if let Some(g) = unsafe { glass.as_ref() } {
-        g.cloak(on);
-    }
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_solid() -> bool {
-    solid()
-}
-
-#[no_mangle]
-pub extern "C" fn sj_glass_free(glass: *mut Glass) {
-    if !glass.is_null() {
-        drop(unsafe { Box::from_raw(glass) });
-    }
-}

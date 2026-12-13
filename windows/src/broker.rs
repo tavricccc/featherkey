@@ -375,10 +375,9 @@ pub(crate) fn ready_for_handoff(data: &Path) -> bool {
         })
         .is_ok_and(|reply| reply.ok)
 }
-/// Sandboxed hosts read the profile through the already running core.
+/// Sandboxed hosts read the profile through the already running core without stalling key retries during warmup.
 pub(crate) fn remote_profile() -> io::Result<Option<String>> {
     let data = crate::tsf::binary().ok_or_else(|| io::Error::other("Missing DLL path"))?.join("data");
-    // A busy listener during warmup must not stall each TSF key retry.
     let pipe = connect(&data, false, Instant::now())?;
     let deadline = Instant::now() + Duration::from_millis(500);
     pipe.send(&Request::Profile, deadline)?;

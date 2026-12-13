@@ -10,6 +10,17 @@
 - 查上游（優先 Nanako0129/BopoMola（原 Nanako0129/shanjie），無法讀取才改看本 repo `upstream-models` release 的 `manifest.json` 鏡像）有沒有比 `UPSTREAM.json` 新的 release，有就提醒使用者。
 - 與上游不同的預設或行為（新增或改變的設定）要明確告訴使用者：預設值記在 [docs/MICROSOFT-IME-DIFFS.md](docs/MICROSOFT-IME-DIFFS.md) 的「與善解輸入法預設不同」，核心覆蓋記在 UPSTREAM-CHANGES.md。
 
+## 程式碼品質
+
+- 改前搜尋既有實作，確認資料所有權、呼叫端與失敗路徑。同一業務規則保留一個來源。修改限於本次需求，依職責拆分，避免預留抽象、無意義轉接、編號分檔、壓縮排版或順手全檔重排。
+- 依 [架構](docs/ARCHITECTURE.md) 保持模組邊界。shared 不依賴 Win32、TSF 或 WinUI；介面與腳本不複製引擎決策。互斥狀態優先用 enum。命名交代用途，註解解釋限制與理由。
+- 單檔以 300 行內為目標。函式超過 50 行、參數超過 5 個、巢狀超過 3 層就檢視能否簡化。超過 80 行、7 個參數或 5 層須拆分或在交付時說明必要性。自動門檻與適用範圍見 [品質檢查](docs/CODE-QUALITY.md)。
+- 先重現並定位根因。禁止用固定延遲、無界重試、輸入特判、空白 catch 或假成功掩蓋失敗。檢查外部命令退出碼。降級須有明確觸發條件和可追查的結果。正式路徑避免 unwrap、expect 與 panic，必要時說明不變條件。
+- 按鍵路徑避免新增同步磁碟存取、重讀設定、無界等待、持鎖外呼與多餘配置。輸入內容、組字、私人詞典和學習資料不得進入日誌或測試資料。
+- 新增 unsafe 區塊須用 SAFETY 註解解釋前提如何成立。公開 unsafe 函式記錄呼叫者責任。明確管理 COM、指標與 Handle 的執行緒、所有權及釋放時機，避免 panic 跨越 FFI。
+- 修 bug 優先確認測試能在修正前重現，修正後通過。不得複製待測演算法來產生期望值、弱化斷言或跳過失敗。變更預期行為需說明依據。
+- 提交前閱讀最終 diff，檢查邊界條件、錯誤處理、隱私、死碼和無關改動。程式碼變更在 FAST 準備好核心後執行 `pwsh -File scripts/lint.ps1`。抑制警告須限於最小範圍並就地說明原因。不得放寬基準或測試來取得通過。
+
 ## 上游與核心
 
 - `upstream/shanjie` 是固定 commit 的子模組，追蹤檔案保持乾淨；不把上游整棵 merge 進來。
@@ -32,7 +43,7 @@
 - PR 的「驗證」與「檢查」勾選項之間不留空行。保留模板的 `### 驗證結果` 小標題，將結果與未執行原因寫在標題下，避免 GitHub 把勾選項和結果合併成同一份清單而拉大行距。
 - PR 標題格式 `type: 說明`（`type` 保留英文），內文用 [PR 模板](.github/pull_request_template.md)，關聯 issue 寫 `Closes #N`。同一目的的連續改動可以放在同一個 PR，彼此無關的改動一定要拆開；功能與修正的 PR 不改版本號，發布另開升版 PR（見下方「版本號」）。
 - PR 要先跟上最新 `main`（rebase 或 merge 都可以），並依下方「驗證」表跑過該跑的項目後再開；沒跑的在 PR 裡寫明。
-- PR 的 `ci.yml` 與手動 `workflow_dispatch` 固定執行 `CI` 集合：上游資料、core overlay、shared／windows Rust 單元測試、發布防護自檢，以及設定 App（`ui/`）只編譯不測試的建置；不依變更擴大、不建置完整產品或下載／轉換模型。維持 `ci`／`unit-tests` 名稱；一般分支 push 不觸發；只改根目錄 `*.md`、`docs/**` 或 Issue／PR 模板的 PR 也不觸發。完整 CTest 由本機 Windows 執行。Release workflow 只在版本號改變時建置、驗收與發布，一般合入不在 Actions 重跑；手動預設僅驗證模式保留；除錯另有 `diagnose`（失敗不中止，收集全部失敗）與 `resume`（只重跑輸入改變或未通過的案例），兩者都不產生發布憑證，用法見 [docs/diagnostic-release.md](docs/diagnostic-release.md)。`RELEASE -CiSafe` 略過的互動項目須在本機補驗，不能宣稱通過。CI artifact 附 JUnit、日誌與 JSON 報告。合入時，已是每個邏輯變更各自一個 commit 的用 merge，其餘用 squash。
+- PR 的 `ci.yml` 與手動 `workflow_dispatch` 固定執行 `CI` 集合：上游資料、core overlay、shared／windows Rust 單元測試、發布防護自檢，以及設定 App（`ui/`）只編譯不測試的建置，另執行程式碼品質檢查；不依變更擴大、不建置完整產品或下載／轉換模型。維持 `ci`／`unit-tests` 名稱；一般分支 push 不觸發；只改根目錄 `*.md`、`docs/**` 或 Issue／PR 模板的 PR 也不觸發。完整 CTest 由本機 Windows 執行。Release workflow 只在版本號改變時建置、驗收與發布，一般合入不在 Actions 重跑；手動預設僅驗證模式保留；除錯另有 `diagnose`（失敗不中止，收集全部失敗）與 `resume`（只重跑輸入改變或未通過的案例），兩者都不產生發布憑證，用法見 [docs/diagnostic-release.md](docs/diagnostic-release.md)。`RELEASE -CiSafe` 略過的互動項目須在本機補驗，不能宣稱通過。CI artifact 附 JUnit、日誌與 JSON 報告。合入時，已是每個邏輯變更各自一個 commit 的用 merge，其餘用 squash。
 - Bug 與功能建議用 [issue 模板](.github/ISSUE_TEMPLATE/)；問題要附版本、Windows 版本與重現步驟。
 
 ## Commit、push 與發布
@@ -87,8 +98,7 @@
 ### 建置與 Rust
 
 - `build.ps1`、Cargo、NuGet／dotnet、模型與資料準備都有內容驗證過的增量快取；不要只因產物存在就跳過驗證。
-- 全域 `~/.cargo/config.toml` 已設定：registry 快取每日自動 GC、dev/test 只留行號除錯資訊、相依套件 `opt-level = 1`。不要在 repo 裡設 `target-dir`（腳本寫死 `windows/target`）。
-- 清掉 30 天沒用的 target：`pwsh -File ~/.cargo/clean-stale-targets.ps1 -WhatIf` 先預覽。
+- 不在 repo 設 `target-dir`，腳本依賴 `windows/target`。全域 Cargo 設定由各台電腦管理。使用 mbx 時以 `mbx stats` 確認列管範圍，`mbx gc --dry-run` 預覽清理。
 
 ## 工作副本、快取與產物清理
 

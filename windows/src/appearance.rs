@@ -6,7 +6,22 @@ pub(crate) fn system_accent() -> u32 {
         .map(|c|(c.R as u32)<<16|(c.G as u32)<<8|c.B as u32).unwrap_or(DEFAULT_ACCENT)
 }
 pub(crate) fn high_contrast() -> bool {
-    let mut value=HIGHCONTRASTW{cbSize:std::mem::size_of::<HIGHCONTRASTW>() as u32,..Default::default()};
-    unsafe{SystemParametersInfoW(SPI_GETHIGHCONTRAST,value.cbSize,Some((&mut value as *mut HIGHCONTRASTW).cast()),SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))}
-        .is_ok() && value.dwFlags&HCF_HIGHCONTRASTON!=HIGHCONTRASTW_FLAGS(0)
+    try_high_contrast().unwrap_or(false)
+}
+
+pub(crate) fn try_high_contrast() -> windows::core::Result<bool> {
+    let mut value = HIGHCONTRASTW {
+        cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: Both sizes describe the live HIGHCONTRASTW buffer passed to Windows.
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            value.cbSize,
+            Some((&mut value as *mut HIGHCONTRASTW).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )?;
+    }
+    Ok(value.dwFlags & HCF_HIGHCONTRASTON != HIGHCONTRASTW_FLAGS(0))
 }

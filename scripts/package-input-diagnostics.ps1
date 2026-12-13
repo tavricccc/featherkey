@@ -45,6 +45,8 @@ foreach($name in @('featherkey-core.exe','featherkey-manager.exe')){Copy-Item "$
 Copy-Item "$release/featherkey-setup.exe" "$diagnostic/安裝輕羽注音.exe" -Force
 Copy-Item "$release/shanjie-diagnostics.exe" "$diagnostic/診斷控制台.exe"
 $sources=@('windows/Cargo.toml','windows/build.rs','windows/src/input_diagnostics.rs','windows/src/bin/shanjie-diagnostics.rs','windows/src/tsf/diagnostics.rs','windows/src/tsf/keys.rs','windows/src/tsf/add_word.rs','windows/src/native.rs','windows/src/tsf/modifiers.rs','windows/src/tsf/service.rs','windows/src/tsf/mod.rs','windows/src/lib.rs')
+$sources += @(Get-ChildItem -LiteralPath "$root/windows/src/tsf/service" -Filter '*.rs' -File |
+    Sort-Object Name | ForEach-Object { "windows/src/tsf/service/$($_.Name)" })
 $provenance=[ordered]@{build=$BuildId;source_head=(& git -C $root rev-parse HEAD);base_version='0.12.1';upstream=(Get-Content "$root/UPSTREAM.json" -Raw|ConvertFrom-Json).commit;feature='input-diagnostics';public_base=$BasePackage;source_files=@()}
 foreach($source in $sources){$provenance.source_files+=@{file=$source;sha256=(Get-FileHash "$root/$source" -Algorithm SHA256).Hash.ToLowerInvariant()}}
 $provenance|ConvertTo-Json -Depth 5|Set-Content "$diagnostic/DIAGNOSTICS-BUILD.json" -Encoding utf8NoBOM

@@ -8,6 +8,8 @@
 
 ## 指令
 
+[程式碼品質檢查](CODE-QUALITY.md) 獨立於 CTest。CI 在固定集合完成後執行 `scripts/lint.ps1`，沿用已準備的核心。
+
 ```powershell
 pwsh -File scripts/test.ps1 -Level FAST
 pwsh -File scripts/test.ps1 -Level AFFECTED -ChangeScope Worktree   # 加 -PlanOnly 只看計畫
