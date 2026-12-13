@@ -38,9 +38,6 @@ pub const EV_POLL_START: u32 = 14;
 pub const EV_RERANK_FETCH_START: u32 = 15;
 pub const EV_RERANK_FETCH_END: u32 = 16;
 pub const EV_RESULT_DROPPED: u32 = 17;
-pub const EV_ENTER_WAIT_START: u32 = 18;
-pub const EV_ENTER_WAIT_END: u32 = 19;
-pub const EV_ENTER_TIMEOUT: u32 = 20;
 pub const EV_ENGINE_RESET: u32 = 21;
 pub const EV_POLL_END: u32 = 72;
 pub const EV_RESULT_APPLIED: u32 = 73;
@@ -70,7 +67,6 @@ pub const POLL_GIVE_UP_2S: u16 = 5;
 
 // Apply source codes for EV_RESULT_APPLIED (73).
 pub const APPLY_TSF_POLL_CHANGED: u16 = 0;
-pub const APPLY_ENTER_WAIT: u16 = 1;
 pub const APPLY_TSF_POLL_UNCHANGED: u16 = 2;
 pub const APPLY_CORE_OP_RERANK: u16 = 3;
 
@@ -337,9 +333,6 @@ pub fn event_name(kind: u32) -> &'static str {
         EV_RERANK_FETCH_START => "rerank_fetch_start",
         EV_RERANK_FETCH_END => "rerank_fetch_end",
         EV_RESULT_DROPPED => "result_dropped",
-        EV_ENTER_WAIT_START => "enter_wait_start",
-        EV_ENTER_WAIT_END => "enter_wait_end",
-        EV_ENTER_TIMEOUT => "enter_timeout",
         EV_ENGINE_RESET => "engine_reset",
         EV_POLL_END => "poll_end",
         EV_RESULT_APPLIED => "result_applied",
