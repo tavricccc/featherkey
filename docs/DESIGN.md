@@ -79,7 +79,7 @@ components:
 
 設定、安裝與更新畫面使用 WinUI 3、自訂玻璃視窗與共用的霧藍主題；候選窗由 Rust 在宿主程序內繪製，採接近不透明的圓角底、細邊線、小序號、霧藍選取與柔和陰影。原鍵混打在 App 組字區保留原始按鍵，組字面板以霧藍字與淡色底提示注音。目標是好讀、低資源、不打斷文件焦點。架構見 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
-本文的色值與比例以目前原始碼為準：候選窗在 [`candidate.rs`](../windows/src/candidate.rs)，設定介面資源在 [`Sj.xaml`](../ui/Themes/Sj.xaml)，字型選擇在 [`font.rs`](../windows/src/font.rs)。以上藍色示例是預設外觀；可改用 Windows 強調色或自訂 HEX，預設藍的選取文字為白色，改用其他顏色時自動依對比選黑或白。深色可選不透明純黑；高對比優先採系統色。動畫可跟隨系統、強制開啟或關閉。
+本文的色值與比例以目前原始碼為準：候選窗配色在 [`palette.rs`](../windows/src/candidate/palette.rs)，設定介面資源在 [`Sj.xaml`](../ui/Themes/Sj.xaml)，字型選擇在 [`font.rs`](../windows/src/font.rs)。以上藍色示例是預設外觀；可改用 Windows 強調色或自訂 HEX，預設藍的選取文字為白色，改用其他顏色時自動依對比選黑或白。深色可選不透明純黑；高對比優先採系統色。動畫可跟隨系統、強制開啟或關閉。
 
 ## Colors
 
@@ -149,11 +149,11 @@ components:
 
 ### 候選與預測
 
-一般項用 `candidate-item`，目前選取用 `candidate-item-selected`，表面依主題用 `candidate-surface`／`candidate-surface-dark`。被動預測沒有序號與反白，Tab 進入後才出現，Shift＋Tab 或 Esc 退出。聯想候選顯示 Shift＋序號。滑鼠點擊帶原候選索引與 sequence，TSF 拒絕過期點擊。來源：`windows/src/candidate.rs`、`windows/src/tsf/`。
+一般項用 `candidate-item`，目前選取用 `candidate-item-selected`，表面依主題用 `candidate-surface`／`candidate-surface-dark`。被動預測沒有序號與反白，Tab 進入後才出現，Shift＋Tab 或 Esc 退出。聯想候選顯示 Shift＋序號。滑鼠點擊帶原候選索引與 sequence，TSF 拒絕過期點擊。來源：`windows/src/candidate/`、`windows/src/tsf/`。
 
 ### 混打注音提示
 
-原鍵混打時，原始按鍵（如 `gj`）留在 App 組字區，組字面板的 `mixed-reading-hint` 以霧藍字與淡色底顯示 `ㄕㄨ`，沒有序號，不能點選。只有提示列時用候選字級；上方提示與候選同時顯示時，提示列字級縮小。聲調完成後轉中文，Enter 保留原文。來源：`platform/smart_input_windows.rs`、`windows/src/candidate.rs`。
+原鍵混打時，原始按鍵（如 `gj`）留在 App 組字區，組字面板的 `mixed-reading-hint` 以霧藍字與淡色底顯示 `ㄕㄨ`，沒有序號，不能點選。只有提示列時用候選字級；上方提示與候選同時顯示時，提示列字級縮小。聲調完成後轉中文，Enter 保留原文。來源：`platform/smart_input/readings.rs`、`windows/src/candidate/measure.rs`。
 
 ### 圖示與中英模式提示
 

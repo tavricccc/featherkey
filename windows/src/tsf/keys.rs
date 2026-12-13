@@ -127,11 +127,7 @@ fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
     !s.prefs.zhuyin_only() && out.candidates.is_empty() && input::pending(out)
         && out.english_run_utf16_len == 0 && !s.engine.mixed_pending()
 }
-const SYMBOL_KEY: GUID = GUID::from_u128(0xa5c56efc132746ff967ce0cb7a5f3cbf);
-const SYMBOL_CHORD: TF_PRESERVEDKEY = TF_PRESERVEDKEY {
-    uVKey: VK_OEM_COMMA.0 as u32,
-    uModifiers: TF_MOD_CONTROL | TF_MOD_ALT,
-};
+mod preserved;
 fn held(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
 }
@@ -149,24 +145,6 @@ fn other_held(physical: u32) -> bool {
     (1..=254).any(|vk| vk != physical && vk != 16 && held(VIRTUAL_KEY(vk as u16)))
 }
 impl Data {
-    // Alt chords may reach TSF only as preserved keys. Keep ordinary key handling
-    // available when another service already owns this shortcut.
-    pub(super) fn preserve_symbol_key(&self, enabled: bool) {
-        if self.symbol_key_registered.get() == enabled { return; }
-        let (thread, client) = {
-            let s = self.state.borrow();
-            (s.thread.clone(), s.client)
-        };
-        let Some(keys) = thread.and_then(|t| t.cast::<ITfKeystrokeMgr>().ok()) else { return };
-        unsafe {
-            if enabled {
-                self.symbol_key_registered.set(keys.PreserveKey(client, &SYMBOL_KEY, &SYMBOL_CHORD, &[]).is_ok());
-            } else {
-                let _ = keys.UnpreserveKey(&SYMBOL_KEY, &SYMBOL_CHORD);
-                self.symbol_key_registered.set(false);
-            }
-        }
-    }
     fn ctrl_event(self: &Rc<Self>, context: Option<&ITfContext>, key:WPARAM, flags:LPARAM, down:bool) -> Result<()> {
         // The ready coordinator is the single gesture owner. Without it the
         // existing TSF route remains available for editable fields.
@@ -934,13 +912,7 @@ impl ITfKeyEventSink_Impl for Service_Impl {
         self.data.diagnostic("up.exit",context.as_ref(),Some(key),Some(0));
         Ok(false.into())
     }
-    fn OnPreservedKey(&self, context: Ref<ITfContext>, id: *const GUID) -> Result<BOOL> {
-        if unsafe { id.as_ref() } != Some(&SYMBOL_KEY) || !self.data.symbol_key_registered.get()
-            || !held(VK_CONTROL) || !held(VK_MENU) {
-            return Ok(false.into());
-        }
-        self.OnKeyDown(context, WPARAM(VK_OEM_COMMA.0 as usize), LPARAM(0))
-    }
+    fn OnPreservedKey(&self, context: Ref<ITfContext>, id: *const GUID) -> Result<BOOL> { self.handle_preserved_key(context, id) }
 }
 #[cfg(test)]
 mod tests {
