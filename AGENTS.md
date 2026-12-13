@@ -63,7 +63,7 @@
 - 版本號在 `windows/Cargo.toml`、`windows/Cargo.lock`、`ui/Shanjie.UI.csproj`、`RELEASE-CHANNEL.json`，四處與 tag 必須一致。
 - **發布走升版 PR**：功能 PR 都合入 main 後，另開一個只含版本號、`docs/releases/RELEASE-NOTES-<版本>.md` 與 `Changelog.md` 的 PR；它合入 main 時 Actions 建立 Release。其他 PR 不碰版本號與版本說明，使用者看得到的變更在 `Changelog.md` 的「未發布」加一行，結尾附 PR 編號（`（#N）`）；開發版的 Release 說明直接取這一段，升版 PR 再把它收成該版的摘要。既有 Release 不會被重跑改寫，要改說明或 pre-release 狀態用 `gh release edit`。
 - **不發布測試版（beta）。** 每次發布都是正式版 `X.Y.Z`（tag `vX.Y.Z`），`RELEASE-CHANNEL.json` 的 `prerelease` 保持 `false`，`recommended_stable` 改成該版。要先給人試用就用開發版（nightly）。
-- **開發版（nightly）不 commit 版本號。** `nightly.yml` 只在 Actions 的 checkout 用 `scripts/set-nightly-version.ps1` 蓋成 `X.Y.Z-nightly.N`（`X.Y.Z` 同上，`N` 是執行編號），發布成 pre-release `vX.Y.Z-nightly.N` 並刪掉舊的開發版 Release 與 tag；App 只在「開發版」更新通道提供它。
+- **開發版（nightly）不 commit 版本號。** `nightly.yml` 只在 Actions 的 checkout 用 `scripts/set-nightly-version.ps1` 蓋成 `X.Y.Z-Nightly.N-<sha6>`（`X.Y.Z` 同上，`N` 在正式版升版後重置為 1 並隨 `main` 提交遞增，`<sha6>` 為 commit SHA 前 6 碼），發布成 pre-release `vX.Y.Z-Nightly.N-<sha6>` 並刪掉舊的開發版 Release 與 tag；App 只在「開發版」更新通道提供它。
 
 ## 文件
 

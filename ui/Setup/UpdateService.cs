@@ -19,7 +19,7 @@ internal sealed record UpdateRelease(string Version, string Notes, DateTimeOffse
 {
     internal Uri Package { get; init; } = null!;
     internal Uri Sums { get; init; } = null!;
-    /// <summary>main 自動建置的 X.Y.Z-nightly.N；也是 GitHub 的 pre-release，但只給開發版通道。</summary>
+    /// <summary>main 自動建置的 X.Y.Z-Nightly.N-&lt;sha6&gt;（或舊格式 X.Y.Z-nightly.N）；也是 GitHub 的 pre-release，但只給開發版通道。</summary>
     internal bool Nightly => UpdateService.IsNightly(Version);
     internal string Label => Nightly ? "開發版" : Prerelease ? "測試版" : "正式版";
 }
@@ -68,7 +68,7 @@ internal sealed class UpdateService : IDisposable
         http.Timeout = TimeSpan.FromMinutes(10);
     }
 
-    /// <summary>執行中的版本；測試版與開發版保留 -beta.N／-nightly.N 後綴（去掉 + 之後的組建資訊），否則更新檢查會把它們當成正式版。</summary>
+    /// <summary>執行中的版本；測試版與開發版保留 -beta.N／-Nightly.N-&lt;sha6&gt; 後綴（去掉 + 之後的組建資訊），否則更新檢查會把它們當成正式版。</summary>
     internal static string RunningVersion()
     {
         var assembly = typeof(UpdateService).Assembly;
@@ -118,9 +118,9 @@ internal sealed class UpdateService : IDisposable
         return true;
     }
 
-    /// <summary>X.Y.Z，開發版的 X.Y.Z-nightly.N，或已安裝的舊測試版 X.Y.Z-beta.N。</summary>
-    static readonly Regex VersionFormat = new(@"^\d+\.\d+\.\d+(-(beta|nightly)\.\d+)?$", RegexOptions.CultureInvariant);
-    internal static bool IsNightly(string version) => version.Contains("-nightly.", StringComparison.Ordinal);
+    /// <summary>X.Y.Z，開發版的 X.Y.Z-Nightly.N-&lt;sha6&gt;（或舊格式 X.Y.Z-nightly.N），或已安裝的舊測試版 X.Y.Z-beta.N。</summary>
+    static readonly Regex VersionFormat = new(@"^\d+\.\d+\.\d+(-beta\.\d+|-[Nn]ightly\.\d+(-[0-9a-f]{6})?)?$", RegexOptions.CultureInvariant);
+    internal static bool IsNightly(string version) => version.Contains("-nightly.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The user data folder as the native side resolves it, which also moves one from before the rename.</summary>
     internal static string DataFolder() => Path.GetDirectoryName(Models.ProfileStore.Path)!;
@@ -140,11 +140,11 @@ internal sealed class UpdateService : IDisposable
         }
         if (x.Length != y.Length) return x.Length == 1 ? 1 : -1;
         if (x.Length == 1) return 0;
-        string[] px = x[1].Split('.'), py = y[1].Split('.');
+        string[] px = x[1].Split(['.', '-']), py = y[1].Split(['.', '-']);
         for (int i = 0; i < Math.Min(px.Length, py.Length); i++)
         {
             bool nx = int.TryParse(px[i], out int vx), ny = int.TryParse(py[i], out int vy);
-            int d = nx && ny ? vx.CompareTo(vy) : nx ? -1 : ny ? 1 : string.CompareOrdinal(px[i], py[i]);
+            int d = nx && ny ? vx.CompareTo(vy) : nx ? -1 : ny ? 1 : string.Compare(px[i], py[i], StringComparison.OrdinalIgnoreCase);
             if (d != 0) return d;
         }
         return px.Length.CompareTo(py.Length);
@@ -166,7 +166,7 @@ internal sealed class UpdateService : IDisposable
             var found = json.RootElement.EnumerateArray().Select(Parse).OfType<UpdateRelease>()
                 .Where(r => Compare(r.Version, CurrentVersion) > 0).ToList();
             var stable = found.Where(r => !r.Prerelease).MaxBy(r => r.Version, Comparer<string>.Create(Compare));
-            // 開發版通道另外列出比正式版新的開發版；X.Y.Z-nightly.N 排在同一個 X.Y.Z 的正式版之前。
+            // 開發版通道另外列出比正式版新的開發版；X.Y.Z-Nightly.N-<sha6> 排在同一個 X.Y.Z 的正式版之前。
             var preview = Channel == UpdateChannel.Stable ? null
                 : found.Where(r => r.Nightly && (stable is null || Compare(r.Version, stable.Version) > 0))
                     .MaxBy(r => r.Version, Comparer<string>.Create(Compare));

@@ -2,7 +2,7 @@ name: nightly
 
 # Unverified development installer for every code change merged into main.
 # It runs the product build and the native package integrity check only: no RELEASE
-# acceptance and no release.ps1/-Promote. The runner checkout is stamped X.Y.Z-nightly.N
+# acceptance and no release.ps1/-Promote. The runner checkout is stamped X.Y.Z-Nightly.N-<sha6>
 # (never pushed) and published as a pre-release that only the app's nightly update channel
 # offers; older nightly releases and tags are deleted so stable and beta stay in the list.
 # Download without signing in: https://nightly.link/tavricccc/featherkey/workflows/nightly/main/Featherkey-Windows-Nightly.zip
@@ -38,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node.js 24)
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/release-setup
         with:
@@ -45,7 +46,7 @@ jobs:
           architecture: ${{ matrix.architecture }}
       # After the cache keys: nightly builds reuse the release caches instead of saving their own.
       - name: Stamp the nightly version
-        run: pwsh -NoProfile -File scripts/set-nightly-version.ps1 -RunNumber ${{ github.run_number }}
+        run: pwsh -NoProfile -File scripts/set-nightly-version.ps1
       - name: Build ${{ matrix.architecture }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -71,6 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node.js 24)
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Initialize pinned upstream (official, then mirror)
         run: pwsh -NoProfile -File scripts/sync-upstream.ps1
@@ -86,7 +88,7 @@ jobs:
           restore-keys: cargo-registry-v1-${{ runner.os }}-
       - name: Stamp the nightly version
         id: stamp
-        run: pwsh -NoProfile -File scripts/set-nightly-version.ps1 -RunNumber ${{ github.run_number }}
+        run: pwsh -NoProfile -File scripts/set-nightly-version.ps1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: nightly-build-*-${{ github.run_id }}-${{ github.run_attempt }}
@@ -141,7 +143,7 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]+$ ]] || { echo "Unexpected nightly version: $VERSION"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-Nightly\.[0-9]+-[0-9a-f]{6}$ ]] || { echo "Unexpected nightly version: $VERSION"; exit 1; }
           tag="v$VERSION"
           # The changes since the latest stable release are the Changelog's "未發布" section at this commit.
           gh api "repos/$GH_REPO/contents/Changelog.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' \
@@ -152,11 +154,14 @@ jobs:
           else
             : > notes.md
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --cleanup-tag --yes
+          fi
           gh release create "$tag" nightly/Featherkey-Windows-Setup.exe nightly/Featherkey-Windows-Setup.exe.sha256 \
             nightly/Featherkey-Windows-Setup-Offline.exe nightly/Featherkey-Windows-Setup-Offline.exe.sha256 \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "輕羽注音 開發版 $VERSION" --notes-file notes.md
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-            --jq '.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\.[0-9]+$")) | .tag_name' \
+            --jq '.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-[Nn]ightly\\.[0-9]+(-[0-9a-f]{6})?$")) | .tag_name' \
             | while read -r old; do
                 if [ "$old" != "$tag" ]; then gh release delete "$old" --cleanup-tag --yes; fi
               done
