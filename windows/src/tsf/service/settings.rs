@@ -218,7 +218,7 @@ fn configure_options(s: &mut State) -> Result<()> {
     }
     Ok(())
 }
-pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 7] {
+pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] {
     let keyboard = p.number("input", "keyboard", 0);
     let zhuyin = keyboard < 3;
     let upstream =
@@ -235,6 +235,7 @@ pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 7] 
         crate::broker::Op::HalfPunct(p.half_punct_mask()),
         crate::broker::Op::WindowsFullPunct(p.windows_full_punct_mask()),
         crate::broker::Op::English(english),
+        crate::broker::Op::RawPreedit(upstream && p.flag("input", "raw_preedit", false)),
         crate::broker::Op::Mixed(mixed),
         crate::broker::Op::Tolerance(zhuyin && p.flag("input", "mixed_tolerance", false)),
         crate::broker::Op::MixedEnglishWriting(

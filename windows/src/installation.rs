@@ -155,6 +155,8 @@ pub fn layout(preference: u32, active: u32, mask: u32) -> u32 {
     }
     match keyboard(preference, mask) {
         2 => 1,
+        5 => 2,
+        6 => 3,
         0 => {
             if active == 1 && mask & 2 != 0 {
                 1
@@ -183,6 +185,8 @@ mod tests {
             assert_eq!(keyboard(preference, 2), preference);
             assert_eq!(layout(preference, 1, 2), 0);
         }
+        assert_eq!(layout(5, 0, 3), 2);
+        assert_eq!(layout(6, 0, 3), 3);
         assert!(tips(1).contains(STANDARD) && !tips(1).contains(ETEN));
         assert!(tips(2).contains(ETEN) && !tips(2).contains(STANDARD));
     }

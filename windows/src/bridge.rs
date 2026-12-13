@@ -605,14 +605,11 @@ pub unsafe extern "C" fn sj_host_publish(
         failure(e);
     }
 }
+mod shuangpin;
 #[no_mangle]
-pub unsafe extern "C" fn sj_host_hide(p: *mut Host) {
-    (*p).hide();
-}
+pub unsafe extern "C" fn sj_host_hide(p: *mut Host) { (*p).hide(); }
 #[no_mangle]
-pub unsafe extern "C" fn sj_host_shown(p: *const Host) -> bool {
-    (*p).shown()
-}
+pub unsafe extern "C" fn sj_host_shown(p: *const Host) -> bool { (*p).shown() }
 #[no_mangle]
 pub unsafe extern "C" fn sj_host_window(p: *const Host) -> isize {
     (*p).window.0 as isize

@@ -15,40 +15,22 @@ pub const FUZZY_KEYS: [&str; 6] = ["fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "
 /// replaces the list.
 pub const CHAT_APPS: &str = "discord.exe;line.exe;slack.exe;telegram.exe;whatsapp.exe;whatsapp.root.exe;messenger.exe";
 /// Settings that change how the core is built: a change to any of them opens a new engine.
-pub const REBUILD: [(&str, &str); 32] = [
-    ("input", "keyboard"),
-    ("engine", "ranking"),
-    ("engine", "chat_apps"),
-    ("engine", "model_id"),
-    ("engine", "model_revision"),
-    ("engine", "acg_pack"),
-    ("engine", "it_pack"),
-    ("engine", "beauty_pack"),
-    ("engine", "meme_pack"),
-    ("engine", "quote_pack"),
-    ("engine", "medical_pack"),
-    ("engine", "rerank"),
-    ("engine", "rerank_level"),
-    ("engine", FUZZY_KEYS[0]),
-    ("engine", FUZZY_KEYS[1]),
-    ("engine", FUZZY_KEYS[2]),
-    ("engine", FUZZY_KEYS[3]),
-    ("engine", FUZZY_KEYS[4]),
-    ("engine", FUZZY_KEYS[5]),
-    ("engine", "tone3_sandhi"),
-    ("engine", "abbreviation"),
+pub const REBUILD: [(&str, &str); 35] = [
+    ("input", "keyboard"), ("input", "shuangpin_scheme"), ("input", "shuangpin_revision"),
+    ("engine", "ranking"), ("engine", "chat_apps"),
+    ("engine", "model_id"), ("engine", "model_revision"),
+    ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"),
+    ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"),
+    ("engine", "rerank"), ("engine", "rerank_level"),
+    ("engine", FUZZY_KEYS[0]), ("engine", FUZZY_KEYS[1]), ("engine", FUZZY_KEYS[2]),
+    ("engine", FUZZY_KEYS[3]), ("engine", FUZZY_KEYS[4]), ("engine", FUZZY_KEYS[5]),
+    ("engine", "tone3_sandhi"), ("engine", "abbreviation"),
     ("input", "english_key_order"),
     // The key scheme is set when the engine opens.
     ("profile", "interaction"),
-    ("input", "learning"),
-    ("input", "dictionary"),
-    ("input", "context"),
-    ("input", "mixed_input"),
-    ("input", "upstream_english"),
-    ("input", "english_overwrite"),
-    ("input", "english_reversal_guard"),
-    ("input", "space_inputs_zhuyin"),
-    ("input", "zhuyin_only"),
+    ("input", "learning"), ("input", "dictionary"), ("input", "context"),
+    ("input", "mixed_input"), ("input", "upstream_english"), ("input", "english_overwrite"),
+    ("input", "english_reversal_guard"), ("input", "space_inputs_zhuyin"), ("input", "zhuyin_only"),
 ];
 
 #[derive(Clone, Default)]
@@ -416,11 +398,11 @@ pub fn dictionary_content(text: &str) -> Result<String> {
 }
 /// Personal choices a preset never carries: they stay with the user when loading one.
 const PERSONAL: [(&str, &[&str]); 3] = [
-    ("engine", &["ranking", "chat_apps", "demote", "acg_pack", "quote_pack", "it_pack", "beauty_pack", "meme_pack", "medical_pack", "model_id", "model_revision", "rerank", "rerank_level",
+    ("engine", &["ranking", "chat_apps", "demote", "acg_pack", "quote_pack", "it_pack", "beauty_pack", "meme_pack", "medical_pack", "legal_pack", "model_id", "model_revision", "rerank", "rerank_level",
         "fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "fuzzy_sh_s", "fuzzy_adjacent", "fuzzy_one_sym", "tone3_sandhi"]),
     (
         "input",
-        &["dictionary", "keyboard", "learning", "context", "chinese", "full_width", "cjk_spacing", "english_overwrite", "root_lookup_reverse", "root_lookup_forward", "root_lookup_quick", "simplified_output"],
+        &["dictionary", "keyboard", "shuangpin_scheme", "shuangpin_revision", "raw_preedit", "learning", "context", "chinese", "full_width", "cjk_spacing", "english_overwrite", "root_lookup_reverse", "root_lookup_forward", "root_lookup_quick", "simplified_output"],
     ),
     ("appearance", &["theme", "font_size", "font_family", "mode_indicator", "glass_tint", "accent", "accent_color", "pure_black", "animation"]),
 ];

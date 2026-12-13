@@ -82,6 +82,15 @@ pub struct Config {
     /// The medical and drug-name pack, off as upstream ships it.
     #[serde(default)]
     pub medical: bool,
+    /// The law and regulation pack, off as upstream ships it.
+    #[serde(default)]
+    pub legal: bool,
+    /// Double Pinyin scheme: 0 Microsoft, 1 GB/T 34947-2017, 2 custom file.
+    #[serde(default)]
+    pub shuangpin_scheme: u32,
+    /// Bumped whenever a custom Double Pinyin file is imported so engines rebuild.
+    #[serde(default)]
+    pub shuangpin_revision: u64,
 }
 fn on() -> bool { true }
 fn standard() -> u32 { 1 }
@@ -91,6 +100,7 @@ pub const PACK_IT: u32 = 4;
 pub const PACK_MEME: u32 = 8;
 pub const PACK_BEAUTY: u32 = 16;
 pub const PACK_MEDICAL: u32 = 32;
+pub const PACK_LEGAL: u32 = 64;
 impl Default for Config {
     /// The built-in model with upstream's defaults, Standard layout, chat profile.
     fn default() -> Self {
@@ -113,12 +123,15 @@ impl Default for Config {
             tone3: true,
             quotes: false,
             medical: false,
+            legal: false,
+            shuangpin_scheme: 0,
+            shuangpin_revision: 0,
         }
     }
 }
 impl Config {
     pub fn packs(&self) -> u32 {
-        (if self.acg { PACK_ACG } else { 0 }) | (if self.quotes { PACK_QUOTES } else { 0 }) | (if self.it { PACK_IT } else { 0 }) | (if self.meme { PACK_MEME } else { 0 }) | (if self.beauty { PACK_BEAUTY } else { 0 }) | (if self.medical { PACK_MEDICAL } else { 0 })
+        (if self.acg { PACK_ACG } else { 0 }) | (if self.quotes { PACK_QUOTES } else { 0 }) | (if self.it { PACK_IT } else { 0 }) | (if self.meme { PACK_MEME } else { 0 }) | (if self.beauty { PACK_BEAUTY } else { 0 }) | (if self.medical { PACK_MEDICAL } else { 0 }) | (if self.legal { PACK_LEGAL } else { 0 })
     }
     /// The engine settings of a profile; the platform decides the layout from its keyboard choice.
     pub fn from_profile(p: &crate::profile::Document, layout: u32) -> Self {
@@ -141,6 +154,9 @@ impl Config {
             tone3: p.flag("engine", "tone3_sandhi", true),
             quotes: p.flag("engine", "quote_pack", false),
             medical: p.flag("engine", "medical_pack", false),
+            legal: p.flag("engine", "legal_pack", false),
+            shuangpin_scheme: p.number("input", "shuangpin_scheme", 0).min(2),
+            shuangpin_revision: p.get("input", "shuangpin_revision", "0").parse().unwrap_or(0),
         }
     }
 }
@@ -174,6 +190,7 @@ pub enum Op {
     Options(u32),
     HalfPunct(u32),
     WindowsFullPunct(u32),
+    RawPreedit(bool),
     Mixed(bool),
     Tolerance(bool),
     MixedEnglishWriting(bool),
