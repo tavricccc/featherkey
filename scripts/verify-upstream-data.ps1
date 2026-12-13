@@ -29,8 +29,8 @@ foreach ($name in $expected.Keys | Sort-Object) {
 }
 
 # --- Word packs: every upstream pack is shipped by prepare-data.ps1, has a profile switch, and keeps upstream's default. ---
-# Upstream defaults: ACG, IT, meme and beauty are on; quotes and medical are off (ShanjieKit/Shell.swift).
-$packs = @{ acg = @('acg_pack', '1'); it = @('it_pack', '1'); quotes = @('quote_pack', '0'); meme = @('meme_pack', '1'); beauty = @('beauty_pack', '1'); medical = @('medical_pack', '0') }
+# Upstream defaults: ACG, IT, meme and beauty are on; quotes, medical and legal are off (ShanjieKit/Shell.swift).
+$packs = @{ acg = @('acg_pack', '1'); it = @('it_pack', '1'); quotes = @('quote_pack', '0'); meme = @('meme_pack', '1'); beauty = @('beauty_pack', '1'); medical = @('medical_pack', '0'); legal = @('legal_pack', '0') }
 $upstreamPacks = Get-ChildItem (Join-Path $upstream 'packs') -Filter '*.json' -File | ForEach-Object { $_.BaseName }
 foreach ($id in $upstreamPacks) { if (!$packs.ContainsKey($id)) { Fail "Upstream pack '$id' is new: ship it in prepare-data.ps1, add its switch to the profiles and shared/src/profile.rs, and list it here with upstream's default." } }
 foreach ($id in $packs.Keys) { if ($id -notin $upstreamPacks) { Fail "Pack '$id' is no longer in upstream; remove it here, in the profiles and in prepare-data.ps1." } }
@@ -54,7 +54,7 @@ if ($prepareData -notmatch 'Get-ChildItem -LiteralPath "\$exportRoot/data/lexico
 }
 
 function Test-CompiledLexicon([string]$Data) {
-    # SJLX0001 has a fixed 544-byte header. The producer and the Windows
+    # SJLX0001 v2 has a fixed 720-byte header (HASH_AT=688). The producer and the Windows
     # loader also validate section layout and lexicon invariants in Core.
     $imagePath = Join-Path $Data 'lexicon-core.sjlx'
     if (!(Test-Path -LiteralPath $imagePath -PathType Leaf)) {
@@ -62,23 +62,23 @@ function Test-CompiledLexicon([string]$Data) {
         return
     }
     $file = Get-Item -LiteralPath $imagePath -Force
-    if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 544 -or $file.Length -gt 64MB) {
+    if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 720 -or $file.Length -gt 64MB) {
         Fail 'dist/data/lexicon-core.sjlx is linked or has an invalid size.'
         return
     }
     $image = [IO.File]::ReadAllBytes($imagePath)
     if ([Text.Encoding]::ASCII.GetString($image, 0, 8) -cne 'SJLX0001' -or
-        [BitConverter]::ToUInt32($image, 8) -ne 1) {
+        [BitConverter]::ToUInt32($image, 8) -ne 2) {
         Fail 'dist/data/lexicon-core.sjlx has an invalid format or version.'
         return
     }
-    $recordedHash = [Convert]::ToHexString($image, 512, 32)
-    [Array]::Clear($image, 512, 32)
+    $recordedHash = [Convert]::ToHexString($image, 688, 32)
+    [Array]::Clear($image, 688, 32)
     if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($image)) -cne $recordedHash) {
         Fail 'dist/data/lexicon-core.sjlx has an invalid content SHA-256.'
     }
     $sourceAt = 80
-    foreach ($name in 'mcbpmf-data.txt','overlay-add.tsv','sandhi-add.tsv','names-add.tsv','variant-order.tsv') {
+    foreach ($name in 'mcbpmf-data.txt','overlay-add.tsv','sandhi-add.tsv','names-add.tsv','variant-order.tsv','digits.tsv') {
         $source = Join-Path $Data $name
         if (!(Test-Path -LiteralPath $source -PathType Leaf) -or
             (Get-Item -LiteralPath $source).Length -ne [BitConverter]::ToUInt64($image, $sourceAt) -or
@@ -90,23 +90,23 @@ function Test-CompiledLexicon([string]$Data) {
 }
 
 function Test-CompiledPredictionIndex([string]$Data) {
-    # Release artifacts pair a validated SJPI image with the same shipped model
+    # Release artifacts pair a validated SJPI v2 image (HEADER_LEN=328, HASH_AT=296) with the same shipped model
     # and lexicon. Core validates the full index structure and cap when mapping.
     $path = Join-Path $Data "$($sources.builtin.folder)/predidx-core.sjpi"
     $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     if (!$file -or $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        $file.Length -lt 296 -or $file.Length -gt 64MB) {
+        $file.Length -lt 328 -or $file.Length -gt 64MB) {
         Fail 'The built-in predidx-core.sjpi is missing, linked or has an invalid size.'
         return
     }
     $image = [IO.File]::ReadAllBytes($path)
     if ([Text.Encoding]::ASCII.GetString($image, 0, 8) -cne 'SJPI0001' -or
-        [BitConverter]::ToUInt32($image, 8) -ne 1) {
+        [BitConverter]::ToUInt32($image, 8) -ne 2) {
         Fail 'The built-in predidx-core.sjpi has an invalid format or version.'
         return
     }
-    $hash = [Convert]::ToHexString($image, 264, 32)
-    [Array]::Clear($image, 264, 32)
+    $hash = [Convert]::ToHexString($image, 296, 32)
+    [Array]::Clear($image, 296, 32)
     if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($image)) -cne $hash) {
         Fail 'The built-in predidx-core.sjpi has an invalid content SHA-256.'
     }
@@ -116,11 +116,11 @@ function Test-CompiledPredictionIndex([string]$Data) {
         Fail 'The built-in predidx-core.sjpi does not match the source bigram SHA-256.'
     }
     $lexPath = Join-Path $Data 'lexicon-core.sjlx'
-    if ((Get-Item -LiteralPath $lexPath -ErrorAction SilentlyContinue).Length -ge 544) {
+    if ((Get-Item -LiteralPath $lexPath -ErrorAction SilentlyContinue).Length -ge 720) {
         $lexHash = [byte[]]::new(32)
         $lex = [IO.File]::OpenRead($lexPath)
         try {
-            $lex.Position = 512
+            $lex.Position = 688
             $lex.ReadExactly($lexHash)
         } finally {
             $lex.Dispose()
@@ -133,14 +133,8 @@ function Test-CompiledPredictionIndex([string]$Data) {
 
 # --- Built output (after a build): compare every upstream file with its source. ---
 if ($Dist) {
-    # These two lexicon blobs are the reviewed BopoMola #244 backport (8d523b57).
-    $lexiconBackport = @{
-        'lexicon/overlay-add.tsv' = '0f45166658850694dd68bde36634b028b7bd5fc2'
-        'lexicon/overlay-manual.tsv' = '0460cb2c7a2bf8531c1ddca30e70ae02fa52eee9'
-    }
     function Same-AsUpstream([string]$built, [string]$path) {
-        $source = $lexiconBackport[$path]
-        if (!$source) { $source = git -C (Join-Path $root 'upstream/shanjie') rev-parse "HEAD:data/$path" }
+        $source = git -C (Join-Path $root 'upstream/shanjie') rev-parse "HEAD:data/$path"
         $source -ceq (git hash-object --no-filters $built)
     }
     $data = Join-Path $RuntimeRoot 'data'

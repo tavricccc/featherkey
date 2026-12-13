@@ -111,7 +111,7 @@ function Replace-JournalContract([string]$old, [string]$new, [int]$count = 1) {
     $script:learnContent = $script:learnContent.Replace($old, $new)
 }
 Replace-JournalContract '    new_count: usize,' "    new_count: usize,`n    windows_undo: Option<Vec<WindowsLearningUndo>>,"
-Replace-JournalContract 'Learner { records, index: Default::default(), new_count: 0 }' 'Learner { records, index: Default::default(), new_count: 0, windows_undo: None }'
+Replace-JournalContract "            new_count: 0,`n            gen: 0,`n        };" "            new_count: 0,`n            gen: 0,`n            windows_undo: None,`n        };"
 Replace-JournalContract 'let r = &mut self.records[i];' "self.windows_remember(i);`n        let r = &mut self.records[i];" 3
 Replace-JournalContract '                self.records.push(r.clone());' "                if let Some(undo) = &mut self.windows_undo { undo.push(WindowsLearningUndo::Appended); }`n                self.records.push(r.clone());"
 Replace-JournalContract '            let last = self.records.len() - 1;' "            if let Some(undo) = &mut self.windows_undo { undo.push(WindowsLearningUndo::Removed(i, self.records[i].clone())); }`n            let last = self.records.len() - 1;"

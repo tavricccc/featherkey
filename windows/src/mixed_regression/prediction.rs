@@ -136,7 +136,8 @@ fn fast_typing_digits_recover_reordered_syllables_in_upstream_english_mode() {
 }
 
 fn check_prediction_guard(e: &mut Engine) {
-    // A stored guard setting must not change digit candidates while mixing is off.
+    // Upstream v1.2.0 (#304/#393) offers reordered digit candidates whenever
+    // `english_reversal_guard` is enabled, or when Windows raw-key mixing is on.
     e.set_prediction(false).unwrap();
     for (upstream, guard) in [(false, false), (false, true), (true, false), (true, true)] {
         e.reset(shanjie_core::engine::ResetMode::Discard);
@@ -146,7 +147,7 @@ fn check_prediction_guard(e: &mut Engine) {
         let out = e.key(Key::new(KeyKind::Down)).unwrap();
         assert_eq!(
             out.candidates.iter().any(|word| word == "打"),
-            upstream && guard,
+            guard,
             "upstream={upstream} guard={guard}: {:?}",
             out.candidates
         );

@@ -400,7 +400,7 @@ fn windows_load_personal_core(
     let mut personal_sources: HashMap<String, u8> = personal_rows.iter().map(|(_, word, _)| (word.clone(), 0u8)).collect();
     let replaced = |r: &str, w: &str| personal_keys.get(r).is_some_and(|words| words.contains(w));
     let mut builder = crate::Builder::default();
-    stream_lines(data.join("mcbpmf-data.txt"), |line| {
+    stream_lines(data.join("mcbpmf-data.txt"), LoadSource::DataDir, |line| {
         if !matches!(line.chars().next(), Some('#') | Some('_')) {
             let mut fields = line.split_whitespace();
             if let (Some(reading), Some(word), Some(_), None) = (fields.next(), fields.next(), fields.next(), fields.next()) {
@@ -433,7 +433,7 @@ fn windows_load_personal_core(
         ("sandhi-add.tsv", crate::OverlayLayer::Sandhi),
         (NAMES_FILE, crate::OverlayLayer::Names),
     ] {
-        stream_lines(data.join(file), |line| {
+        stream_lines(data.join(file), LoadSource::DataDir, |line| {
             if let Some((reading, word, _, tag)) = crate::overlay_row(line) {
                 if layer == crate::OverlayLayer::Overlay {
                     if let Some(source) = personal_sources.get_mut(word) { *source |= crate::SRC_OVL_PACK; }

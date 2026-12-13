@@ -113,6 +113,7 @@ impl Lexicon {
             words: String::new(),
             by_word: Vec::new(),
             overlay_bits: Vec::new(),
+            pack_bits: Vec::new(),
             hit: HashMap::new(),
             flags: Vec::new(),
             single: false,
@@ -354,6 +355,7 @@ impl Lexicon {
         winners.extend(a);
         winners.extend(b);
         let mut obits = vec![0u64; winners.len() / 64 + 1];
+        let mut pbits = vec![0u64; winners.len() / 64 + 1];
         for (j, &p) in winners.iter().enumerate() {
             let w = at(p);
             let f = if p as usize >= n && l.src[p as usize - n] == u32::MAX {
@@ -364,15 +366,27 @@ impl Lexicon {
             if if f & ROW_PACK != 0 { !core.in_base(w) } else { core.is_overlay_only(w) } {
                 obits[j / 64] |= 1 << (j % 64);
             }
+            if f & ROW_PACK != 0 {
+                pbits[j / 64] |= 1 << (j % 64);
+            }
         }
         l.overlay_bits = obits;
+        l.pack_bits = pbits;
         l.by_word = winners;
         l.words = lwords;
         l.words.shrink_to_fit();
         if !new_names.is_empty() {
             l.syl_names = core.syl_names.iter().cloned().chain(new_names).collect();
         }
-        Ok(Lexicon { max_len, core: self.core.clone(), layer: Some(l), manual: Arc::new(manual), tol: OnceLock::new() })
+        Ok(Lexicon {
+            id: NEXT_LEXICON_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            max_len,
+            core: self.core.clone(),
+            layer: Some(l),
+            manual: Arc::new(manual),
+            tol: OnceLock::new(),
+            toneless: OnceLock::new(),
+        })
     }
 
     /// A core built in memory (a personal dictionary's) moved into a mapped file of `dir`, named by its content hash, so it
@@ -389,8 +403,8 @@ impl Lexicon {
         let path = dir.join(format!("{prefix}.sjlx"));
         let open = || -> Option<Core> {
             // SAFETY: the file is only ever replaced by `write_atomic` (rename), never written in place.
-            let mapped = unsafe { crate::mmap::Mapped::open_bounded(&path, Some(lexbin::MAX_FILE)) }.ok()?;
-            let core = lexbin::parse(CoreBytes::Mapped(mapped)).ok()?;
+            let staged = unsafe { crate::mmap::StagedMapped::open_bounded(&path, Some(lexbin::MAX_FILE)) }.ok()?;
+            let core = lexbin::parse(CoreBytes::Mapped(staged.seal())).ok()?;
             (core.b().get(lexbin::HASH_AT..lexbin::HASH_AT + 32) == Some(&hash[..])).then_some(core)
         };
         let core = match open() {
