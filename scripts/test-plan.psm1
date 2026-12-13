@@ -55,7 +55,7 @@ function Get-VerificationImpact([string]$Path) {
         '^(windows/src/(word_helper|word_popup|selection_text)\.rs|windows/src/tsf/add_word\.rs|tests/(add_word_popup|popup_lifecycle)\.cpp|scripts/verify-add-word\.ps1)$' {
             $labels=@('windows','word','popup-lifecycle');$reason='Preserve upstream add-word and popup lifecycle selection without unrelated TSF/UI suites.';break
         }
-        '^(windows/src/(candidate|glass|appearance|font|bridge)\.rs|windows/src/(candidate/[^/]+|glass/ffi)\.rs|windows/src/tsf/candidates\.rs|tests/candidate_host_smoke\.cpp)$' {
+        '^(windows/src/(candidate|glass|appearance|font|bridge)\.rs|windows/src/(candidate/(raster/(text/)?)?[^/]+|glass/ffi)\.rs|windows/src/tsf/candidates\.rs|tests/candidate_host_smoke\.cpp)$' {
             $labels=@('windows','candidate-host','tsf-compat');$reason='Preserve upstream native candidate-host and TSF compatibility selection.';break
         }
         '^(windows/src/mixed_regression(\.rs|/[^/]+\.rs)|tests/mixed_regression_cases\.txt|scripts/test-mixed\.ps1|tests/english_keys\.cpp|scripts/verify-english-keys\.ps1)$' {
@@ -158,7 +158,7 @@ function Get-AdditionalVerificationPlan([string[]]$Paths,[string[]]$Labels,[swit
         $uiSelected=(!$CiSafe -and (@($Labels|Where-Object{$_ -in 'ui','release'}).Count -gt 0 -or !@($uiLabels|Where-Object{$_ -notin $Labels}).Count))
         [pscustomobject]@{id='ui-acceptance';kind=if($uiSelected){'ctest-planned'}else{'ctest-needed'};status='not-run';command=if($uiSelected){$null}else{"ctest --preset windows-x64 -L `"$($uiLabels -join '|')`" --output-on-failure"};paths=$uiPaths;reason=if($uiSelected){'UI checks are requested through CTest; credit only the actually selected/passing rows and subcases. Do not also run verify-ui.ps1 or its inactive -Benchmark switch.'}else{'The upstream UI requirement is not covered by these labels or CI-safe execution. Prepare the matching product/CMake harnesses; use -R for any remaining subset if some UI cases already passed. FULL alone does not include release.ui.*. Do not rerun the whole legacy UI script.'}}
     }
-    $candidatePaths=@($paths|Where-Object{$_ -match '^windows/src/(candidate|glass|appearance|font|bridge)\.rs$|^windows/src/(candidate/[^/]+|glass/ffi)\.rs$|^windows/src/tsf/candidates\.rs$|^tests/candidate_host_smoke\.cpp$'})
+    $candidatePaths=@($paths|Where-Object{$_ -match '^windows/src/(candidate|glass|appearance|font|bridge)\.rs$|^windows/src/(candidate/(raster/(text/)?)?[^/]+|glass/ffi)\.rs$|^windows/src/tsf/candidates\.rs$|^tests/candidate_host_smoke\.cpp$'})
     if($candidatePaths.Count){
         $candidateSelected=(!$CiSafe -and @($Labels|Where-Object{$_ -in 'candidate-host','ui','release'}).Count -gt 0)
         [pscustomobject]@{id='candidate-acceptance';kind=if($candidateSelected){'ctest-planned'}else{'ctest-needed'};status='not-run';command=if($candidateSelected){$null}else{'ctest --preset windows-x64 -L candidate-host --output-on-failure'};paths=$candidatePaths;reason='Upstream candidate changes need the native candidate-host probe, not a duplicate full WinUI script. Credit actual matching results; if missing, prepare the corresponding harness/product and run only the missing CTest candidate-host rows.'}
