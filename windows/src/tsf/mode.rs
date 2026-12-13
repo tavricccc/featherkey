@@ -46,6 +46,8 @@ pub struct Button {
     owner: Weak<Data>,
     shown: Cell<bool>,
     menu_open: Cell<bool>,
+    #[cfg(test)]
+    test_elevation: Cell<Option<bool>>,
     sink: RefCell<Option<ITfLangBarItemSink>>,
     _count: Count,
 }
@@ -54,6 +56,8 @@ pub fn new(owner: Weak<Data>) -> ITfLangBarItemButton {
         owner,
         shown: Cell::new(true),
         menu_open: Cell::new(false),
+        #[cfg(test)]
+        test_elevation: Cell::new(None),
         sink: RefCell::new(None),
         _count: Count::new(),
     }
@@ -134,6 +138,14 @@ impl ITfLangBarItem_Impl for Button_Impl {
     }
 }
 impl Button_Impl {
+    fn elevated(&self) -> bool {
+        #[cfg(test)]
+        if let Some(elevated) = self.test_elevation.get() {
+            return elevated;
+        }
+        crate::broker::elevated()
+    }
+
     fn collect_menu_entries(&self) -> Vec<menu::MenuEntry> {
         let Some(owner) = self.owner.upgrade() else {
             return Vec::new();
@@ -163,7 +175,7 @@ impl Button_Impl {
             menu::LearningPause::None
         };
         let can_open_settings = !crate::profile::uses_remote_profile();
-        let can_edit_profile = can_open_settings && !crate::broker::elevated();
+        let can_edit_profile = can_open_settings && !self.elevated();
         let inputs = menu::MenuInputs {
             chinese,
             full_width,
@@ -193,7 +205,7 @@ impl Button_Impl {
             | MenuCmd::ToggleAbbreviation
             | MenuCmd::ToggleRerank
             | MenuCmd::ToggleThisAppChat => {
-                if crate::profile::uses_remote_profile() || crate::broker::elevated() {
+                if crate::profile::uses_remote_profile() || self.elevated() {
                     return Ok(());
                 }
                 let app_name = current_app_name();
@@ -446,8 +458,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn left_click_and_shortcut_menu_update_modes_and_isolated_profile() {
+    fn in_menu_fixture() -> bool {
         const ISOLATED_ENV: &str = "FEATHERKEY_MODE_MENU_FIXTURE";
         if std::env::var_os(ISOLATED_ENV).is_none() {
             let stamp = std::time::SystemTime::now()
@@ -461,13 +472,23 @@ mod tests {
             std::fs::create_dir_all(&local).unwrap();
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "tsf::mode::tests::left_click_and_shortcut_menu_update_modes_and_isolated_profile"])
+                .arg("--nocapture")
                 .env(ISOLATED_ENV, "1")
                 .env("SHANJIE_TEST_PROFILE", "1")
                 .env("LOCALAPPDATA", &local)
                 .output()
                 .unwrap();
-            let _ = std::fs::remove_dir_all(&local);
+            std::fs::remove_dir_all(&local).unwrap();
             assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return false;
+        }
+        assert_eq!(std::env::var("SHANJIE_TEST_PROFILE").as_deref(), Ok("1"));
+        true
+    }
+
+    #[test]
+    fn left_click_and_shortcut_menu_update_modes_and_isolated_profile() {
+        if !in_menu_fixture() {
             return;
         }
         // SAFETY: Isolated STA thread initializes COM, exercises local TSF COM objects, and uninitializes COM.
@@ -497,13 +518,28 @@ mod tests {
                 button.OnClick(TF_LBI_CLK_LEFT, POINT::default(), std::ptr::null()).unwrap();
                 assert_eq!(button.GetText().unwrap().to_string(), "中");
 
-                // InitMenu exposes the shortcut menu, not just a single settings item.
+                // Exercise both host permissions even on an elevated CI runner.
+                let object: &Button = button.as_impl();
+                object.test_elevation.set(Some(true));
+                let restricted: ITfMenu = TestMenu(RefCell::new(Vec::new())).into();
+                button.InitMenu(&restricted).unwrap();
+                let restricted_menu: &TestMenu = restricted.as_impl();
+                assert!(restricted_menu.0.borrow().iter().any(|(id, flags, _)|
+                    *id == MenuCmd::ToggleRerank.id() && flags & TF_LBMENUF_GRAYED != 0));
+                let path = crate::profile::path();
+                let before = crate::profile::load(&path).unwrap().content();
+                button.OnMenuSelect(MenuCmd::ToggleRerank.id()).unwrap();
+                assert_eq!(crate::profile::load(&path).unwrap().content(), before);
+                assert!(owner.data.menu_prefs().flag("engine", "rerank", true));
+
+                object.test_elevation.set(Some(false));
                 let menu_com: ITfMenu = TestMenu(RefCell::new(Vec::new())).into();
                 button.InitMenu(&menu_com).unwrap();
                 let menu_impl: &TestMenu = menu_com.as_impl();
                 let recorded = menu_impl.0.borrow().clone();
                 assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::WidthFull.id() && t == "全形"));
-                assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::ToggleRerank.id() && t == "語意校正"));
+                assert!(recorded.iter().any(|(id, flags, t)| *id == MenuCmd::ToggleRerank.id()
+                    && flags & TF_LBMENUF_GRAYED == 0 && t == "語意校正"));
                 assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::OpenSettings.id() && t == "輕羽注音設定…"));
                 assert!(recorded.iter().any(|(_, flags, t)| *flags & TF_LBMENUF_GRAYED != 0 && t == "已開啟的詞包"));
 
