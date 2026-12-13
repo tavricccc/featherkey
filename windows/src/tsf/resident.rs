@@ -186,6 +186,9 @@ pub(super) struct Rebuild {
     ready: Option<(Engine, Pinyin)>,
 }
 impl Rebuild {
+    pub fn desired(&self) -> Option<&Document> {
+        self.desired.as_ref()
+    }
     pub fn request(&mut self, desired: Option<Document>) {
         if self.desired.as_ref().map(|p| &p.0) == desired.as_ref().map(|p| &p.0) {
             return;

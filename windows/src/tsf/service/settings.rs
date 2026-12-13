@@ -152,9 +152,38 @@ impl Data {
         resident::invalidate();
         self.refresh()
     }
+    pub(in crate::tsf) fn menu_prefs(&self) -> Document {
+        if let Ok(rebuild) = self.rebuild.try_borrow() {
+            if let Some(desired) = rebuild.desired() {
+                return desired.clone();
+            }
+        }
+        self.state
+            .try_borrow()
+            .map(|s| s.prefs.clone())
+            .unwrap_or_default()
+    }
+    pub(in crate::tsf) fn apply_menu_profile_cmd(
+        self: &Rc<Self>,
+        cmd: super::mode::MenuCmd,
+        app_name: Option<&str>,
+    ) -> Result<()> {
+        let path = profile::path();
+        match profile::update(&path, |doc| {
+            super::mode::apply_profile_cmd(doc, cmd, app_name)
+        }) {
+            Ok(true) => self.refresh(),
+            Ok(false) => Ok(()),
+            Err(error) => {
+                crate::runtime_log::io("mode.menu_save", &std::io::Error::other(error.to_string()));
+                crate::bridge::failure("無法儲存輸入法設定。");
+                Ok(())
+            }
+        }
+    }
     pub(super) fn prepare_engine(&self) -> Result<()> {
         let mut s = self.state.borrow_mut();
-        if !s.engine.is_open() {
+        if !s.engine.is_open() && !s.data.as_os_str().is_empty() {
             let config = s.core_config();
             if !s.preload.as_ref().is_some_and(|p| p.matches(&config)) {
                 let next = resident::prepare(config)?;
