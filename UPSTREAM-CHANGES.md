@@ -59,7 +59,7 @@ prepare 腳本以確切錨點核對替換位置，錨點對不上就失敗。不
 
 只在 Windows 前端，和核心無關：
 
-- **語意校正**由常駐核心在每個會話的背景執行緒執行，Enter 最多等 100 毫秒；上游在背景佇列跑完後回主執行緒套用。
+- **語意校正**由常駐核心在每個會話的背景執行緒執行，一般 Enter 不等待或套用背景結果，移動組字游標時捨棄待套用的結果，增刪文字後可再校正；上游在背景佇列跑完後回主執行緒套用。
 - **依 App 自動**選聊天／書面以執行檔名稱判斷（`[engine] chat_apps`）。
 - **內建模型在安裝時下載**：`Featherkey-Windows-Setup.exe` 不附 `MODEL-SOURCES.json` 列出的內建模型檔，安裝畫面先問 manager 缺哪些（`models-needed`），從上游 release 下載（讀不到改用本 repo 的 `upstream-models` 鏡像），校驗 SHA-256 後交給 manager，manager 在安裝目錄裡再校驗一次。更新時沿用目前安裝中雜湊相同的檔案，以硬連結共用，不重新下載。`Featherkey-Windows-Setup-Offline.exe` 內含完整模型。由建置從詞庫與 bigram 推導的 `predidx-core.sjpi` 兩種安裝檔都附。
 - **自動檢查更新**與**更新通道**存在 `%LOCALAPPDATA%\Featherkey\` 的獨立檔案，不在 `profile.ini`。

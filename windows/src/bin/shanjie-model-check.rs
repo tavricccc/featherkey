@@ -169,6 +169,49 @@ fn run_startup(data:&Path,id:&str,ranking:u32,decode_warmup:bool) {
         "subsequent_p50_ms":percentile_ms(&mut subsequent,50),"subsequent_p95_ms":percentile_ms(&mut subsequent,95),
         "ready_private_mib":mib(ready.PrivateUsage),"ready_working_set_mib":mib(ready.WorkingSetSize),"peak_working_set_mib":mib(final_memory.PeakWorkingSetSize),"peak_pagefile_mib":mib(final_memory.PeakPagefileUsage)}));
 }
+fn check_preedit_stability(engine: &mut Engine) {
+    let compose = |e: &mut Engine| {
+        for ch in "su3cl3su".chars() {
+            key(e, 1, ch);
+        }
+        let shown = key(e, 1, '3');
+        assert!(shown.rerank && !shown.preedit.is_empty());
+        shown
+    };
+    let shown = compose(engine);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !engine.rerank_ready() {
+        assert!(Instant::now() < deadline, "background rerank deadline");
+        std::thread::yield_now();
+    }
+    let applied = engine.rerank_jobs_run;
+    let sent = key(engine, 3, '\0');
+    assert!(sent.commit == shown.preedit && sent.preedit.is_empty());
+    assert_eq!(engine.rerank_jobs_run, applied, "Enter applied an unseen correction");
+    assert!(key(engine, 3, '\0').commit.is_empty());
+
+    let shown = compose(engine);
+    let left = key(engine, 7, '\0');
+    assert!(left.cursor < shown.cursor && left.preedit == shown.preedit);
+    assert!(!left.rerank, "moving the caret kept a pending correction");
+    let late = engine.perform(Op::Rerank).unwrap();
+    assert!(late.preedit == shown.preedit && late.cursor == left.cursor);
+    assert_eq!(engine.rerank_jobs_run, applied);
+    let right = key(engine, 8, '\0');
+    assert!(right.cursor == shown.cursor && right.preedit == shown.preedit && !right.rerank);
+    // Leave an ambiguous phrase intact. Deleting part of a word freezes its other characters.
+    let deleted = key(engine, 4, '\0');
+    assert!(deleted.rerank, "deletion resumes correction");
+    let home = key(engine, 11, '\0');
+    assert!(home.cursor == 0 && !home.rerank);
+    key(engine, 12, '\0');
+    for ch in "su".chars() {
+        key(engine, 1, ch);
+    }
+    assert!(key(engine, 1, '3').rerank, "typing resumes correction");
+    engine.reset(true).unwrap();
+}
+
 fn main(){
     let result=std::panic::catch_unwind(run);
     if result.is_err(){eprintln!("Native model probe failed");std::process::exit(1);}
@@ -231,6 +274,7 @@ fn run(){
                 let cleared=bg_keep.reset(true).expect("reset clears pending rerank");
                 assert!(!cleared.rerank&&cleared.preedit.is_empty());
             }
+            if builtin && ranking == 0 { check_preedit_stability(&mut background); }
             let mut result=json!({"usable":true,"native_input_and_commit":true,"ranking":ranking,"semantic_jobs_run":e.rerank_jobs_run,"background_reranks_applied":applied});
             if !builtin {result["mapped_equivalent"]=true.into();result["source_and_side_pairs_checked"]=true.into();}
             println!("{}",result);
