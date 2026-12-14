@@ -106,7 +106,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool FuzzyOneSym { get; set; }
     [ObservableProperty] public partial bool Abbreviation { get; set; }
     public bool AbbreviationEnabled => IsZhuyin && !ZhuyinOnly && Abbreviation;
-    public bool CanUseEnglishMixing => IsZhuyin && !AbbreviationEnabled;
+    public bool CanUseEnglishMixing => (IsZhuyin || IsShuangpin) && !AbbreviationEnabled;
     partial void OnAbbreviationChanged(bool value) => NotifyAbbreviation();
     private void NotifyAbbreviation()
     {
@@ -115,7 +115,7 @@ public partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(PredictionShown));
         OnPropertyChanged(nameof(CanUseEnglishMixing));
         OnPropertyChanged(nameof(SupportsUpstreamEnglish));
-        OnPropertyChanged(nameof(UsesUpstreamEnglish));
+        OnPropertyChanged(nameof(UsesZhuyinUpstreamEnglish));
         NotifyReadingPanel();
     }
     [ObservableProperty] public partial bool Tone3Sandhi { get; set; }
@@ -159,13 +159,17 @@ public partial class SettingsViewModel : ObservableObject
         Status = "已匯入自訂雙拼方案，按儲存後套用。";
     }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial bool EnterToCursor { get; set; }
-    public bool SupportsUpstreamEnglish => Keyboard<2 && IsZhuyin && !AbbreviationEnabled;
-    public bool UsesUpstreamEnglish => SupportsUpstreamEnglish && MixedMode == 2;
-    partial void OnMixedModeChanged(int value) { OnPropertyChanged(nameof(UsesUpstreamEnglish)); NotifyReadingPanel(); }
+    /// Mirrors `Document::upstream_english` in shared/src/profile.rs: Standard Zhuyin and Double Pinyin.
+    public bool SupportsUpstreamEnglish => (Keyboard < 2 && !AbbreviationEnabled) || IsShuangpin;
+    /// Raw-key mixing is a Zhuyin mode; on Double Pinyin a stored raw-key choice runs as upstream English.
+    public bool SupportsRawKeyMixing => IsZhuyin;
+    /// The judgement switches and the raw preedit apply to Standard Zhuyin only, as upstream scopes them.
+    public bool UsesZhuyinUpstreamEnglish => Keyboard < 2 && !AbbreviationEnabled && MixedMode == 2;
+    partial void OnMixedModeChanged(int value) { OnPropertyChanged(nameof(UsesZhuyinUpstreamEnglish)); NotifyReadingPanel(); }
     /// Display name of the mode stored as `[input] mixed_input`; change it here and every settings text follows.
     public const string RawKeyMixingName = "原鍵混打";
     public string RawKeyMixingLabel => RawKeyMixingName;
-    public string MixedModeNote => $"{RawKeyMixingName}：按鍵排不成合法注音就當英文，組字區先顯示英文按鍵並提示注音，輸入聲調後轉成中文，Enter 保留英文；一定會開啟組字面板。事後判斷：注音不可能是想打的字時（重複打同一個位置、按空白或聲調後音節不存在）整段變回原本的按鍵當英文，馬上按 Esc 可變回注音；ai、up 這類也是注音的字，按 ↓ 從候選最後兩項選英文。事後判斷下 Shift＋字母可開始英文組字段；事後判斷僅支援標準注音。倚天可使用{RawKeyMixingName}；跟隨配置時依實際鍵盤生效。使用事後判斷時，數字列的鍵也會打出數字（例如 2026年、3.14），由前文判斷是數字還是注音。";
+    public string MixedModeNote => $"{RawKeyMixingName}：按鍵排不成合法注音就當英文，組字區先顯示英文按鍵並提示注音，輸入聲調後轉成中文，Enter 保留英文；一定會開啟組字面板。事後判斷：注音不可能是想打的字時（重複打同一個位置、按空白或聲調後音節不存在）整段變回原本的按鍵當英文，馬上按 Esc 可變回注音；ai、up 這類也是注音的字，按 ↓ 從候選最後兩項選英文。事後判斷下 Shift＋字母可開始英文組字段；事後判斷支援標準注音與雙拼，雙拼另可直接打 cpvi 得到 CP值，選{RawKeyMixingName}時也改用事後判斷。倚天可使用{RawKeyMixingName}；跟隨配置時依實際鍵盤生效。使用事後判斷時，數字列的鍵也會打出數字（例如 2026年、3.14），由前文判斷是數字還是注音。";
     public string MixedToleranceHelp => $"只修正{RawKeyMixingName}的相鄰重複鍵；事後判斷的英文段保持原樣。預設關閉，原始按鍵可由候選選回。";
     public string MixedEnglishWritingHelp => $"只在{RawKeyMixingName}生效：套用英文正式拼寫表（如 ChatGPT、GitHub、macOS），保留{RawKeyMixingName}判斷、容錯與刻意輸入的大小寫。預設開啟。";
     /// The mode needs the panel for its Zhuyin hint (`Document::reading_panel`). The stored choice survives, so leaving the mode restores it.
@@ -185,7 +189,7 @@ public partial class SettingsViewModel : ObservableObject
         NotifyAbbreviation();
         RefreshHalfPunctKeys();
     }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(IsShuangpin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(UsesUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor)), NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial int Keyboard { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(IsShuangpin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsRawKeyMixing)), NotifyPropertyChangedFor(nameof(UsesZhuyinUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor)), NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial int Keyboard { get; set; }
     public bool IsZhuyin => Keyboard < 3;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool StandardInstalled { get; set; } = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool EtenInstalled { get; set; } = true;
