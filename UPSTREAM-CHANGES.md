@@ -2,7 +2,7 @@
 
 給維護者：輕羽注音怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 
-核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.2.1（`87e5b7af`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
+核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.2.2（`312689af`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
 
 `upstream/shanjie` 的追蹤檔案保持原樣。`scripts/prepare-core.ps1` 每次把上游 core 複製到 `build/core`，再套用下表的覆蓋。**子模組沒改，不代表建出來的核心等於上游**：原鍵混打、選字學習預覽、讀音項與 128 音節上限都是核心行為變更，不是改設定就能做到。
 
@@ -16,6 +16,7 @@
 - 共用唯讀 Core 與個別 Pack Layer、串流詞庫、預測索引、WORD_BOOST、SLOWKEY-1 前綴表、Prefix KV Cache 與標點候選（含 `。` 改選 `……`）。之前因 p95 門檻沒採用的 SLOWKEY-1，現在隨上游核心一起使用。
 - 六詞補讀音（[#244](https://github.com/Nanako0129/BopoMola/pull/244)）、SJPI 主預測索引（[#247](https://github.com/Nanako0129/BopoMola/pull/247)）、醫療／法律詞包位元與詞包加權（[#264](https://github.com/Nanako0129/BopoMola/pull/264)）、數字層後繼詞清單重用（[#276](https://github.com/Nanako0129/BopoMola/pull/276)），以及方案 1 全形標點的替代候選（[#299](https://github.com/Nanako0129/BopoMola/pull/299)）。v1.1.0 升版時移除了這些功能的回補與 Windows 覆蓋。
 - v1.2.0／v1.2.1：SJT30002 無損連文表與按需載入、掃描頁回收與前綴快取、200,000 字英文字表與「還」讀音修正、醫學詞包擴充（17,294 詞）與法律詞包（669 詞，預設關閉，皆含 `-boost.tsv` 與 `-protect.tsv`）、雙拼（`layout = 2`，微軟／國標／自訂匯入）與無聲調連續漢語拼音（`layout = 3`）、未完成音節原始按鍵（`shanjie_engine_set_english_raw_preedit`），以及自動判定小寫英文的補全列（[#407](https://github.com/Nanako0129/BopoMola/pull/407)，移除了先前在 `prepare-smart-input.ps1` 的 Windows 覆蓋）。
+- v1.2.2：同音節快打多一個數字鍵時吸收（[#421](https://github.com/Nanako0129/BopoMola/pull/421)，與 `prepare-smart-input.ps1` 的數字層覆蓋並存）、會意小模型工作區重用與啟動暫存配置（[#408](https://github.com/Nanako0129/BopoMola/pull/408)、[#416](https://github.com/Nanako0129/BopoMola/pull/416)）、天文詞條讀音（[#412](https://github.com/Nanako0129/BopoMola/pull/412)）。右方數字鍵盤 `KEYPAD`（kind 16）不使用，數字鍵盤仍由 TSF 照微軟注音處理。
 
 ## 核心覆蓋
 
