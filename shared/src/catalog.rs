@@ -6,7 +6,7 @@ use std::collections::{BTreeSet,BTreeMap};
 pub type Result<T> = std::result::Result<T,Box<dyn std::error::Error>>;
 pub const PROFILE:&str="windows-bundle-v1";
 pub const CAPABILITIES:&[&str]=&["lm.sjlm1","lm.classless","classes.sjcl1","map.sjwm2",
-    "kn.sjkn2","trigram.sjt30001","semantic.sjtl1","semantic.sjtl2","semantic.sjtl3","semantic.sjtl4","semantic.sjtl5","semantic.sjtl6","colloquial.sjlm1"];
+    "kn.sjkn2","trigram.sjt30001","trigram.sjt30002","semantic.sjtl1","semantic.sjtl2","semantic.sjtl3","semantic.sjtl4","semantic.sjtl5","semantic.sjtl6","colloquial.sjlm1"];
 /// Roles bound to the main model's hash (their headers carry it), so they must declare it.
 const PAIRED:&[&str]=&["classes","smoothing","trigram","trigram-chat","semantic"];
 #[derive(Clone,Debug,Serialize,Deserialize)]
@@ -69,6 +69,8 @@ pub fn asset_capability(a:&Asset)->Result<Option<&'static str>> {
         ("smoothing","SJKN0002","kn.sjkn")=>Some("kn.sjkn2"),
         // The formal profile's table and the chat profile's (upstream lm.rs tri_file).
         ("trigram","SJT30001","trigram.sjt3")|("trigram-chat","SJT30001","trigram-chat.sjt3")=>Some("trigram.sjt30001"),
+        // SJ-CX-3's lossless tables, read by the same loader (upstream core/src/trigram.rs).
+        ("trigram","SJT30002","trigram.sjt3")|("trigram-chat","SJT30002","trigram-chat.sjt3")=>Some("trigram.sjt30002"),
         // 常談: a word-pair table the rerank reads beside the small model, not a main model.
         ("colloquial","SJLM0001","colloquial.sjlm")=>Some("colloquial.sjlm1"),
         ("semantic","SJTL0001","tinylm.sjtl")=>Some("semantic.sjtl1"),
@@ -219,5 +221,17 @@ mod tests {
         }
         let unknown=make("SJTL0007","semantic.sjtl7");
         assert!(validate(&unknown).is_err(),"unknown SJTL0007 must fail validation");
+    }
+    #[test]
+    fn both_trigram_formats_map_to_their_capability(){
+        let table=|role:&str,file:&str,magic:&str|Asset{role:role.into(),repository:"Nanako0129/BopoMola".into(),release:"sj-cx".into(),
+            filename:file.into(),format_magic:magic.into(),size:10,sha256:"4".repeat(64),requires_assets:vec![]};
+        for (magic,cap) in [("SJT30001","trigram.sjt30001"),("SJT30002","trigram.sjt30002")] {
+            for (role,file) in [("trigram","trigram.sjt3"),("trigram-chat","trigram-chat.sjt3")] {
+                assert_eq!(asset_capability(&table(role,file,magic)).unwrap(),Some(cap),"{role} {magic}");
+            }
+            assert!(CAPABILITIES.contains(&cap),"{cap} is a supported capability");
+        }
+        assert!(asset_capability(&table("trigram","trigram.sjt3","SJT30003")).is_err());
     }
 }
