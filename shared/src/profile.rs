@@ -33,6 +33,9 @@ pub const REBUILD: [(&str, &str); 35] = [
     ("input", "english_reversal_guard"), ("input", "space_inputs_zhuyin"), ("input", "zhuyin_only"),
 ];
 
+mod mixing;
+pub use mixing::SHUANGPIN_KEYBOARD;
+
 #[derive(Clone, Default)]
 pub struct Document(pub BTreeMap<String, BTreeMap<String, String>>);
 impl Document {
@@ -50,10 +53,6 @@ impl Document {
                 (!chat) as u32
             }
         }
-    }
-    /// The raw-key mixing mode (`[input] mixed_input`): takes effect on Zhuyin keyboards only, whatever the file says.
-    pub fn raw_key_mixing(&self) -> bool {
-        self.number("input", "keyboard", 0) < 3 && !self.abbreviation() && self.flag("input", "mixed_input", false)
     }
     pub fn abbreviation(&self) -> bool {
         self.number("input", "keyboard", 0) < 3
