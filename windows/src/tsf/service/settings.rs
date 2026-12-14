@@ -170,7 +170,7 @@ impl Data {
     ) -> Result<()> {
         let path = profile::path();
         match profile::update(&path, |doc| {
-            super::mode::apply_profile_cmd(doc, cmd, app_name)
+            super::mode::apply_profile_cmd(doc, cmd, app_name, crate::installation::available())
         }) {
             Ok(true) => self.refresh(),
             Ok(false) => Ok(()),

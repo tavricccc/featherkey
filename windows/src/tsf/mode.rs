@@ -184,6 +184,7 @@ impl Button_Impl {
             learning_unavailable,
             can_edit_profile,
             can_open_settings,
+            installed_keyboards: crate::installation::available(),
         };
         menu::build_menu_spec(&prefs, &inputs)
     }
@@ -200,23 +201,34 @@ impl Button_Impl {
             MenuCmd::ModeEnglish => owner.set_chinese_mode(false),
             MenuCmd::WidthHalf => owner.set_full_width_mode(false),
             MenuCmd::WidthFull => owner.set_full_width_mode(true),
-            MenuCmd::ToggleDemote
-            | MenuCmd::TogglePrediction
-            | MenuCmd::ToggleAbbreviation
-            | MenuCmd::ToggleRerank
-            | MenuCmd::ToggleThisAppChat => {
+            _ if cmd.edits_profile() => {
                 if crate::profile::uses_remote_profile() || self.elevated() {
                     return Ok(());
                 }
                 let app_name = current_app_name();
                 owner.apply_menu_profile_cmd(cmd, app_name.as_deref())
             }
-            MenuCmd::OpenSettings => {
+            MenuCmd::AddWord => {
+                // The menu took focus from no context of ours; use the focused document's top context.
+                let thread = owner.state.try_borrow().ok().and_then(|s| s.thread.clone());
+                // SAFETY: Querying focus/top context on the owning TSF STA thread with no RefCell borrow held.
+                let context = thread.and_then(|t| unsafe { t.GetFocus().ok()?.GetTop().ok() });
+                match context {
+                    Some(context) => owner.show_word(&context),
+                    None => Ok(()),
+                }
+            }
+            MenuCmd::OpenSettings | MenuCmd::CheckUpdate => {
                 if !crate::profile::uses_remote_profile() {
-                    owner.settings();
+                    if cmd == MenuCmd::CheckUpdate {
+                        owner.check_update();
+                    } else {
+                        owner.settings();
+                    }
                 }
                 Ok(())
             }
+            _ => Ok(()),
         }
     }
 
@@ -434,28 +446,15 @@ mod tests {
         }).join().unwrap();
     }
 
-    #[implement(ITfMenu)]
-    struct TestMenu(RefCell<Vec<(u32, u32, String)>>);
-    impl ITfMenu_Impl for TestMenu_Impl {
-        fn AddMenuItem(
-            &self,
-            uid: u32,
-            dwflags: u32,
-            _: windows::Win32::Graphics::Gdi::HBITMAP,
-            _: windows::Win32::Graphics::Gdi::HBITMAP,
-            pch: &PCWSTR,
-            cch: u32,
-            _: OutRef<'_, ITfMenu>,
-        ) -> Result<()> {
-            let text = if cch == 0 || pch.0.is_null() {
-                String::new()
-            } else {
-                // SAFETY: `pch` points to `cch` UTF-16 units passed by `InitMenu`.
-                String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pch.0, cch as usize) })
-            };
-            self.0.borrow_mut().push((uid, dwflags, text));
-            Ok(())
-        }
+    use super::popup::tests::{Recorded, RecordedMenu};
+
+    fn init_menu(button: &ITfLangBarItemButton) -> Vec<(u32, u32, String)> {
+        let recorded: Recorded = Default::default();
+        let menu: ITfMenu = RecordedMenu(recorded.clone()).into();
+        // SAFETY: Called on the STA thread that owns `button`.
+        unsafe { button.InitMenu(&menu).unwrap() };
+        let items = recorded.borrow().clone();
+        items
     }
 
     fn in_menu_fixture() -> bool {
@@ -521,27 +520,23 @@ mod tests {
                 // Exercise both host permissions even on an elevated CI runner.
                 let object: &Button = button.as_impl();
                 object.test_elevation.set(Some(true));
-                let restricted: ITfMenu = TestMenu(RefCell::new(Vec::new())).into();
-                button.InitMenu(&restricted).unwrap();
-                let restricted_menu: &TestMenu = restricted.as_impl();
-                assert!(restricted_menu.0.borrow().iter().any(|(id, flags, _)|
-                    *id == MenuCmd::ToggleRerank.id() && flags & TF_LBMENUF_GRAYED != 0));
+                let restricted = init_menu(&button);
+                assert!(restricted.iter().any(|(_, flags, t)|
+                    t == "輸出模式" && flags & TF_LBMENUF_SUBMENU != 0 && flags & TF_LBMENUF_GRAYED != 0));
+                let simplified = MenuCmd::Output(crate::profile::TextOutput::Simplified).id();
                 let path = crate::profile::path();
                 let before = crate::profile::load(&path).unwrap().content();
-                button.OnMenuSelect(MenuCmd::ToggleRerank.id()).unwrap();
+                button.OnMenuSelect(simplified).unwrap();
                 assert_eq!(crate::profile::load(&path).unwrap().content(), before);
-                assert!(owner.data.menu_prefs().flag("engine", "rerank", true));
+                assert!(!owner.data.menu_prefs().flag("input", "simplified_output", false));
 
                 object.test_elevation.set(Some(false));
-                let menu_com: ITfMenu = TestMenu(RefCell::new(Vec::new())).into();
-                button.InitMenu(&menu_com).unwrap();
-                let menu_impl: &TestMenu = menu_com.as_impl();
-                let recorded = menu_impl.0.borrow().clone();
+                let recorded = init_menu(&button);
                 assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::WidthFull.id() && t == "全形"));
-                assert!(recorded.iter().any(|(id, flags, t)| *id == MenuCmd::ToggleRerank.id()
-                    && flags & TF_LBMENUF_GRAYED == 0 && t == "語意校正"));
+                assert!(recorded.iter().any(|(id, flags, t)| *id == simplified
+                    && flags & TF_LBMENUF_GRAYED == 0 && t == "簡體中文輸出"));
                 assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::OpenSettings.id() && t == "輕羽注音設定…"));
-                assert!(recorded.iter().any(|(_, flags, t)| *flags & TF_LBMENUF_GRAYED != 0 && t == "已開啟的詞包"));
+                assert!(recorded.iter().all(|(_, _, t)| t != "語意校正" && t != "已開啟的詞包"));
 
                 // Session toggles via OnMenuSelect.
                 button.OnMenuSelect(MenuCmd::ModeEnglish.id()).unwrap();
@@ -555,9 +550,11 @@ mod tests {
                 assert!(!owner.data.state.borrow().full_width);
 
                 // Persistent profile toggles via OnMenuSelect save to isolated profile and refresh prefs.
-                button.OnMenuSelect(MenuCmd::ToggleRerank.id()).unwrap();
-                assert!(!owner.data.menu_prefs().flag("engine", "rerank", true));
-                assert!(!crate::profile::load(&crate::profile::path()).unwrap().flag("engine", "rerank", true));
+                button.OnMenuSelect(simplified).unwrap();
+                assert!(owner.data.menu_prefs().flag("input", "simplified_output", false));
+                assert!(crate::profile::load(&crate::profile::path()).unwrap().flag("input", "simplified_output", false));
+                button.OnMenuSelect(MenuCmd::ToggleRootReverse.id()).unwrap();
+                assert!(crate::profile::load(&crate::profile::path()).unwrap().flag("input", "root_lookup_reverse", false));
                 button.OnMenuSelect(MenuCmd::ToggleThisAppChat.id()).unwrap();
                 let app = current_app_name().unwrap();
                 assert_eq!(owner.data.menu_prefs().ranking(Some(&app)), 0);
