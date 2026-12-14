@@ -1,4 +1,5 @@
 use super::*;
+use shanjie_shell::profile::SHUANGPIN_KEYBOARD;
 
 fn windows_doc() -> Document {
     let mut doc = Document::parse(include_str!("../../../../profiles/windows.ini")).unwrap();
@@ -15,9 +16,11 @@ fn base_inputs() -> MenuInputs {
         learning_unavailable: false,
         can_edit_profile: true,
         can_open_settings: true,
+        installed_keyboards: 3,
     }
 }
 
+/// Finds an item at any depth: `(id, checked, radio, enabled)`.
 fn find_item(entries: &[MenuEntry], label: &str) -> Option<(u32, bool, bool, bool)> {
     entries.iter().find_map(|entry| match entry {
         MenuEntry::Item {
@@ -27,8 +30,47 @@ fn find_item(entries: &[MenuEntry], label: &str) -> Option<(u32, bool, bool, boo
             radio,
             enabled,
         } if *text == label => Some((*id, *checked, *radio, *enabled)),
+        MenuEntry::Submenu { items, .. } => find_item(items, label),
         _ => None,
     })
+}
+
+/// A submenu's enabled state and its items' `(label, checked, enabled)`.
+fn submenu(entries: &[MenuEntry], label: &str) -> (bool, Vec<(&'static str, bool, bool)>) {
+    entries
+        .iter()
+        .find_map(|entry| match entry {
+            MenuEntry::Submenu {
+                label: text,
+                enabled,
+                items,
+            } if *text == label => Some((
+                *enabled,
+                items
+                    .iter()
+                    .filter_map(|item| match item {
+                        MenuEntry::Item {
+                            label,
+                            checked,
+                            enabled,
+                            ..
+                        } => Some((*label, *checked, *enabled)),
+                        _ => None,
+                    })
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no submenu {label}"))
+}
+
+fn checked(entries: &[MenuEntry], label: &str) -> Vec<&'static str> {
+    submenu(entries, label)
+        .1
+        .into_iter()
+        .filter(|item| item.1)
+        .map(|item| item.0)
+        .collect()
 }
 
 fn assert_clean_separators(entries: &[MenuEntry]) {
@@ -43,33 +85,40 @@ fn assert_clean_separators(entries: &[MenuEntry]) {
 }
 
 #[test]
-fn menu_cmd_from_id_accepts_only_closed_command_set() {
-    let valid = [
-        (101, MenuCmd::ModeChinese),
-        (102, MenuCmd::ModeEnglish),
-        (103, MenuCmd::WidthHalf),
-        (104, MenuCmd::WidthFull),
-        (105, MenuCmd::ToggleDemote),
-        (106, MenuCmd::TogglePrediction),
-        (107, MenuCmd::ToggleAbbreviation),
-        (108, MenuCmd::ToggleRerank),
-        (109, MenuCmd::ToggleThisAppChat),
-        (110, MenuCmd::OpenSettings),
+fn menu_cmd_ids_round_trip_and_reject_everything_else() {
+    let mut commands = vec![
+        MenuCmd::ModeChinese,
+        MenuCmd::ModeEnglish,
+        MenuCmd::WidthHalf,
+        MenuCmd::WidthFull,
+        MenuCmd::ToggleThisAppChat,
+        MenuCmd::OpenSettings,
+        MenuCmd::AddWord,
+        MenuCmd::CheckUpdate,
+        MenuCmd::ToggleRootForward,
+        MenuCmd::ToggleRootReverse,
     ];
-    for (id, cmd) in valid {
-        assert_eq!(cmd.id(), id);
-        assert_eq!(MenuCmd::from_id(id), Some(cmd));
+    commands.extend(OUTPUTS.map(|(o, _)| MenuCmd::Output(o)));
+    commands.extend((0..KEYBOARD_MENU.len() as u32).map(MenuCmd::Keyboard));
+    commands.extend(MIXINGS.map(|(c, _)| MenuCmd::Mixing(c)));
+    let mut ids: Vec<u32> = commands.iter().map(|cmd| cmd.id()).collect();
+    for cmd in &commands {
+        assert_eq!(MenuCmd::from_id(cmd.id()), Some(*cmd));
     }
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), commands.len(), "ids are unique");
     for invalid in [
         0,
-        1,
         100,
-        111,
+        105,
+        108,
+        115,
+        123,
+        137,
+        143,
         ID_STATUS_LEARNING_PAUSED,
-        ID_HEADER_LOADED_PACKS,
         ID_STATUS_CANNOT_SAVE,
-        ID_PACK_BASE,
-        ID_PACK_BASE + 6,
         u32::MAX,
     ] {
         assert_eq!(
@@ -81,121 +130,96 @@ fn menu_cmd_from_id_accepts_only_closed_command_set() {
 }
 
 #[test]
-fn default_windows_menu_reflects_modes_features_packs_and_app_ranking() {
+fn default_windows_menu_offers_modes_choices_and_actions() {
     let doc = windows_doc();
     let entries = build_menu_spec(&doc, &base_inputs());
     assert_clean_separators(&entries);
     assert_eq!(find_item(&entries, "中文"), Some((101, true, true, true)));
-    assert_eq!(find_item(&entries, "英文"), Some((102, false, true, true)));
-    assert_eq!(find_item(&entries, "半形"), Some((103, true, true, true)));
     assert_eq!(find_item(&entries, "全形"), Some((104, false, true, true)));
-    assert_eq!(
-        find_item(&entries, "避免敏感詞排在第一名"),
-        Some((105, true, false, true))
-    );
-    assert_eq!(
-        find_item(&entries, "即時預測"),
-        Some((106, false, false, true))
-    );
-    assert_eq!(
-        find_item(&entries, "可省略韻母"),
-        Some((107, false, false, true))
-    );
-    assert_eq!(
-        find_item(&entries, "語意校正"),
-        Some((108, true, false, true))
-    );
-    assert_eq!(
-        find_item(&entries, "已開啟的詞包"),
-        Some((ID_HEADER_LOADED_PACKS, false, false, false))
-    );
-    for enabled_pack in [
-        "動漫與遊戲詞",
-        "資訊與 AI 詞",
-        "美妝與保養詞",
-        "迷因與直播用語",
-    ] {
-        assert!(matches!(
-            find_item(&entries, enabled_pack),
-            Some((_, false, false, false))
-        ));
-    }
-    for disabled_pack in ["經典台詞", "醫學與藥品詞", "法律與法規詞"] {
-        assert_eq!(find_item(&entries, disabled_pack), None);
-    }
+    assert_eq!(checked(&entries, "輸出模式"), ["預設"]);
+    assert_eq!(checked(&entries, "鍵盤配置"), [KEYBOARD_MENU[0]]);
+    assert_eq!(checked(&entries, "中英混打"), ["事後判斷"]);
+    assert_eq!(checked(&entries, "字根提示"), Vec::<&str>::new());
     assert_eq!(
         find_item(&entries, "這個 App 用聊天設定"),
         Some((109, false, false, true))
     );
     assert_eq!(
+        find_item(&entries, "新增字詞…"),
+        Some((111, false, false, true))
+    );
+    assert_eq!(
+        find_item(&entries, "檢查更新…"),
+        Some((112, false, false, true))
+    );
+    assert_eq!(
         find_item(&entries, "輕羽注音設定…"),
         Some((110, false, false, true))
     );
-    // Privacy: executable name never appears in any menu label.
-    for entry in &entries {
-        if let MenuEntry::Item { label, .. } = entry {
-            assert!(!label.to_ascii_lowercase().contains("notepad"));
-        }
+    // Engine feature toggles and word packs belong to the settings page now.
+    for gone in ["語意校正", "即時預測", "可省略韻母", "已開啟的詞包"] {
+        assert_eq!(find_item(&entries, gone), None);
     }
+    // Privacy: the executable name never appears in a label.
+    assert!(format!("{entries:?}")
+        .to_ascii_lowercase()
+        .find("notepad")
+        .is_none());
 }
 
 #[test]
-fn disabling_all_packs_hides_pack_header_without_duplicate_separators() {
+fn choices_follow_the_keyboard_and_installed_profiles() {
     let mut doc = windows_doc();
-    for (key, _, _) in PACK_MENU_ORDER {
-        doc.set("engine", key, 0);
-    }
-    for app_name in [Some("notepad.exe".to_owned()), None] {
-        let mut inp = base_inputs();
-        inp.app_name = app_name;
-        let entries = build_menu_spec(&doc, &inp);
-        assert_clean_separators(&entries);
-        assert_eq!(find_item(&entries, "已開啟的詞包"), None);
-        for (_, _, name) in PACK_MENU_ORDER {
-            assert_eq!(find_item(&entries, name), None);
-        }
-    }
-}
-
-#[test]
-fn feature_dependencies_and_ranking_modes_grey_items_accurately() {
-    let mut doc = windows_doc();
-    doc.set("engine", "demote", 0);
-    doc.set("engine", "abbreviation", 1);
-    let entries = build_menu_spec(&doc, &base_inputs());
+    let mut inp = base_inputs();
+    inp.installed_keyboards = 1;
+    let keyboards = submenu(&build_menu_spec(&doc, &inp), "鍵盤配置").1;
+    let enabled: Vec<bool> = keyboards.iter().map(|k| k.2).collect();
     assert_eq!(
-        find_item(&entries, "語意校正"),
-        Some((108, true, false, false))
-    );
-    assert_eq!(
-        find_item(&entries, "即時預測"),
-        Some((106, true, false, false))
-    );
-    assert_eq!(
-        find_item(&entries, "可省略韻母"),
-        Some((107, true, false, true))
+        enabled,
+        [true, true, false, true, true, true, true],
+        "Eten needs its TSF profile"
     );
 
     doc.set("input", "keyboard", 3);
-    let pinyin_entries = build_menu_spec(&doc, &base_inputs());
-    assert_eq!(
-        find_item(&pinyin_entries, "可省略韻母"),
-        Some((107, true, false, false))
+    let pinyin = build_menu_spec(&doc, &base_inputs());
+    assert!(
+        !submenu(&pinyin, "中英混打").0,
+        "Pinyin has no English mixing"
     );
+    let outputs = submenu(&pinyin, "輸出模式").1;
+    assert_eq!(outputs[1], ("純注音輸出", false, false));
+
+    doc.set("input", "keyboard", SHUANGPIN_KEYBOARD);
+    let shuangpin = build_menu_spec(&doc, &base_inputs());
+    let (enabled, mixing) = submenu(&shuangpin, "中英混打");
+    assert!(enabled);
     assert_eq!(
-        find_item(&pinyin_entries, "即時預測"),
-        Some((106, false, false, true))
+        mixing,
+        [
+            ("關閉", false, true),
+            ("原鍵混打", false, false),
+            ("事後判斷", true, true)
+        ]
     );
 
+    doc.set("input", "keyboard", 1);
+    doc.set("engine", "abbreviation", 1);
+    assert!(!submenu(&build_menu_spec(&doc, &base_inputs()), "中英混打").0);
+}
+
+#[test]
+fn ranking_modes_lock_the_app_chat_item() {
+    let mut doc = windows_doc();
     for (ranking, checked) in [("chat", true), ("formal", false)] {
         doc.set("engine", "ranking", ranking);
-        let entries = build_menu_spec(&doc, &base_inputs());
         assert_eq!(
-            find_item(&entries, "這個 App 用聊天設定"),
+            find_item(
+                &build_menu_spec(&doc, &base_inputs()),
+                "這個 App 用聊天設定"
+            ),
             Some((109, checked, false, false))
         );
     }
-
     doc.set("engine", "ranking", "auto");
     let mut discord = base_inputs();
     discord.app_name = Some("Discord.exe".into());
@@ -203,11 +227,16 @@ fn feature_dependencies_and_ranking_modes_grey_items_accurately() {
         find_item(&build_menu_spec(&doc, &discord), "這個 App 用聊天設定"),
         Some((109, true, false, true))
     );
+    discord.app_name = None;
+    assert_eq!(
+        find_item(&build_menu_spec(&doc, &discord), "這個 App 用聊天設定"),
+        None
+    );
 }
 
 #[test]
 fn permission_and_learning_status_gates_preserve_session_controls() {
-    let doc = windows_doc();
+    let mut doc = windows_doc();
     let mut inp = base_inputs();
     inp.can_edit_profile = false;
     inp.can_open_settings = false;
@@ -226,13 +255,19 @@ fn permission_and_learning_status_gates_preserve_session_controls() {
     );
     assert_eq!(find_item(&entries, "中文"), Some((101, true, true, true)));
     assert_eq!(find_item(&entries, "全形"), Some((104, false, true, true)));
-    assert_eq!(
-        find_item(&entries, "語意校正"),
-        Some((108, true, false, false))
-    );
+    for choice in ["輸出模式", "鍵盤配置", "中英混打", "字根提示"] {
+        assert!(
+            !submenu(&entries, choice).0,
+            "{choice} needs an editable profile"
+        );
+    }
     assert_eq!(
         find_item(&entries, "這個 App 用聊天設定"),
         Some((109, false, false, false))
+    );
+    assert_eq!(
+        find_item(&entries, "檢查更新…"),
+        Some((112, false, false, false))
     );
     assert_eq!(
         find_item(&entries, "輕羽注音設定…"),
@@ -240,59 +275,82 @@ fn permission_and_learning_status_gates_preserve_session_controls() {
     );
 
     inp.learning_pause = LearningPause::None;
-    let unavail = build_menu_spec(&doc, &inp);
-    assert_clean_separators(&unavail);
+    let unavailable = build_menu_spec(&doc, &inp);
+    assert_clean_separators(&unavailable);
     assert_eq!(
-        find_item(&unavail, "選字記憶無法存檔"),
+        find_item(&unavailable, "選字記憶無法存檔"),
         Some((ID_STATUS_CANNOT_SAVE, false, false, false))
+    );
+
+    doc.set("shortcuts", "add_word", 0);
+    assert_eq!(
+        find_item(&build_menu_spec(&doc, &base_inputs()), "新增字詞…"),
+        Some((111, false, false, false)),
+        "follows the add-word shortcut switch"
     );
 }
 
 #[test]
-fn apply_profile_cmd_enforces_guards_and_toggles_chat_apps() {
+fn apply_profile_cmd_writes_one_choice_and_refuses_unavailable_ones() {
     let mut doc = windows_doc();
-    assert!(apply_profile_cmd(&mut doc, MenuCmd::ToggleRerank, None));
-    assert!(!doc.flag("engine", "rerank", true));
-    assert!(apply_profile_cmd(&mut doc, MenuCmd::ToggleDemote, None));
-    assert!(!doc.flag("engine", "demote", true));
+    let apply = |doc: &mut Document, cmd| apply_profile_cmd(doc, cmd, None, 1);
+    assert!(apply(&mut doc, MenuCmd::Output(TextOutput::Simplified)));
+    assert!(apply(&mut doc, MenuCmd::Output(TextOutput::Zhuyin)));
     assert!(
-        !apply_profile_cmd(&mut doc, MenuCmd::ToggleRerank, None),
-        "rerank blocked while demote is off"
+        doc.flag("input", "zhuyin_only", false) && !doc.flag("input", "simplified_output", true)
+    );
+    assert!(
+        !apply(&mut doc, MenuCmd::Output(TextOutput::Zhuyin)),
+        "unchanged"
     );
 
-    assert!(apply_profile_cmd(
-        &mut doc,
-        MenuCmd::ToggleAbbreviation,
-        None
-    ));
+    assert!(apply(&mut doc, MenuCmd::Mixing(MixingChoice::RawKeys)));
     assert!(
-        !apply_profile_cmd(&mut doc, MenuCmd::TogglePrediction, None),
-        "prediction locked while abbreviation is on"
+        doc.flag("input", "mixed_input", false) && !doc.flag("input", "upstream_english", true)
     );
 
-    assert!(apply_profile_cmd(
-        &mut doc,
-        MenuCmd::ToggleThisAppChat,
-        Some("Notepad.exe")
-    ));
+    assert!(
+        !apply(&mut doc, MenuCmd::Keyboard(2)),
+        "Eten is not installed"
+    );
+    assert_eq!(doc.number("input", "keyboard", 0), 0);
+    assert!(apply(&mut doc, MenuCmd::Keyboard(SHUANGPIN_KEYBOARD)));
+    assert!(!apply(&mut doc, MenuCmd::Mixing(MixingChoice::RawKeys)));
+    assert!(
+        !apply(&mut doc, MenuCmd::Output(TextOutput::Zhuyin)),
+        "already stored, inactive on Double Pinyin"
+    );
+    assert!(apply(&mut doc, MenuCmd::Mixing(MixingChoice::Off)));
+    assert_eq!(doc.mixing_choice(), MixingChoice::Off);
+
+    assert!(apply(&mut doc, MenuCmd::ToggleRootForward));
+    assert!(doc.flag("input", "root_lookup_forward", false));
+    assert!(apply(&mut doc, MenuCmd::ToggleRootForward));
+    assert!(!doc.flag("input", "root_lookup_forward", true));
+    for session in [
+        MenuCmd::ModeEnglish,
+        MenuCmd::AddWord,
+        MenuCmd::CheckUpdate,
+        MenuCmd::OpenSettings,
+    ] {
+        assert!(!apply(&mut doc, session));
+    }
+}
+
+#[test]
+fn app_chat_toggle_round_trips_to_the_default_list() {
+    let mut doc = windows_doc();
+    let cmd = MenuCmd::ToggleThisAppChat;
+    assert!(apply_profile_cmd(&mut doc, cmd, Some("Notepad.exe"), 3));
     assert_eq!(doc.ranking(Some("notepad.exe")), 0);
-    assert!(apply_profile_cmd(
-        &mut doc,
-        MenuCmd::ToggleThisAppChat,
-        Some("NOTEPAD.EXE")
-    ));
+    assert!(apply_profile_cmd(&mut doc, cmd, Some("NOTEPAD.EXE"), 3));
     assert_eq!(doc.ranking(Some("notepad.exe")), 1);
     assert!(
         !doc.0["engine"].contains_key("chat_apps"),
         "default list is removed when restored"
     );
-
     doc.set("engine", "ranking", "formal");
-    assert!(!apply_profile_cmd(
-        &mut doc,
-        MenuCmd::ToggleThisAppChat,
-        Some("notepad.exe")
-    ));
+    assert!(!apply_profile_cmd(&mut doc, cmd, Some("notepad.exe"), 3));
 }
 
 #[test]

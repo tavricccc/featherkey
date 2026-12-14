@@ -2,19 +2,29 @@ use super::*;
 
 impl Data {
     pub fn settings(&self) {
+        self.launch_ui(None);
+    }
+    /// Opens only the settings App's update window (it forwards to a running instance).
+    pub(in crate::tsf) fn check_update(&self) {
+        self.launch_ui(Some("--update"));
+    }
+    fn launch_ui(&self, argument: Option<&str>) {
         // Resolve the current registration: old hosts may still hold a retired DLL.
         let binary = crate::installer::current_binaries()
             .ok()
             .flatten()
             .unwrap_or_else(|| self.state.borrow().binary.clone());
         let path = binary.join("ui/Featherkey.UI.exe");
-        // SAFETY: Both null-terminated path buffers live through the synchronous ShellExecuteW call.
+        let argument = argument.map(crate::wide);
+        // SAFETY: The null-terminated path and argument buffers live through the synchronous ShellExecuteW call.
         unsafe {
             let result = ShellExecuteW(
                 None,
                 w!("open"),
                 PCWSTR(crate::wide(&path.to_string_lossy()).as_ptr()),
-                None,
+                argument
+                    .as_ref()
+                    .map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())),
                 PCWSTR(crate::wide(&path.parent().unwrap().to_string_lossy()).as_ptr()),
                 SW_SHOWNORMAL,
             );

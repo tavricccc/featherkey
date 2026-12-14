@@ -1,48 +1,114 @@
 //! Pure menu specification and profile mutations for the taskbar mode icon right-click menu.
 
-use shanjie_shell::profile::{Document, CHAT_APPS};
+use shanjie_shell::profile::{Document, MixingChoice, TextOutput, CHAT_APPS};
 
-/// Non-clickable status and header menu IDs (outside `MenuCmd`, ignored by `MenuCmd::from_id`).
+/// Non-clickable status menu IDs (outside `MenuCmd`, ignored by `MenuCmd::from_id`).
 const ID_STATUS_LEARNING_PAUSED: u32 = 201;
-const ID_HEADER_LOADED_PACKS: u32 = 202;
 const ID_STATUS_CANNOT_SAVE: u32 = 203;
-const ID_PACK_BASE: u32 = 210;
+const ID_OUTPUT_BASE: u32 = 120;
+const ID_KEYBOARD_BASE: u32 = 130;
+const ID_MIXING_BASE: u32 = 140;
 
-/// Closed command-ID mapping for taskbar mode button right-click menu items.
+/// `[input] keyboard` values in the settings page's order, with its labels.
+pub const KEYBOARD_MENU: [&str; 7] = [
+    "跟隨已安裝的 Windows 配置",
+    "標準注音",
+    "倚天注音",
+    "漢語拼音",
+    "臺灣拼音（通用拼音）",
+    "雙拼",
+    "漢語拼音（無聲調連打）",
+];
+const OUTPUTS: [(TextOutput, &str); 3] = [
+    (TextOutput::Default, "預設"),
+    (TextOutput::Zhuyin, "純注音輸出"),
+    (TextOutput::Simplified, "簡體中文輸出"),
+];
+const MIXINGS: [(MixingChoice, &str); 3] = [
+    (MixingChoice::Off, "關閉"),
+    (MixingChoice::RawKeys, "原鍵混打"),
+    (MixingChoice::Upstream, "事後判斷"),
+];
+
+/// Closed command set of the taskbar mode button right-click menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u32)]
 pub enum MenuCmd {
-    ModeChinese = 101,
-    ModeEnglish = 102,
-    WidthHalf = 103,
-    WidthFull = 104,
-    ToggleDemote = 105,
-    TogglePrediction = 106,
-    ToggleAbbreviation = 107,
-    ToggleRerank = 108,
-    ToggleThisAppChat = 109,
-    OpenSettings = 110,
+    ModeChinese,
+    ModeEnglish,
+    WidthHalf,
+    WidthFull,
+    ToggleThisAppChat,
+    OpenSettings,
+    AddWord,
+    CheckUpdate,
+    ToggleRootForward,
+    ToggleRootReverse,
+    Output(TextOutput),
+    Keyboard(u32),
+    Mixing(MixingChoice),
 }
 
 impl MenuCmd {
-    pub const fn id(self) -> u32 {
-        self as u32
+    pub fn id(self) -> u32 {
+        match self {
+            Self::ModeChinese => 101,
+            Self::ModeEnglish => 102,
+            Self::WidthHalf => 103,
+            Self::WidthFull => 104,
+            Self::ToggleThisAppChat => 109,
+            Self::OpenSettings => 110,
+            Self::AddWord => 111,
+            Self::CheckUpdate => 112,
+            Self::ToggleRootForward => 113,
+            Self::ToggleRootReverse => 114,
+            Self::Output(output) => {
+                ID_OUTPUT_BASE + OUTPUTS.iter().position(|(o, _)| *o == output).unwrap_or(0) as u32
+            }
+            Self::Keyboard(keyboard) => ID_KEYBOARD_BASE + keyboard,
+            Self::Mixing(choice) => {
+                ID_MIXING_BASE + MIXINGS.iter().position(|(c, _)| *c == choice).unwrap_or(0) as u32
+            }
+        }
     }
 
-    pub const fn from_id(id: u32) -> Option<Self> {
-        match id {
-            101 => Some(Self::ModeChinese),
-            102 => Some(Self::ModeEnglish),
-            103 => Some(Self::WidthHalf),
-            104 => Some(Self::WidthFull),
-            105 => Some(Self::ToggleDemote),
-            106 => Some(Self::TogglePrediction),
-            107 => Some(Self::ToggleAbbreviation),
-            108 => Some(Self::ToggleRerank),
-            109 => Some(Self::ToggleThisAppChat),
-            110 => Some(Self::OpenSettings),
-            _ => None,
-        }
+    pub fn from_id(id: u32) -> Option<Self> {
+        Some(match id {
+            101 => Self::ModeChinese,
+            102 => Self::ModeEnglish,
+            103 => Self::WidthHalf,
+            104 => Self::WidthFull,
+            109 => Self::ToggleThisAppChat,
+            110 => Self::OpenSettings,
+            111 => Self::AddWord,
+            112 => Self::CheckUpdate,
+            113 => Self::ToggleRootForward,
+            114 => Self::ToggleRootReverse,
+            _ if (ID_OUTPUT_BASE..ID_OUTPUT_BASE + 3).contains(&id) => {
+                Self::Output(OUTPUTS[(id - ID_OUTPUT_BASE) as usize].0)
+            }
+            _ if (ID_KEYBOARD_BASE..ID_KEYBOARD_BASE + KEYBOARD_MENU.len() as u32)
+                .contains(&id) =>
+            {
+                Self::Keyboard(id - ID_KEYBOARD_BASE)
+            }
+            _ if (ID_MIXING_BASE..ID_MIXING_BASE + 3).contains(&id) => {
+                Self::Mixing(MIXINGS[(id - ID_MIXING_BASE) as usize].0)
+            }
+            _ => return None,
+        })
+    }
+
+    /// Whether the command edits the saved profile (refused for a remote or elevated profile).
+    pub fn edits_profile(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleThisAppChat
+                | Self::ToggleRootForward
+                | Self::ToggleRootReverse
+                | Self::Output(_)
+                | Self::Keyboard(_)
+                | Self::Mixing(_)
+        )
     }
 }
 
@@ -64,6 +130,8 @@ pub struct MenuInputs {
     pub learning_unavailable: bool,
     pub can_edit_profile: bool,
     pub can_open_settings: bool,
+    /// `installation::available()`: bit 0 Standard, bit 1 Eten.
+    pub installed_keyboards: u32,
 }
 
 /// One entry in the taskbar mode icon shortcut menu.
@@ -77,25 +145,11 @@ pub enum MenuEntry {
         radio: bool,
         enabled: bool,
     },
-}
-
-/// Fixed display order of the 7 word packs matching Featherkey's Settings UI labels.
-pub const PACK_MENU_ORDER: [(&str, bool, &str); 7] = [
-    ("acg_pack", true, "動漫與遊戲詞"),
-    ("quote_pack", false, "經典台詞"),
-    ("it_pack", true, "資訊與 AI 詞"),
-    ("beauty_pack", true, "美妝與保養詞"),
-    ("meme_pack", true, "迷因與直播用語"),
-    ("medical_pack", false, "醫學與藥品詞"),
-    ("legal_pack", false, "法律與法規詞"),
-];
-
-fn default_prediction(doc: &Document) -> bool {
-    doc.get("profile", "interaction", "windows") != "windows"
-}
-
-fn abbreviation_supported(doc: &Document) -> bool {
-    doc.number("input", "keyboard", 0) < 3 && !doc.zhuyin_only()
+    Submenu {
+        label: &'static str,
+        enabled: bool,
+        items: Vec<MenuEntry>,
+    },
 }
 
 fn item(id: u32, label: &'static str, checked: bool, radio: bool, enabled: bool) -> MenuEntry {
@@ -154,76 +208,96 @@ fn push_mode_items(items: &mut Vec<MenuEntry>, inp: &MenuInputs) {
     items.push(MenuEntry::Separator);
 }
 
-fn push_feature_items(items: &mut Vec<MenuEntry>, doc: &Document, edit: bool) {
-    let demote = doc.flag("engine", "demote", true);
-    let prediction = doc.flag("engine", "prediction", default_prediction(doc));
-    let abbr_supported = abbreviation_supported(doc);
-    let abbr_active = doc.abbreviation();
-    let rerank = doc.flag("engine", "rerank", true);
-
-    items.push(item(
-        MenuCmd::ToggleDemote.id(),
-        "避免敏感詞排在第一名",
-        demote,
-        false,
-        edit,
-    ));
-    items.push(item(
-        MenuCmd::TogglePrediction.id(),
-        "即時預測",
-        prediction || abbr_active,
-        false,
-        edit && !abbr_active,
-    ));
-    items.push(item(
-        MenuCmd::ToggleAbbreviation.id(),
-        "可省略韻母",
-        doc.flag("engine", "abbreviation", false),
-        false,
-        edit && abbr_supported,
-    ));
-    items.push(item(
-        MenuCmd::ToggleRerank.id(),
-        "語意校正",
-        rerank,
-        false,
-        edit && demote,
-    ));
+/// A keyboard the settings page would accept: Standard and Eten need their TSF profile installed.
+fn keyboard_installed(keyboard: u32, installed: u32) -> bool {
+    crate::installation::keyboard(keyboard, installed) == keyboard
 }
 
-fn push_pack_items(items: &mut Vec<MenuEntry>, doc: &Document) {
-    let any_pack = PACK_MENU_ORDER
-        .iter()
-        .any(|&(key, default, _)| doc.flag("engine", key, default));
-    if !any_pack {
-        return;
-    }
-    items.push(MenuEntry::Separator);
-    items.push(item(
-        ID_HEADER_LOADED_PACKS,
-        "已開啟的詞包",
-        false,
-        false,
-        false,
-    ));
-    for (idx, &(key, default, name)) in PACK_MENU_ORDER.iter().enumerate() {
-        if doc.flag("engine", key, default) {
-            items.push(item(ID_PACK_BASE + idx as u32, name, false, false, false));
-        }
-    }
+fn push_choice_submenus(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
+    let edit = inp.can_edit_profile;
+    let output = doc.text_output();
+    items.push(MenuEntry::Submenu {
+        label: "輸出模式",
+        enabled: edit,
+        items: OUTPUTS
+            .iter()
+            .map(|&(o, label)| {
+                item(
+                    MenuCmd::Output(o).id(),
+                    label,
+                    o == output,
+                    true,
+                    doc.text_output_available(o),
+                )
+            })
+            .collect(),
+    });
+    let keyboard = doc.number("input", "keyboard", 0);
+    items.push(MenuEntry::Submenu {
+        label: "鍵盤配置",
+        enabled: edit,
+        items: (0..KEYBOARD_MENU.len() as u32)
+            .map(|k| {
+                let label = KEYBOARD_MENU[k as usize];
+                item(
+                    MenuCmd::Keyboard(k).id(),
+                    label,
+                    k == keyboard,
+                    true,
+                    keyboard_installed(k, inp.installed_keyboards),
+                )
+            })
+            .collect(),
+    });
+    let mixing = doc.mixing_choice();
+    let mixing_enabled = doc.mixing_choice_available(MixingChoice::Off);
+    items.push(MenuEntry::Submenu {
+        label: "中英混打",
+        enabled: edit && mixing_enabled,
+        items: MIXINGS
+            .iter()
+            .map(|&(c, label)| {
+                item(
+                    MenuCmd::Mixing(c).id(),
+                    label,
+                    c == mixing,
+                    true,
+                    doc.mixing_choice_available(c),
+                )
+            })
+            .collect(),
+    });
+    items.push(MenuEntry::Submenu {
+        label: "字根提示",
+        enabled: edit,
+        items: vec![
+            item(
+                MenuCmd::ToggleRootForward.id(),
+                "輸入字根時提示漢字",
+                doc.flag("input", "root_lookup_forward", false),
+                false,
+                true,
+            ),
+            item(
+                MenuCmd::ToggleRootReverse.id(),
+                "送出後顯示字根",
+                doc.flag("input", "root_lookup_reverse", false),
+                false,
+                true,
+            ),
+        ],
+    });
 }
 
 fn push_app_chat_item(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
     let Some(app) = inp.app_name.as_deref().filter(|name| !name.is_empty()) else {
         return;
     };
-    let ranking = doc.get("engine", "ranking", "auto");
-    let (checked, enabled) = match ranking {
+    let (checked, enabled) = match doc.get("engine", "ranking", "auto") {
         "chat" => (true, false),
         "formal" => (false, false),
         _ => (doc.ranking(Some(app)) == 0, inp.can_edit_profile),
     };
-    items.push(MenuEntry::Separator);
     items.push(item(
         MenuCmd::ToggleThisAppChat.id(),
         "這個 App 用聊天設定",
@@ -233,15 +307,22 @@ fn push_app_chat_item(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInpu
     ));
 }
 
-/// Builds the ordered shortcut menu entries from the current profile and runtime inputs.
-pub fn build_menu_spec(doc: &Document, inp: &MenuInputs) -> Vec<MenuEntry> {
-    let mut items = Vec::with_capacity(24);
-    push_learning_pause(&mut items, doc, inp.learning_pause);
-    push_mode_items(&mut items, inp);
-    push_feature_items(&mut items, doc, inp.can_edit_profile);
-    push_pack_items(&mut items, doc);
-    push_app_chat_item(&mut items, doc, inp);
+fn push_actions(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
     items.push(MenuEntry::Separator);
+    items.push(item(
+        MenuCmd::AddWord.id(),
+        "新增字詞…",
+        false,
+        false,
+        doc.flag("shortcuts", "add_word", true),
+    ));
+    items.push(item(
+        MenuCmd::CheckUpdate.id(),
+        "檢查更新…",
+        false,
+        false,
+        inp.can_open_settings,
+    ));
     items.push(item(
         MenuCmd::OpenSettings.id(),
         "輕羽注音設定…",
@@ -249,6 +330,16 @@ pub fn build_menu_spec(doc: &Document, inp: &MenuInputs) -> Vec<MenuEntry> {
         false,
         inp.can_open_settings,
     ));
+}
+
+/// Builds the ordered shortcut menu entries from the current profile and runtime inputs.
+pub fn build_menu_spec(doc: &Document, inp: &MenuInputs) -> Vec<MenuEntry> {
+    let mut items = Vec::with_capacity(20);
+    push_learning_pause(&mut items, doc, inp.learning_pause);
+    push_mode_items(&mut items, inp);
+    push_choice_submenus(&mut items, doc, inp);
+    push_app_chat_item(&mut items, doc, inp);
+    push_actions(&mut items, doc, inp);
     if inp.learning_unavailable
         && doc.flag("input", "learning", true)
         && inp.learning_pause == LearningPause::None
@@ -301,53 +392,59 @@ pub fn toggle_chat_app(doc: &mut Document, app: &str) -> bool {
     true
 }
 
+fn toggle(doc: &mut Document, section: &str, key: &str) -> bool {
+    let next = !doc.flag(section, key, false);
+    doc.set(section, key, u32::from(next));
+    true
+}
+
 /// Applies a persistent profile-editing menu command to `doc`.
 /// Enforces the same preconditions as `build_menu_spec`; returns `true` iff `doc` was modified.
-pub fn apply_profile_cmd(doc: &mut Document, cmd: MenuCmd, app_name: Option<&str>) -> bool {
+pub fn apply_profile_cmd(
+    doc: &mut Document,
+    cmd: MenuCmd,
+    app_name: Option<&str>,
+    installed: u32,
+) -> bool {
     match cmd {
-        MenuCmd::ToggleDemote => {
-            let next = !doc.flag("engine", "demote", true);
-            doc.set("engine", "demote", u32::from(next));
-            true
-        }
-        MenuCmd::TogglePrediction => {
-            if doc.abbreviation() {
-                return false;
-            }
-            let next = !doc.flag("engine", "prediction", default_prediction(doc));
-            doc.set("engine", "prediction", u32::from(next));
-            true
-        }
-        MenuCmd::ToggleAbbreviation => {
-            if !abbreviation_supported(doc) {
-                return false;
-            }
-            let next = !doc.flag("engine", "abbreviation", false);
-            doc.set("engine", "abbreviation", u32::from(next));
-            true
-        }
-        MenuCmd::ToggleRerank => {
-            if !doc.flag("engine", "demote", true) {
-                return false;
-            }
-            let next = !doc.flag("engine", "rerank", true);
-            doc.set("engine", "rerank", u32::from(next));
-            true
-        }
         MenuCmd::ToggleThisAppChat => {
             if doc.get("engine", "ranking", "auto") != "auto" {
                 return false;
             }
-            let Some(app) = app_name else {
+            app_name.is_some_and(|app| toggle_chat_app(doc, app))
+        }
+        MenuCmd::ToggleRootForward => toggle(doc, "input", "root_lookup_forward"),
+        MenuCmd::ToggleRootReverse => toggle(doc, "input", "root_lookup_reverse"),
+        MenuCmd::Output(output) => {
+            if !doc.text_output_available(output) || doc.text_output() == output {
                 return false;
-            };
-            toggle_chat_app(doc, app)
+            }
+            doc.set_text_output(output);
+            true
+        }
+        MenuCmd::Keyboard(keyboard) => {
+            if !keyboard_installed(keyboard, installed)
+                || doc.number("input", "keyboard", 0) == keyboard
+            {
+                return false;
+            }
+            doc.set("input", "keyboard", keyboard);
+            true
+        }
+        MenuCmd::Mixing(choice) => {
+            if !doc.mixing_choice_available(choice) || doc.mixing_choice() == choice {
+                return false;
+            }
+            doc.set_mixing_choice(choice);
+            true
         }
         MenuCmd::ModeChinese
         | MenuCmd::ModeEnglish
         | MenuCmd::WidthHalf
         | MenuCmd::WidthFull
-        | MenuCmd::OpenSettings => false,
+        | MenuCmd::OpenSettings
+        | MenuCmd::AddWord
+        | MenuCmd::CheckUpdate => false,
     }
 }
 
@@ -360,27 +457,19 @@ pub const fn clamp_menu_point(
     right: i32,
     bottom: i32,
 ) -> (i32, i32) {
-    let cx = if right >= left {
-        if x < left {
-            left
-        } else if x > right {
-            right
-        } else {
-            x
-        }
-    } else {
+    let cx = if right < left || x >= left && x <= right {
         x
-    };
-    let cy = if bottom >= top {
-        if y < top {
-            top
-        } else if y > bottom {
-            bottom
-        } else {
-            y
-        }
+    } else if x < left {
+        left
     } else {
+        right
+    };
+    let cy = if bottom < top || y >= top && y <= bottom {
         y
+    } else if y < top {
+        top
+    } else {
+        bottom
     };
     (cx, cy)
 }

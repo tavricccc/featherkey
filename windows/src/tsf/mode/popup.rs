@@ -50,7 +50,7 @@ impl Drop for MenuOpenGuard<'_> {
     }
 }
 
-/// Builds a native Win32 `HMENU` matching `entries`.
+/// Builds a native Win32 `HMENU` matching `entries`, submenus included.
 pub(super) fn build_hmenu_from_entries(entries: &[MenuEntry]) -> Option<MenuGuard> {
     // SAFETY: Creates a fresh popup menu handle owned by `MenuGuard`.
     let raw = unsafe { CreatePopupMenu() }.ok()?;
@@ -60,18 +60,16 @@ pub(super) fn build_hmenu_from_entries(entries: &[MenuEntry]) -> Option<MenuGuar
     let menu = MenuGuard(raw);
     for (idx, entry) in entries.iter().enumerate() {
         let pos = u32::try_from(idx).ok()?;
+        let mut mii = MENUITEMINFOW {
+            cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+            ..Default::default()
+        };
+        let mut text: Vec<u16> = Vec::new();
+        let mut submenu = None;
         match entry {
             MenuEntry::Separator => {
-                let mii = MENUITEMINFOW {
-                    cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
-                    fMask: MIIM_FTYPE,
-                    fType: MFT_SEPARATOR,
-                    ..Default::default()
-                };
-                // SAFETY: `menu.0` is a valid `HMENU` and `mii.cbSize` is initialized.
-                unsafe {
-                    InsertMenuItemW(menu.0, pos, true, &mii).ok()?;
-                }
+                mii.fMask = MIIM_FTYPE;
+                mii.fType = MFT_SEPARATOR;
             }
             MenuEntry::Item {
                 id,
@@ -80,51 +78,53 @@ pub(super) fn build_hmenu_from_entries(entries: &[MenuEntry]) -> Option<MenuGuar
                 radio,
                 enabled,
             } => {
-                let mut text: Vec<u16> = label.encode_utf16().chain([0]).collect();
-                let f_type = MFT_STRING
+                text = label.encode_utf16().chain([0]).collect();
+                mii.fMask = MIIM_ID | MIIM_FTYPE | MIIM_STATE | MIIM_STRING;
+                mii.fType = MFT_STRING
                     | if *radio {
                         MFT_RADIOCHECK
                     } else {
                         MENU_ITEM_TYPE(0)
                     };
-                let f_state = (if *checked { MFS_CHECKED } else { MFS_UNCHECKED })
+                mii.fState = (if *checked { MFS_CHECKED } else { MFS_UNCHECKED })
                     | (if *enabled { MFS_ENABLED } else { MFS_GRAYED });
-                let mii = MENUITEMINFOW {
-                    cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
-                    fMask: MIIM_ID | MIIM_FTYPE | MIIM_STATE | MIIM_STRING,
-                    fType: f_type,
-                    fState: f_state,
-                    wID: *id,
-                    dwTypeData: PWSTR(text.as_mut_ptr()),
-                    ..Default::default()
-                };
-                // SAFETY: `menu.0` is valid and `text` remains alive and NUL-terminated across `InsertMenuItemW`.
-                unsafe {
-                    InsertMenuItemW(menu.0, pos, true, &mii).ok()?;
-                }
+                mii.wID = *id;
             }
+            MenuEntry::Submenu {
+                label,
+                enabled,
+                items,
+            } => {
+                let child = build_hmenu_from_entries(items)?;
+                text = label.encode_utf16().chain([0]).collect();
+                mii.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_STRING | MIIM_SUBMENU;
+                mii.fType = MFT_STRING;
+                mii.fState = if *enabled { MFS_ENABLED } else { MFS_GRAYED };
+                mii.hSubMenu = child.0;
+                submenu = Some(child);
+            }
+        }
+        if !text.is_empty() {
+            mii.dwTypeData = PWSTR(text.as_mut_ptr());
+        }
+        // SAFETY: `menu.0` is valid, `mii.cbSize` is initialized, and `text` stays alive and
+        // NUL-terminated across `InsertMenuItemW`.
+        unsafe {
+            InsertMenuItemW(menu.0, pos, true, &mii).ok()?;
+        }
+        // The parent now owns the submenu and destroys it along with itself.
+        if let Some(mut child) = submenu {
+            child.0 = HMENU::default();
         }
     }
     Some(menu)
 }
 
-/// Populates a TSF `ITfMenu` with `entries`.
+/// Populates a TSF `ITfMenu` with `entries`; TSF hands back a child menu for each submenu.
 pub(super) fn populate_tsf_menu(menu: &ITfMenu, entries: &[MenuEntry]) -> Result<()> {
     for entry in entries {
-        match entry {
-            MenuEntry::Separator => {
-                // SAFETY: Live `ITfMenu`; separator takes empty text and null submenu pointer.
-                unsafe {
-                    menu.AddMenuItem(
-                        0,
-                        TF_LBMENUF_SEPARATOR,
-                        HBITMAP::default(),
-                        HBITMAP::default(),
-                        &[],
-                        std::ptr::null_mut(),
-                    )?;
-                }
-            }
+        let (id, flags, label) = match entry {
+            MenuEntry::Separator => (0, TF_LBMENUF_SEPARATOR, ""),
             MenuEntry::Item {
                 id,
                 label,
@@ -143,19 +143,33 @@ pub(super) fn populate_tsf_menu(menu: &ITfMenu, entries: &[MenuEntry]) -> Result
                 if !*enabled {
                     flags |= TF_LBMENUF_GRAYED;
                 }
-                let text: Vec<u16> = label.encode_utf16().collect();
-                // SAFETY: Live `ITfMenu` and valid UTF-16 slice (length passed by slice).
-                unsafe {
-                    menu.AddMenuItem(
-                        *id,
-                        flags,
-                        HBITMAP::default(),
-                        HBITMAP::default(),
-                        &text,
-                        std::ptr::null_mut(),
-                    )?;
-                }
+                (*id, flags, *label)
             }
+            MenuEntry::Submenu { label, enabled, .. } => {
+                let grayed = if *enabled { 0 } else { TF_LBMENUF_GRAYED };
+                (0, TF_LBMENUF_SUBMENU | grayed, *label)
+            }
+        };
+        let text: Vec<u16> = label.encode_utf16().collect();
+        let mut submenu: Option<ITfMenu> = None;
+        let out = if matches!(entry, MenuEntry::Submenu { .. }) {
+            &mut submenu as *mut Option<ITfMenu>
+        } else {
+            std::ptr::null_mut()
+        };
+        // SAFETY: Live `ITfMenu`, a valid UTF-16 slice, and `out` is null or points at `submenu`.
+        unsafe {
+            menu.AddMenuItem(
+                id,
+                flags,
+                HBITMAP::default(),
+                HBITMAP::default(),
+                &text,
+                out,
+            )?;
+        }
+        if let (MenuEntry::Submenu { items, .. }, Some(child)) = (entry, submenu.as_ref()) {
+            populate_tsf_menu(child, items)?;
         }
     }
     Ok(())
@@ -259,14 +273,17 @@ pub(super) fn track_popup_menu(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::tsf::mode::menu::{build_menu_spec, LearningPause, MenuCmd, MenuInputs};
     use shanjie_shell::profile::Document;
-    use std::cell::RefCell;
+    use std::{cell::RefCell, rc::Rc};
 
+    pub(in crate::tsf::mode) type Recorded = Rc<RefCell<Vec<(u32, u32, String)>>>;
+
+    /// Records every item in order, descending into the submenus TSF would hand back.
     #[implement(ITfMenu)]
-    struct RecordedMenu(RefCell<Vec<(u32, u32, String)>>);
+    pub(in crate::tsf::mode) struct RecordedMenu(pub Recorded);
 
     impl ITfMenu_Impl for RecordedMenu_Impl {
         fn AddMenuItem(
@@ -277,7 +294,7 @@ mod tests {
             _hbmpmask: HBITMAP,
             pch: &PCWSTR,
             cch: u32,
-            _ppmenu: OutRef<'_, ITfMenu>,
+            ppmenu: OutRef<'_, ITfMenu>,
         ) -> Result<()> {
             let text = if cch == 0 || pch.0.is_null() {
                 String::new()
@@ -286,12 +303,71 @@ mod tests {
                 String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pch.0, cch as usize) })
             };
             self.0.borrow_mut().push((uid, dwflags, text));
+            if dwflags & TF_LBMENUF_SUBMENU != 0 {
+                ppmenu.write(Some(RecordedMenu(self.0.clone()).into()))?;
+            }
             Ok(())
         }
     }
 
+    fn flatten(entries: &[MenuEntry]) -> Vec<&MenuEntry> {
+        entries
+            .iter()
+            .flat_map(|entry| {
+                let mut all = vec![entry];
+                if let MenuEntry::Submenu { items, .. } = entry {
+                    all.extend(flatten(items));
+                }
+                all
+            })
+            .collect()
+    }
+
+    /// SAFETY: `menu` must be a valid HMENU.
+    unsafe fn assert_hmenu(menu: HMENU, entries: &[MenuEntry]) {
+        assert_eq!(GetMenuItemCount(Some(menu)), entries.len() as i32);
+        for (idx, entry) in entries.iter().enumerate() {
+            let mut buf = [0u16; 128];
+            let mut mii = MENUITEMINFOW {
+                cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+                fMask: MIIM_ID | MIIM_FTYPE | MIIM_STATE | MIIM_STRING | MIIM_SUBMENU,
+                dwTypeData: PWSTR(buf.as_mut_ptr()),
+                cch: buf.len() as u32,
+                ..Default::default()
+            };
+            GetMenuItemInfoW(menu, idx as u32, true, &mut mii).unwrap();
+            let text = String::from_utf16_lossy(&buf[..mii.cch as usize]);
+            match entry {
+                MenuEntry::Separator => assert_ne!(mii.fType.0 & MFT_SEPARATOR.0, 0),
+                MenuEntry::Item {
+                    id,
+                    label,
+                    checked,
+                    radio,
+                    enabled,
+                } => {
+                    assert_eq!(mii.wID, *id);
+                    assert_eq!(text, *label);
+                    assert_eq!(mii.fState.0 & MFS_CHECKED.0 != 0, *checked);
+                    assert_eq!(mii.fType.0 & MFT_RADIOCHECK.0 != 0, *radio);
+                    assert_eq!(mii.fState.0 & MFS_GRAYED.0 != 0, !*enabled);
+                }
+                MenuEntry::Submenu {
+                    label,
+                    enabled,
+                    items,
+                } => {
+                    assert_eq!(text, *label);
+                    assert_eq!(mii.fState.0 & MFS_GRAYED.0 != 0, !*enabled);
+                    assert!(!mii.hSubMenu.is_invalid());
+                    assert_hmenu(mii.hSubMenu, items);
+                }
+            }
+        }
+    }
+
     #[test]
-    fn hmenu_and_tsf_menu_preserve_radio_check_disabled_and_separator_flags() {
+    fn hmenu_and_tsf_menu_preserve_submenus_and_item_flags() {
         let mut doc = Document::parse(include_str!("../../../../profiles/windows.ini")).unwrap();
         doc.migrate();
         let inp = MenuInputs {
@@ -302,48 +378,23 @@ mod tests {
             learning_unavailable: false,
             can_edit_profile: true,
             can_open_settings: true,
+            installed_keyboards: 3,
         };
         let entries = build_menu_spec(&doc, &inp);
+        assert!(entries
+            .iter()
+            .any(|e| matches!(e, MenuEntry::Submenu { .. })));
 
         let hmenu = build_hmenu_from_entries(&entries).expect("popup menu created");
         // SAFETY: Valid HMENU owned by `hmenu`.
-        unsafe {
-            assert_eq!(GetMenuItemCount(Some(hmenu.0)), entries.len() as i32);
-            for (idx, entry) in entries.iter().enumerate() {
-                let mut buf = [0u16; 128];
-                let mut mii = MENUITEMINFOW {
-                    cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
-                    fMask: MIIM_ID | MIIM_FTYPE | MIIM_STATE | MIIM_STRING,
-                    dwTypeData: PWSTR(buf.as_mut_ptr()),
-                    cch: buf.len() as u32,
-                    ..Default::default()
-                };
-                GetMenuItemInfoW(hmenu.0, idx as u32, true, &mut mii).unwrap();
-                match entry {
-                    MenuEntry::Separator => assert_ne!(mii.fType.0 & MFT_SEPARATOR.0, 0),
-                    MenuEntry::Item {
-                        id,
-                        label,
-                        checked,
-                        radio,
-                        enabled,
-                    } => {
-                        assert_eq!(mii.wID, *id);
-                        assert_eq!(String::from_utf16_lossy(&buf[..mii.cch as usize]), *label);
-                        assert_eq!(mii.fState.0 & MFS_CHECKED.0 != 0, *checked);
-                        assert_eq!(mii.fType.0 & MFT_RADIOCHECK.0 != 0, *radio);
-                        assert_eq!(mii.fState.0 & MFS_GRAYED.0 != 0, !*enabled);
-                    }
-                }
-            }
-        }
+        unsafe { assert_hmenu(hmenu.0, &entries) };
 
-        let recorder: ITfMenu = RecordedMenu(RefCell::new(Vec::new())).into();
+        let recorded: Recorded = Rc::default();
+        let recorder: ITfMenu = RecordedMenu(recorded.clone()).into();
         populate_tsf_menu(&recorder, &entries).unwrap();
-        // SAFETY: `recorder` was constructed from `RecordedMenu` on this thread immediately above.
-        let impl_ref: &RecordedMenu = unsafe { recorder.as_impl() };
-        let recorded = impl_ref.0.borrow();
-        assert_eq!(recorded.len(), entries.len());
+        let recorded = recorded.borrow();
+        let flat = flatten(&entries);
+        assert_eq!(recorded.len(), flat.len());
         assert_eq!(
             recorded[0],
             (
@@ -354,5 +405,18 @@ mod tests {
         );
         assert_eq!(recorded[1], (MenuCmd::ModeEnglish.id(), 0, "英文".into()));
         assert_eq!(recorded[2], (0, TF_LBMENUF_SEPARATOR, String::new()));
+        for (entry, (id, flags, text)) in flat.iter().zip(recorded.iter()) {
+            if let MenuEntry::Submenu { label, .. } = entry {
+                assert_eq!(
+                    (*id, flags & TF_LBMENUF_SUBMENU, text.as_str()),
+                    (0, TF_LBMENUF_SUBMENU, *label)
+                );
+            }
+        }
+        let keyboard = recorded
+            .iter()
+            .position(|(_, _, t)| t == "鍵盤配置")
+            .unwrap();
+        assert_eq!(recorded[keyboard + 1].0, MenuCmd::Keyboard(0).id());
     }
 }
