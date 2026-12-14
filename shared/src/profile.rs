@@ -33,8 +33,8 @@ pub const REBUILD: [(&str, &str); 35] = [
     ("input", "english_reversal_guard"), ("input", "space_inputs_zhuyin"), ("input", "zhuyin_only"),
 ];
 
-mod mixing;
-pub use mixing::SHUANGPIN_KEYBOARD;
+mod modes;
+pub use modes::{MixingChoice, TextOutput, SHUANGPIN_KEYBOARD};
 
 #[derive(Clone, Default)]
 pub struct Document(pub BTreeMap<String, BTreeMap<String, String>>);
