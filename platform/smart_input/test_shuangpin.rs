@@ -26,7 +26,10 @@ fn shuangpin_shift_letters_open_an_english_run_that_takes_a_mixed_word() {
     assert!(e.english, "upstream English turns on for Double Pinyin");
     let run = shuangpin_keys(&mut e, "CP");
     assert_eq!(run.preedit, "CP");
-    assert_eq!((run.english_run_utf16_start, run.english_run_utf16_len), (0, 2));
+    assert_eq!(
+        (run.english_run_utf16_start, run.english_run_utf16_len),
+        (0, 2)
+    );
     assert_eq!(shuangpin_keys(&mut e, " vi").preedit, "CP值");
     assert_eq!(e.key(Key::new(KeyKind::Space)).unwrap().commit, "CP值");
     // A run committed on its own keeps the typed letters.
@@ -37,14 +40,23 @@ fn shuangpin_shift_letters_open_an_english_run_that_takes_a_mixed_word() {
 fn shuangpin_lowercase_keys_match_a_mixed_word() {
     let mut e = shuangpin_engine(true);
     let out = shuangpin_keys(&mut e, "cpvi");
-    assert!(out.preedit == "CP值" || out.candidates.iter().any(|c| c == "CP值"), "preedit={} candidates={:?}", out.preedit, out.candidates);
+    assert!(
+        out.preedit == "CP值" || out.candidates.iter().any(|c| c == "CP值"),
+        "preedit={} candidates={:?}",
+        out.preedit,
+        out.candidates
+    );
 }
 #[test]
 fn shuangpin_without_upstream_english_keeps_plain_double_pinyin() {
     let mut e = shuangpin_engine(false);
     assert!(!e.english);
     let out = shuangpin_keys(&mut e, "C");
-    assert_eq!(out.english_run_utf16_len, 0, "no English run: {}", out.preedit);
+    assert_eq!(
+        out.english_run_utf16_len, 0,
+        "no English run: {}",
+        out.preedit
+    );
     e.reset(ResetMode::Discard);
     assert_eq!(shuangpin_keys(&mut e, "ni").preedit, "你");
 }

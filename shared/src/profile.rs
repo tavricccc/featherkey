@@ -33,8 +33,8 @@ pub const REBUILD: [(&str, &str); 35] = [
     ("input", "english_reversal_guard"), ("input", "space_inputs_zhuyin"), ("input", "zhuyin_only"),
 ];
 
-/// `[input] keyboard` of Double Pinyin (core layout 2).
-pub const SHUANGPIN_KEYBOARD: u32 = 5;
+mod mixing;
+pub use mixing::SHUANGPIN_KEYBOARD;
 
 #[derive(Clone, Default)]
 pub struct Document(pub BTreeMap<String, BTreeMap<String, String>>);
@@ -52,20 +52,6 @@ impl Document {
                 });
                 (!chat) as u32
             }
-        }
-    }
-    /// The raw-key mixing mode (`[input] mixed_input`): takes effect on Zhuyin keyboards only, whatever the file says.
-    pub fn raw_key_mixing(&self) -> bool {
-        self.number("input", "keyboard", 0) < 3 && !self.abbreviation() && self.flag("input", "mixed_input", false)
-    }
-    /// Upstream English as the core receives it. Standard Zhuyin takes `[input] upstream_english` as chosen; Double
-    /// Pinyin follows upstream's single English switch, so either mixing mode turns it on there. The Eten and Pinyin
-    /// keyboards never use it (a keyboard that follows the TSF profile is resolved to Eten by the caller).
-    pub fn upstream_english(&self) -> bool {
-        match self.number("input", "keyboard", 0) {
-            0 | 1 => !self.abbreviation() && self.flag("input", "upstream_english", false),
-            SHUANGPIN_KEYBOARD => self.flag("input", "upstream_english", false) || self.flag("input", "mixed_input", false),
-            _ => false,
         }
     }
     pub fn abbreviation(&self) -> bool {
@@ -755,26 +741,6 @@ mod tests {
         }
         // Pinyin keyboards never run the mode, so nothing forces the panel.
         assert!(!doc(3, 1, 0, 0).raw_key_mixing() && !doc(3, 1, 0, 0).reading_panel());
-    }
-    #[test]
-    fn upstream_english_reaches_double_pinyin_from_either_mixing_mode() {
-        let doc = |keyboard, mixed, upstream| {
-            Document::parse(&format!("[input]\nkeyboard={keyboard}\nmixed_input={mixed}\nupstream_english={upstream}\n")).unwrap()
-        };
-        // Standard Zhuyin: only the upstream mode; raw-key mixing stays its own mode.
-        assert!(doc(0, 0, 1).upstream_english() && doc(1, 0, 1).upstream_english());
-        assert!(!doc(1, 1, 0).upstream_english() && !doc(1, 0, 0).upstream_english());
-        // Double Pinyin follows upstream's single switch: any mixing mode turns it on, raw-key mixing never runs there.
-        for (mixed, upstream, on) in [(0, 0, false), (0, 1, true), (1, 0, true)] {
-            let d = doc(SHUANGPIN_KEYBOARD, mixed, upstream);
-            assert_eq!(d.upstream_english(), on);
-            assert!(!d.raw_key_mixing());
-            // The TIP claims an idle Shift+letter only when it opens an English run.
-            let shift_c = shanjie_core::ffi::ShanjieKey { kind: 1, ch: 'c' as u32, modifiers: 1 };
-            assert_eq!(crate::input::IdleKeys::from_profile(&d, false).passes(shift_c), !on);
-        }
-        // Eten and the other Pinyin keyboards never use it.
-        for keyboard in [2, 3, 4, 6] { assert!(!doc(keyboard, 1, 1).upstream_english(), "keyboard={keyboard}"); }
     }
     #[test]
     fn migration_keeps_the_new_panel_key_and_explicit_values() {

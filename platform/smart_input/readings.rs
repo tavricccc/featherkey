@@ -183,7 +183,8 @@ impl Engine {
     }
     fn upstream_english_busy(&self) -> bool {
         // Double Pinyin keeps its Shift+letter run in `flypy.en_run`.
-        !self.run.is_empty() || !self.flypy.en_run.is_empty()
+        !self.run.is_empty()
+            || !self.flypy.en_run.is_empty()
             || self
                 .cands
                 .as_ref()
