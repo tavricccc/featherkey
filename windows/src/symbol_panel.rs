@@ -334,7 +334,7 @@ unsafe fn mouse(state: &State, window: HWND, message: u32, lp: LPARAM) {
 unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if message == WM_NCCREATE {
         let raw = (*(lp.0 as *const CREATESTRUCTW)).lpCreateParams;
-        SetWindowLongPtrW(window, GWLP_USERDATA, raw as isize);
+        SetWindowLongPtrW(window, GWLP_USERDATA, raw as _);
     }
     let raw = GetWindowLongPtrW(window, GWLP_USERDATA) as *const State;
     if raw.is_null() {
