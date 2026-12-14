@@ -152,7 +152,7 @@ pub unsafe extern "C" fn sj_profile_import(content: *const c_char, preset: *cons
 }
 #[no_mangle]
 pub unsafe extern "C" fn sj_profile_export(content: *const c_char, name: *const c_char) -> *mut c_char {
-    match profile::export_preset(text(content), text(name)) {
+    match profile::export_preset(text(content), text(name), env!("CARGO_PKG_VERSION")) {
         Ok(s) => CString::new(s).unwrap().into_raw(),
         Err(e) => {
             failure(e);
