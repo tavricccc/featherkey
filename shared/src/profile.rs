@@ -396,100 +396,10 @@ pub fn dictionary_content(text: &str) -> Result<String> {
     }
     Ok(content)
 }
-/// Personal choices a preset never carries: they stay with the user when loading one.
-const PERSONAL: [(&str, &[&str]); 3] = [
-    ("engine", &["ranking", "chat_apps", "demote", "acg_pack", "quote_pack", "it_pack", "beauty_pack", "meme_pack", "medical_pack", "legal_pack", "model_id", "model_revision", "rerank", "rerank_level",
-        "fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "fuzzy_sh_s", "fuzzy_adjacent", "fuzzy_one_sym", "tone3_sandhi"]),
-    (
-        "input",
-        &["dictionary", "keyboard", "shuangpin_scheme", "shuangpin_revision", "raw_preedit", "learning", "context", "chinese", "full_width", "cjk_spacing", "english_overwrite", "root_lookup_reverse", "root_lookup_forward", "root_lookup_quick", "simplified_output"],
-    ),
-    ("appearance", &["theme", "font_size", "font_family", "mode_indicator", "glass_tint", "accent", "accent_color", "pure_black", "animation"]),
-];
-const CHOICES: [(&str, &str, &[&str]); 5] = [
-    ("profile", "interaction", &["windows", "shanjie"]),
-    ("engine", "ranking", &["auto", "chat", "formal"]),
-    ("engine", "rerank_level", &RERANK_LEVELS),
-    ("punctuation", "style", &["apple", "mcbopomofo"]),
-    ("candidates", "layout", &["horizontal", "vertical"]),
-];
-/// A preset over the current profile: the personal keys stay the user's.
-pub fn merge_preset(previous: &Document, mut preset: Document) -> String {
-    for (section, keys) in PERSONAL {
-        for key in keys {
-            match previous.0.get(section).and_then(|s| s.get(*key)) {
-                Some(value) => preset.set(section, key, value),
-                None => preset.remove(section, key),
-            }
-        }
-    }
-    preset.migrate();
-    preset.content()
-}
-pub fn preset(content: &str, windows: bool) -> Result<String> {
-    let preset = Document::parse(if windows {
-        include_str!("../../profiles/windows.ini")
-    } else {
-        include_str!("../../profiles/upstream.ini")
-    })?;
-    Ok(merge_preset(&Document::parse(content)?, preset))
-}
-/// Validates someone else's preset file: only known operation keys with valid values survive.
-fn shared_preset(text: &str) -> Result<Document> {
-    let mut source = Document::parse(text)?;
-    source.migrate();
-    let windows = source.get("profile", "interaction", "windows") == "windows";
-    let defaults = Document::parse(if windows {
-        include_str!("../../profiles/windows.ini")
-    } else {
-        include_str!("../../profiles/upstream.ini")
-    })?;
-    let mut out = defaults.clone();
-    for (section, fields) in &defaults.0 {
-        for (key, default) in fields {
-            if PERSONAL.iter().any(|(s, k)| s == section && k.contains(&key.as_str())) {
-                continue;
-            }
-            let Some(value) = source.0.get(section).and_then(|s| s.get(key)) else {
-                continue;
-            };
-            let valid = match CHOICES.iter().find(|(s, k, _)| s == section && k == key) {
-                Some((_, _, allowed)) => allowed.contains(&value.as_str()),
-                None if section == "shortcuts" && key == "add_word_interval" => value.parse::<u32>().is_ok_and(|v| (200..=1000).contains(&v)),
-                None if section == "shortcuts" && (key == "shift_side" || key == "add_word_side") => value.parse::<u32>().is_ok_and(|v| v <= 2),
-                None if section == "punctuation" && matches!(key.as_str(), "half_punct_mask" | "windows_full_punct_mask") => {
-                    value.parse::<u32>().is_ok_and(|v| v <= HALF_PUNCT_ALL_MASK)
-                }
-                None if default == "0" || default == "1" => value == "0" || value == "1",
-                None => default.parse::<u32>().is_ok() && value.parse::<u8>().is_ok(),
-            };
-            if !valid {
-                return Err(format!("操作預設的 [{section}] {key}={value} 無效").into());
-            }
-            out.set(section, key, value);
-        }
-    }
-    if let Some(name) = source.0.get("preset").and_then(|s| s.get("name")) {
-        out.set("preset", "name", name.chars().filter(|c| !c.is_control()).take(40).collect::<String>());
-    }
-    Ok(out)
-}
-/// Loads a shared preset into the current profile while keeping personal choices.
-pub fn import_preset(content: &str, preset: &str) -> Result<String> {
-    Ok(merge_preset(&Document::parse(content)?, shared_preset(preset)?))
-}
-/// Writes only the operation keys, so a shared file never carries dictionaries or looks.
-pub fn export_preset(content: &str, name: &str) -> Result<String> {
-    let mut doc = shared_preset(content)?;
-    for (section, keys) in PERSONAL {
-        for key in keys {
-            doc.remove(section, key);
-        }
-    }
-    doc.0.remove("appearance");
-    doc.set("preset", "name", name.chars().filter(|c| !c.is_control()).take(40).collect::<String>());
-    Ok(doc.content())
-}
+mod presets;
+#[cfg(test)]
+use presets::PERSONAL;
+pub use presets::{export_preset, import_preset, merge_preset, preset};
 #[cfg(test)]
 mod tests {
     #[test]
@@ -568,7 +478,7 @@ mod tests {
         assert!(old.flag("candidates","enter_to_cursor",false));
         let preset=super::preset(&old.content(),true).unwrap();
         assert_eq!(super::Document::parse(&preset).unwrap().model_id(),"model-v5-classes-v3");
-        assert!(!super::export_preset(&old.content(),"public").unwrap().contains("model_id="));
+        assert!(!super::export_preset(&old.content(),"public", "").unwrap().contains("model_id="));
     }
     #[test]
     fn reading_item_migration_shows_it_once() {
@@ -710,7 +620,7 @@ mod tests {
                 assert_eq!(doc.get("candidates", "layout", ""), value);
                 assert_eq!(doc.vertical_candidates(), value == "vertical");
                 assert_eq!(doc.input_options() & (1 << 27) != 0, value == "vertical");
-                for serialized in [import_preset(&stale, &stale).unwrap(), export_preset(&stale, "layout").unwrap()] {
+                for serialized in [import_preset(&stale, &stale).unwrap(), export_preset(&stale, "layout", "").unwrap()] {
                     assert_eq!(Document::parse(&serialized).unwrap().get("candidates", "layout", ""), value);
                 }
             } else {
@@ -758,7 +668,7 @@ mod tests {
         doc.set("candidates", "reading_panel", 1);
         doc.migrate();
         assert!(doc.reading_panel());
-        let shared = export_preset(&doc.content(), "panel").unwrap();
+        let shared = export_preset(&doc.content(), "panel", "").unwrap();
         assert!(Document::parse(&import_preset("", &shared).unwrap()).unwrap().reading_panel());
         // Missing keys take the new defaults of the profile's own template.
         let mut empty = Document::parse("[profile]\nschema=9\ninteraction=windows\n").unwrap();
@@ -831,7 +741,7 @@ mod tests {
     fn shared_presets_keep_personal_choices_and_reject_bad_values() {
         let mine = "[profile]\nschema=6\ninteraction=windows\n[input]\ndictionary=mine.tsv\nkeyboard=2\n[appearance]\nfont_size=24\nfont_family=Segoe UI\n";
         let source = "[profile]\nschema=6\ninteraction=windows\n[appearance]\nfont_family=Comic Sans MS\n[input]\ndictionary=../evil.tsv\nkeyboard=1\n[punctuation]\nstyle=mcbopomofo\n[candidates]\nlayout=horizontal\n";
-        let shared = export_preset(source, "朋友\n").unwrap();
+        let shared = export_preset(source, "朋友\n", "").unwrap();
         assert!(!shared.contains("dictionary") && !shared.contains("\nkeyboard=") && !shared.contains("[appearance]"));
         let merged = Document::parse(&import_preset(mine, &shared).unwrap()).unwrap();
         assert_eq!(merged.get("input", "dictionary", ""), "mine.tsv");
@@ -859,7 +769,7 @@ mod tests {
         assert_eq!(p.half_punct_mask(), HALF_PUNCT_DEFAULT_MASK);
         let custom_mask = (1 << 2) | (1 << 24);
         p.set("punctuation", "half_punct_mask", custom_mask);
-        let preset = export_preset(&p.content(), "半形符號").unwrap();
+        let preset = export_preset(&p.content(), "半形符號", "").unwrap();
         let mut shared = Document::parse(&import_preset("", &preset).unwrap()).unwrap();
         assert_eq!(shared.half_punct_mask(), custom_mask);
         shared.set("input", "keyboard", 3);
@@ -885,7 +795,7 @@ mod tests {
             let mut doc = Document::parse(preset).unwrap();
             assert!(!doc.zhuyin_only());
             doc.set("input", "zhuyin_only", 1);
-            let exported = export_preset(&doc.content(), "純注音").unwrap();
+            let exported = export_preset(&doc.content(), "純注音", "").unwrap();
             let imported = import_preset("[profile]\nschema=9\n", &exported).unwrap();
             let mut doc = Document::parse(&imported).unwrap();
             for keyboard in 0..=4 {
@@ -916,7 +826,7 @@ mod tests {
             let merged = Document::parse(&preset(&old.content(), windows).unwrap()).unwrap();
             assert!(!merged.flag("engine", "tone3_sandhi", true));
         }
-        assert!(!export_preset(&old.content(), "public").unwrap().contains("tone3_sandhi="));
+        assert!(!export_preset(&old.content(), "public", "").unwrap().contains("tone3_sandhi="));
     }
     #[test]
     fn english_hint_defaults_on_and_coexists_with_tone3_sandhi() {
@@ -933,7 +843,7 @@ mod tests {
         assert!(old.flag("engine", "tone3_sandhi", false));
         old.set("candidates", "english_hint", 0);
         old.set("engine", "tone3_sandhi", 0);
-        let shared = export_preset(&old.content(), "english-hint").unwrap();
+        let shared = export_preset(&old.content(), "english-hint", "").unwrap();
         assert!(shared.contains("english_hint=0") && !shared.contains("tone3_sandhi="));
         let imported = Document::parse(&import_preset(&old.content(), &shared).unwrap()).unwrap();
         assert!(!imported.flag("candidates", "english_hint", true));
@@ -953,7 +863,7 @@ mod tests {
             assert_eq!(Document::parse(preset).unwrap().input_options() & (1 << 22),0,"new profiles follow upstream");
         }
         old.set("input", "space_inputs_zhuyin",0);
-        let shared = export_preset(&old.content(),"注音候選").unwrap();
+        let shared = export_preset(&old.content(),"注音候選", "").unwrap();
         let imported = Document::parse(&import_preset("[profile]\nschema=6\n",&shared).unwrap()).unwrap();
         assert!(!imported.flag("input", "space_inputs_zhuyin",true));
         assert_ne!(imported.input_options() & (1 << 20),0);
@@ -989,7 +899,7 @@ mod tests {
         doc.set("input", "mixed_english_writing", 0);
         doc.migrate();
         assert!(!doc.flag("input", "mixed_english_writing", true));
-        let shared = export_preset(&doc.content(), "原鍵保留原大小寫").unwrap();
+        let shared = export_preset(&doc.content(), "原鍵保留原大小寫", "").unwrap();
         let imported = Document::parse(&import_preset("[profile]\nschema=9\n", &shared).unwrap()).unwrap();
         assert!(!imported.flag("input", "mixed_english_writing", true));
         assert!(import_preset(&doc.content(), "[input]\nmixed_english_writing=2\n").is_err());
