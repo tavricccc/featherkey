@@ -41,6 +41,7 @@ pub enum MenuCmd {
     OpenSettings,
     AddWord,
     CheckUpdate,
+    Symbols,
     ToggleRootForward,
     ToggleRootReverse,
     Output(TextOutput),
@@ -59,6 +60,7 @@ impl MenuCmd {
             Self::OpenSettings => 110,
             Self::AddWord => 111,
             Self::CheckUpdate => 112,
+            Self::Symbols => 115,
             Self::ToggleRootForward => 113,
             Self::ToggleRootReverse => 114,
             Self::Output(output) => {
@@ -81,6 +83,7 @@ impl MenuCmd {
             110 => Self::OpenSettings,
             111 => Self::AddWord,
             112 => Self::CheckUpdate,
+            115 => Self::Symbols,
             113 => Self::ToggleRootForward,
             114 => Self::ToggleRootReverse,
             _ if (ID_OUTPUT_BASE..ID_OUTPUT_BASE + 3).contains(&id) => {
@@ -309,6 +312,7 @@ fn push_app_chat_item(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInpu
 
 fn push_actions(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
     items.push(MenuEntry::Separator);
+    items.push(item(MenuCmd::Symbols.id(), "符號…", false, false, true));
     items.push(item(
         MenuCmd::AddWord.id(),
         "新增字詞…",
@@ -444,7 +448,8 @@ pub fn apply_profile_cmd(
         | MenuCmd::WidthFull
         | MenuCmd::OpenSettings
         | MenuCmd::AddWord
-        | MenuCmd::CheckUpdate => false,
+        | MenuCmd::CheckUpdate
+        | MenuCmd::Symbols => false,
     }
 }
 

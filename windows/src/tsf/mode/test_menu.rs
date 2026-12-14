@@ -95,6 +95,7 @@ fn menu_cmd_ids_round_trip_and_reject_everything_else() {
         MenuCmd::OpenSettings,
         MenuCmd::AddWord,
         MenuCmd::CheckUpdate,
+        MenuCmd::Symbols,
         MenuCmd::ToggleRootForward,
         MenuCmd::ToggleRootReverse,
     ];
@@ -113,7 +114,7 @@ fn menu_cmd_ids_round_trip_and_reject_everything_else() {
         100,
         105,
         108,
-        115,
+        116,
         123,
         137,
         143,
@@ -143,6 +144,10 @@ fn default_windows_menu_offers_modes_choices_and_actions() {
     assert_eq!(
         find_item(&entries, "這個 App 用聊天設定"),
         Some((109, false, false, true))
+    );
+    assert_eq!(
+        find_item(&entries, "符號…"),
+        Some((115, false, false, true))
     );
     assert_eq!(
         find_item(&entries, "新增字詞…"),
@@ -331,6 +336,7 @@ fn apply_profile_cmd_writes_one_choice_and_refuses_unavailable_ones() {
         MenuCmd::ModeEnglish,
         MenuCmd::AddWord,
         MenuCmd::CheckUpdate,
+        MenuCmd::Symbols,
         MenuCmd::OpenSettings,
     ] {
         assert!(!apply(&mut doc, session));

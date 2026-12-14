@@ -17,6 +17,7 @@ pub mod glass;
 mod dictionary_store;
 mod word_store;
 mod word_popup;
+mod symbol_panel;
 mod word_gesture;
 pub mod word_helper;
 mod selection_text;

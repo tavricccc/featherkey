@@ -17,6 +17,7 @@ mod rerank;
 mod prediction;
 mod resident;
 mod service;
+mod symbols;
 use std::sync::{
     atomic::{AtomicU32, Ordering},
     OnceLock,

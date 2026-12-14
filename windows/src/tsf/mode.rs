@@ -218,6 +218,10 @@ impl Button_Impl {
                     None => Ok(()),
                 }
             }
+            MenuCmd::Symbols => {
+                owner.open_symbols();
+                Ok(())
+            }
             MenuCmd::OpenSettings | MenuCmd::CheckUpdate => {
                 if !crate::profile::uses_remote_profile() {
                     if cmd == MenuCmd::CheckUpdate {
