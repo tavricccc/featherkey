@@ -173,8 +173,8 @@ impl Engine {
         key_order: bool,
         guard: bool,
     ) -> Result<(), EngineError> {
-        // Upstream's English composer supports Standard; Eten keeps Windows mixed input.
-        let on = on && self.layout == Layout::Standard;
+        // Upstream's English composer supports Standard and Double Pinyin; Eten keeps Windows mixed input.
+        let on = on && matches!(self.layout, Layout::Standard | Layout::Flypy);
         self.set_english(on)?;
         self.set_english_overwrite(overwrite)?;
         self.set_english_key_order(key_order)?;
@@ -182,7 +182,8 @@ impl Engine {
         Ok(())
     }
     fn upstream_english_busy(&self) -> bool {
-        !self.run.is_empty()
+        // Double Pinyin keeps its Shift+letter run in `flypy.en_run`.
+        !self.run.is_empty() || !self.flypy.en_run.is_empty()
             || self
                 .cands
                 .as_ref()

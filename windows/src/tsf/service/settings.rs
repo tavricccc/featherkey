@@ -248,11 +248,10 @@ fn configure_options(s: &mut State) -> Result<()> {
     Ok(())
 }
 pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] {
-    let keyboard = p.number("input", "keyboard", 0);
-    let zhuyin = keyboard < 3;
-    let upstream =
-        zhuyin && keyboard != 2 && !p.abbreviation() && p.flag("input", "upstream_english", false);
-    // Keep upstream's key order and reversal guard; Windows defaults overwrite to off.
+    let zhuyin = p.number("input", "keyboard", 0) < 3;
+    let upstream = p.upstream_english();
+    // Keep upstream's key order and reversal guard; Windows defaults overwrite to off. The core applies these three
+    // and the raw preedit to Standard Zhuyin only.
     let english = upstream as u32
         | (p.flag("input", "english_overwrite", false) as u32) << 1
         | (p.flag("input", "english_key_order", true) as u32) << 2
@@ -264,7 +263,7 @@ pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] 
         crate::broker::Op::HalfPunct(p.half_punct_mask()),
         crate::broker::Op::WindowsFullPunct(p.windows_full_punct_mask()),
         crate::broker::Op::English(english),
-        crate::broker::Op::RawPreedit(upstream && p.flag("input", "raw_preedit", false)),
+        crate::broker::Op::RawPreedit(upstream && zhuyin && p.flag("input", "raw_preedit", false)),
         crate::broker::Op::Mixed(mixed),
         crate::broker::Op::Tolerance(zhuyin && p.flag("input", "mixed_tolerance", false)),
         crate::broker::Op::MixedEnglishWriting(

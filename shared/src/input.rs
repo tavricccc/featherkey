@@ -109,8 +109,7 @@ pub struct IdleKeys {
 }
 impl IdleKeys {
     pub fn from_profile(p: &Document, eten: bool) -> Self {
-        let keyboard = p.number("input", "keyboard", 0);
-        let english = keyboard < 3 && !eten && !p.abbreviation() && p.flag("input", "upstream_english", false);
+        let english = !eten && p.upstream_english();
         Self {
             scheme1: p.get("profile", "interaction", "windows") == "windows",
             eten,
