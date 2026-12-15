@@ -20,6 +20,7 @@ mod language_list;
 mod logon_task;
 pub mod models;
 mod permissions;
+mod personal_data;
 pub mod progress;
 mod transaction;
 mod update_task;
@@ -1149,24 +1150,12 @@ pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     if delete {
         pending += remove_tree(&personal)? + purge_parked(&personal);
     } else if personal.exists() {
-        // Backups that versions before 0.12.1 kept of retired files.
-        pending += remove_tree(&personal.join(".deleted_files"))? + purge_parked(&personal);
-        // Rebuilt from the dictionary at the next load.
-        pending += remove_tree(&personal.join(shanjie_core::engine::WINDOWS_PERSONAL_CACHE))?;        for file in files(&personal)? {
-            let name = file.file_name().unwrap().to_string_lossy();
-            if removed_with_settings(&name) {
-                pending += remove_tree(&file)?;
-            }
-        }
+        pending += purge_parked(&personal) + personal_data::remove_settings(&personal)?;
     }
     progress::step("Data", "succeeded", "");
     Ok(Some(pending))
 }
 
-/// Uninstalling with "keep personal data" still removes the settings. Quick Setup's marker goes with them, so a reinstall starts over.
-fn removed_with_settings(name: &str) -> bool {
-    name.starts_with("profile.") || name == "quick-setup.txt"
-}
 fn reject_live_test_mutation() -> Result<()> {
     if std::env::var("SHANJIE_TEST_PROFILE").as_deref() == Ok("1") {
         return Err("隔離驗證不可變更真實輸入法安裝或語言清單。".into());
@@ -1189,15 +1178,6 @@ pub fn record_manager_failure(message: &str) -> Result<PathBuf> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn quick_setup_marker_goes_with_the_settings_and_personal_files_stay() {
-        for name in ["profile.ini", "profile.ini.bak", "quick-setup.txt"] {
-            assert!(removed_with_settings(name), "{name}");
-        }
-        for name in ["update-channel.txt", "my-words.tsv", "quick-setup-notes.txt"] {
-            assert!(!removed_with_settings(name), "{name}");
-        }
-    }
     #[test]
     fn only_unchanged_data_files_are_linked_from_the_current_install() {
         let root = std::env::temp_dir().join(format!("shanjie-unchanged-{}", std::process::id()));
