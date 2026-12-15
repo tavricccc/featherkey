@@ -26,7 +26,7 @@ $existingRootNames=if(Test-Path -LiteralPath $data){@(Get-ChildItem -LiteralPath
 $outputPaths = @("$Output/packs",$Licenses,"$Output/$($builtin.folder)/$compiledIndexName") + @($expectedRootNames | ForEach-Object { "$Output/$_" }) + @($existingRootNames | ForEach-Object { "$Output/$_" })
 $inputPaths = @(
     'UPSTREAM.json','MODEL-SOURCES.json','scripts/prepare-data.ps1','scripts/export-upstream.ps1',
-    'data/pinyin-map.tsv','data/README.md','LICENSES',
+    'data/pinyin-map.tsv','data/packs','data/README.md','LICENSES',
     'upstream/shanjie/scripts/cc-by-sa-4.0-attribution.txt.in','upstream/shanjie/scripts/bundled-data.txt',
     'build/core/src/lexbin.rs','build/core/src/lib.rs','build/core/src/engine.rs',
     'build/core/src/eval.rs','build/core/src/tone3.rs','build/core/src/map_lexicon.rs',
@@ -78,6 +78,10 @@ try {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
         Copy-Item "$exportRoot/data/packs/quotes-add.tsv","$exportRoot/data/packs/quotes.json" "$data/packs" -Force
+        foreach ($pack in 'acg','quotes') {
+            [IO.File]::AppendAllText("$data/packs/$pack-add.tsv", [IO.File]::ReadAllText("$root/data/packs/$pack-add.tsv"))
+        }
+        Copy-Item "$root/LICENSES/spongebob-quotes.md" $licenseDir -Force
         # Off until chosen, but always shipped as upstream's app bundles them, with boost and protect tables.
         foreach ($pack in @('medical','legal')) {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-boost.tsv","$exportRoot/data/packs/$pack-protect.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force

@@ -393,8 +393,7 @@ impl Engine {
                 ) != 0 {
                     return None;
                 }
-                let lm = CString::new(model.path.to_str()?).ok()?;
-                if shanjie_engine_load_lm(e.handle, lm.as_ptr()) != 0 {
+                if !windows_engine_load_lm(&mut *e.handle, &model.path, config.ranking) {
                     return None;
                 }
                 let side = |name: &str| CString::new(model.path.with_file_name(name).to_str()?).ok();
