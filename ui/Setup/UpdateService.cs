@@ -263,7 +263,15 @@ internal sealed class UpdateService : IDisposable
     void RemoveInstalledDownloads()
     {
         if (!Directory.Exists(directory)) return;
-        foreach (string file in Directory.EnumerateFiles(directory, "*-Windows-Setup-*.exe"))
+        string[] files;
+        try { files = Directory.GetFiles(directory, "*-Windows-Setup-*.exe"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // 清不掉舊下載不影響設定；真的要下載時會在更新視窗顯示原因。
+            StartupDiagnostics.Write(e, "update-cleanup");
+            return;
+        }
+        foreach (string file in files)
         {
             string name = Path.GetFileNameWithoutExtension(file);
             int at = name.IndexOf("-Windows-Setup-", StringComparison.Ordinal);
@@ -271,7 +279,7 @@ internal sealed class UpdateService : IDisposable
             if (product is not ("Featherkey" or "Shanjie") || !VersionFormat.IsMatch(version)) continue;
             if (product == "Featherkey" && Compare(version, CurrentVersion) > 0) continue;
             // 剛完成的更新可能仍在執行那個安裝程式；下次開啟再刪。
-            try { File.Delete(file); } catch (IOException) { }
+            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 
