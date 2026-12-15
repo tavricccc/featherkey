@@ -2,7 +2,7 @@
 use crate::profile::{self, Document, Result};
 use sha2::{Digest, Sha256};
 pub use shanjie_shell::words::{suggest, validate_word};
-use shanjie_shell::words::{content, current, entries, matches, merge};
+use shanjie_shell::{words::{content, current, entries, matches, merge}, writings};
 use std::path::Path;
 use windows::{core::PCWSTR, Win32::{Foundation::*, System::Threading::*}};
 pub(crate) struct Guard(HANDLE);
@@ -18,6 +18,14 @@ pub(crate) fn lock(path: &Path) -> Result<Guard> {
     }
     Ok(Guard(handle))
 }
+/// What the personal dictionary page shows: the dictionary rows, then the English writings.
+pub fn page_text(text: &str) -> Result<String> {
+    let path = profile::path();
+    let folder = path.parent().ok_or("設定路徑有誤")?;
+    let doc = Document::parse(text)?;
+    Ok(current(folder, &doc)? + &writings::current(folder, &doc)?)
+}
+/// Saves the settings with the page's draft merged in; returns the saved profile.
 pub fn save_settings(text: &str, draft: &str, base: &str) -> Result<String> {
     save_settings_at(&profile::path(),text,draft,base)
 }
@@ -25,14 +33,19 @@ fn save_settings_at(path:&Path, text:&str, draft:&str, base:&str) -> Result<Stri
     let folder = path.parent().ok_or("設定路徑有誤")?;
     let _guard = lock(&path)?;
     let latest = profile::load(&path)?;
-    let rows = merge(&entries(base)?, &entries(draft)?, &entries(&current(folder, &latest)?)?)?;
+    let ((base, base_english), (draft, draft_english)) = (writings::split(base), writings::split(draft));
+    let rows = merge(&entries(&base)?, &entries(&draft)?, &entries(&current(folder, &latest)?)?)?;
+    let english = merge(&writings::parse(&base_english)?, &writings::parse(&draft_english)?,
+        &writings::parse(&writings::current(folder, &latest)?)?)?;
     let mut doc = Document::parse(text)?;
     let keyboard=doc.number("input","keyboard",0);
     if crate::installation::keyboard(keyboard,crate::installation::available())!=keyboard { return Err("此鍵盤配置尚未安裝，請選擇可用配置。".into()); }
     let name = profile::save_dictionary(&content(&rows), folder)?;
     doc.set("input", "dictionary", &name);
-    profile::save(&path, &doc.content())?;
-    Ok(name)
+    doc.set("input", "english_writings", profile::save_english_writings(&english, folder)?);
+    let saved = doc.content();
+    profile::save(path, &saved)?;
+    Ok(saved)
 }
 pub fn add(word: &str, reading: &str) -> Result<()> {
     add_at(&profile::path(),word,reading)
@@ -91,12 +104,24 @@ pub(crate) fn inspect(data:&Path,word:&str,reading:Option<&str>)->Result<Inspect
                 let path=&path; s.spawn(move||add_at(path,word,reading).unwrap());
             }
         });
-        let name=save_settings_at(&path,&original,"ㄨㄛˇ 我","").unwrap();
+        let saved=save_settings_at(&path,&original,"ㄨㄛˇ 我","").unwrap();
+        let name=Document::parse(&saved).unwrap().get("input","dictionary","").to_owned();
         let saved=fs::read_to_string(folder.join(&name)).unwrap();
         assert_eq!(entries(&saved).unwrap().len(),3);
         add_at(&path,"回家","ㄏㄨㄟˊ-ㄐㄧㄚ").unwrap();
         let doc=profile::load(&path).unwrap(); assert_eq!(doc.get("input","dictionary",""),name);
         assert!(add_at(&path,"回家","ㄏㄨㄟˊ").is_err());
         assert_eq!(fs::read_to_string(folder.join(&name)).unwrap(),saved);
+        // English writings share the page but not the file, and a word added meanwhile leaves them alone.
+        let page="ㄨㄛˇ 我\rFoo Works";
+        let first=save_settings_at(&path,&original,page,"ㄨㄛˇ 我").unwrap();
+        add_at(&path,"你","ㄋㄧˇ").unwrap();
+        let second=save_settings_at(&path,&first,"ㄨㄛˇ 我\rFoo Works\rbarbaz",page).unwrap();
+        let doc=Document::parse(&second).unwrap();
+        assert_eq!(writings::current(&folder,&doc).unwrap(),"barbaz\nFoo Works\n");
+        assert_eq!(entries(&current(&folder,&doc).unwrap()).unwrap().len(),4);
+        assert!(save_settings_at(&path,&second,"Foo2",page).is_err());
+        let cleared=save_settings_at(&path,&second,"","Foo Works\rbarbaz").unwrap();
+        assert_eq!(Document::parse(&cleared).unwrap().get("input","english_writings","x"),"");
     }
 }

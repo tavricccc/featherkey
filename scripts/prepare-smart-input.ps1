@@ -28,9 +28,12 @@ Replace-SmartContract '        let word = std::mem::take(&mut self.run);' "     
 Replace-SmartContract 'let writing = if std::mem::take(&mut self.run_ascii) { word.clone() } else { english_writing(&word) };' 'let writing = if keep { word.clone() } else { english_writing(&word) };'
 Replace-SmartContract 'if mode == ResetMode::Commit && !self.run.is_empty() && !self.run_ascii {' 'if mode == ResetMode::Commit && !self.run.is_empty() && !self.run_ascii && !self.windows_keep_run_writing() {'
 # Names of several words follow upstream's table wherever an official writing is looked up.
-Replace-SmartContract 'let word = english_table().contains_key(&lower)' 'let word = official_writing(&lower).is_some()'
-Replace-SmartContract 'let is_known_en = english_table().contains_key(&lower)' 'let is_known_en = official_writing(&lower).is_some()'
-Replace-SmartContract 'let official = english_table().get(s).copied();' 'let official = official_writing(s);'
+Replace-SmartContract 'let word = english_table().contains_key(&lower)' 'let word = self.official_writing(&lower).is_some()'
+Replace-SmartContract 'let is_known_en = english_table().contains_key(&lower)' 'let is_known_en = self.official_writing(&lower).is_some()'
+Replace-SmartContract 'let official = english_table().get(s).copied();' 'let official = self.official_writing(s);'
+Replace-SmartContract 'fn flypy_english_match(&self, s: &str) -> (bool, Option<&''static str>, bool) {' 'fn flypy_english_match(&self, s: &str) -> (bool, Option<&str>, bool) {'
+Replace-SmartContract 'match english_table().get(w) {' 'match self.official_writing(w) {'
+Replace-SmartContract 'english_table().get(w).map_or_else(|| w.to_string(), |o| (*o).to_string())' 'self.official_writing(w).map_or_else(|| w.to_string(), str::to_string)'
 Replace-SmartContract 'match english_table().get(&lower).filter(|_| plain) {' 'match official_writing(&lower).filter(|_| plain) {'
 # The window lists such a name without its spaces too, so what was typed can be taken back.
 Replace-SmartContract "        let lower = word.to_ascii_lowercase();`n        let mut title = lower.clone();" "        let lower = word.replace(' ', `"`").to_ascii_lowercase();`n        let mut title = lower.clone();"
@@ -68,8 +71,8 @@ Replace-SmartContract '        text.push_str(&unfinished); text.push_str(&self.p
 Copy-Item -LiteralPath "$root/platform/smart_input" -Destination "$CorePath/src" -Recurse -Force
 $content += "`n" + (Get-Content "$root/platform/smart_input_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/composition_windows.rs" -Raw)
-Replace-SmartContract '    mixed_input: bool,' "    mixed_input: bool,`n    mixed_tolerance: bool,`n    mixed_english_writing: bool,`n    enter_to_cursor: bool,`n    punctuation_keeps_reading: bool,`n    lone_digit_literal: bool,`n    tones_over_digits: bool,`n    space_inputs_zhuyin: bool,`n    windows_reading_item: bool,`n    windows_ms_max: usize,`n    zhuyin_only: bool,`n    windows_raw: String,`n    pending_literal: String,`n    typed_literals: HashMap<usize,String>,"
-Replace-SmartContract '            mixed_input: false,' "            mixed_input: false,`n            mixed_tolerance: false,`n            mixed_english_writing: false,`n            enter_to_cursor: false,`n            punctuation_keeps_reading: false,`n            lone_digit_literal: false,`n            tones_over_digits: false,`n            space_inputs_zhuyin: true,`n            windows_reading_item: false,`n            windows_ms_max: MS_MAX_SYLLABLES,`n            zhuyin_only: false,`n            windows_raw: String::new(),`n            pending_literal: String::new(),`n            typed_literals: HashMap::new(),"
+Replace-SmartContract '    mixed_input: bool,' "    mixed_input: bool,`n    mixed_tolerance: bool,`n    mixed_english_writing: bool,`n    custom_writings: HashMap<String,String>,`n    enter_to_cursor: bool,`n    punctuation_keeps_reading: bool,`n    lone_digit_literal: bool,`n    tones_over_digits: bool,`n    space_inputs_zhuyin: bool,`n    windows_reading_item: bool,`n    windows_ms_max: usize,`n    zhuyin_only: bool,`n    windows_raw: String,`n    pending_literal: String,`n    typed_literals: HashMap<usize,String>,"
+Replace-SmartContract '            mixed_input: false,' "            mixed_input: false,`n            mixed_tolerance: false,`n            mixed_english_writing: false,`n            custom_writings: HashMap::new(),`n            enter_to_cursor: false,`n            punctuation_keeps_reading: false,`n            lone_digit_literal: false,`n            tones_over_digits: false,`n            space_inputs_zhuyin: true,`n            windows_reading_item: false,`n            windows_ms_max: MS_MAX_SYLLABLES,`n            zhuyin_only: false,`n            windows_raw: String::new(),`n            pending_literal: String::new(),`n            typed_literals: HashMap::new(),"
 Replace-SmartContract "            self.run = english_writing(&self.run);`n        }" "            self.run = english_writing(&self.run);`n        }`n        if mode == ResetMode::Commit && self.mixed_input && !self.mixed_raw.is_empty() {`n            self.mixed_raw = self.mixed_english_writing(&self.mixed_raw);`n        }"
 Replace-SmartContract 'self.predict_on && self.cursor == n && self.cands.is_none()' '!self.zhuyin_only && self.predict_on && self.cursor == n && self.cands.is_none()'
 Replace-SmartContract "        self.mixed_latin = false;`n        self.clear_left();" "        self.mixed_latin = false;`n        self.windows_raw.clear();`n        self.pending_literal.clear();`n        self.typed_literals.clear();`n        self.clear_left();"
@@ -93,6 +96,19 @@ Replace-SmartContract 'Cands { list, sel: 0, expanded: false, top: 0, vertical, 
 # Windows option: a mark typed during an unfinished reading follows that reading instead of dropping it.
 foreach ($insert in @('insert_punct','insert_half_punct')) {
     Replace-SmartContract "    fn $($insert)(&mut self, p: char) -> Result<Output, EngineError> {`n        self.clear_pend();" "    fn $($insert)(&mut self, p: char) -> Result<Output, EngineError> {`n        if self.punctuation_keeps_reading && p != ' ' && self.windows_phonetic_pending() { self.cands = None; self.pending_literal.push(p); return Ok(self.view(true, String::new())); }`n        self.clear_pend();"
+}
+# The engine asks the user's own writings first; upstream's free function stays for the callers without an engine.
+foreach ($call in @(
+    'word == english_writing(typed)',
+    '} else { english_writing(&head) };',
+    'let writing = english_writing(&u);',
+    '} else { english_writing(&word) };',
+    'self.run = english_writing(&self.run);',
+    '                english_writing(&self.flypy.en_run)',
+    '} else { english_writing(&raw) };',
+    'last.word == english_writing(&last.raw)',
+    '(english_writing(keys), 2)')) {
+    Replace-SmartContract $call $call.Replace('english_writing(','self.english_writing(')
 }
 Set-Content $file $content -Encoding utf8NoBOM
 $digitsFile = Join-Path $CorePath 'src/digits.rs'

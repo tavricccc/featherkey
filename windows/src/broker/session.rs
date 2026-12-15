@@ -131,6 +131,7 @@ pub fn run(mut pipe: File, data: PathBuf, sessions: Sessions) {
                 if id.len() > 128
                     || Path::new(&config.dictionary).components().count() != 1
                     || !config.dictionary.ends_with(".tsv")
+                    || !shanjie_shell::writings::valid_name(&config.english_writings)
                 {
                     reply(None, None, false)
                 } else {

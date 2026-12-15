@@ -91,6 +91,9 @@ pub struct Config {
     /// Bumped whenever a custom Double Pinyin file is imported so engines rebuild.
     #[serde(default)]
     pub shuangpin_revision: u64,
+    /// File of the user's own English writings in the profile folder; empty: none.
+    #[serde(default)]
+    pub english_writings: String,
 }
 fn on() -> bool { true }
 fn standard() -> u32 { 1 }
@@ -126,6 +129,7 @@ impl Default for Config {
             legal: false,
             shuangpin_scheme: 0,
             shuangpin_revision: 0,
+            english_writings: String::new(),
         }
     }
 }
@@ -157,6 +161,7 @@ impl Config {
             legal: p.flag("engine", "legal_pack", false),
             shuangpin_scheme: p.number("input", "shuangpin_scheme", 0).min(2),
             shuangpin_revision: p.get("input", "shuangpin_revision", "0").parse().unwrap_or(0),
+            english_writings: p.get("input", "english_writings", "").to_owned(),
         }
     }
 }

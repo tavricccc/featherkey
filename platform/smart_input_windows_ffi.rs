@@ -13,6 +13,11 @@ pub unsafe extern "C" fn shanjie_windows_set_mixed_english_writing(engine: *mut 
     SHANJIE_OK
 }
 
+/// The user's own English writings, keyed by their letters in lower case without spaces.
+pub fn windows_set_custom_writings(engine: &mut ShanjieEngine, writings: std::collections::HashMap<String, String>) {
+    engine.0.set_custom_writings(writings);
+}
+
 pub fn windows_shift_mode(engine: &mut ShanjieEngine, to_english: bool, out: &mut *mut ShanjieOutput) -> i32 {
     guard(|| match engine.0.windows_shift_mode(to_english) {
         Ok(value) => unsafe { emit(value, out) },

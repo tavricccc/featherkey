@@ -37,7 +37,7 @@ impl Engine {
 
     fn mixed_english_writing(&self, raw: &str) -> String {
         if self.mixed_input && self.mixed_english_writing && !self.ascii {
-            english_writing(raw)
+            self.english_writing(raw)
         } else {
             raw.to_string()
         }
@@ -46,7 +46,7 @@ impl Engine {
     fn windows_english_word(&self, lower: &str) -> bool {
         english_word(lower)
             || ((self.english || (self.mixed_input && self.mixed_english_writing))
-                && official_writing(lower).is_some())
+                && self.official_writing(lower).is_some())
     }
 
     fn has_mixed_han_entry(&self, reading: &str, tone: usize) -> bool {

@@ -6,6 +6,12 @@ using Windows.Graphics;
 namespace Shanjie_UI.Verification;
 internal static class DictionaryVerifier
 {
+    /// Dictionary rows and English writings are edited as one text and come back from their two files.
+    public static void SaveBothKinds(ViewModels.SettingsViewModel page)
+    {
+        page.DictionaryText = "Foo Works\rㄋㄧˇ 你"; page.Save(); page.Load();
+        if (page.DictionaryText != "ㄋㄧˇ\t你\t-0.01\nFoo Works\n") throw new InvalidDataException("The dictionary page lost a row or an English writing");
+    }
     public static async Task Run(MainWindow settings, string output, string? input)
     {
         settings.AppWindow.Move(new PointInt32(-12000, -12000));

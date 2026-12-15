@@ -47,7 +47,7 @@ internal sealed class QuickSetupDraft
     /// 倚天 could not type on the standard one). A subset of `PERSONAL` in shared/src/profile.rs.
     internal static readonly (string Section, string Key)[] Carried = [
         ("engine", "model_id"), ("engine", "model_revision"), ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"), ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"),
-        ("engine", "chat_apps"), ("input", "dictionary"), ("input", "keyboard"), ("input", "shuangpin_scheme"), ("input", "shuangpin_revision"), ("input", "raw_preedit")];
+        ("engine", "chat_apps"), ("input", "dictionary"), ("input", "english_writings"), ("input", "keyboard"), ("input", "shuangpin_scheme"), ("input", "shuangpin_revision"), ("input", "raw_preedit")];
     internal static string BackupPath => ProfileStore.Path + ".before-quick-setup.bak";
     readonly string baseline;
     readonly ProfileDocument saved;
