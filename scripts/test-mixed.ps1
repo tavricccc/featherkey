@@ -32,12 +32,12 @@ Push-Location "$root/windows"
 try {
     if (!$Scenario) {
         # Keep the direct diagnostic wrapper's previous parallel input arm.
-        # The identity assertion still requires its own process.
-        $cacheCase="${prefix}sessions_on_one_model_share_the_digit_tables"
-        $skipOptimized=@($optimizedCases | ForEach-Object { '--skip',"$prefix$_" })
-        foreach ($phase in @('input','cache-identity') + @($optimizedCases)) {
+        # The identity and load-count assertions still require their own process.
+        $isolated=@('sessions_on_one_model_share_the_digit_tables','chat_and_formal_sessions_share_one_loaded_model')
+        $skipped=@($isolated+$optimizedCases | ForEach-Object { '--skip',"$prefix$_" })
+        foreach ($phase in @('input') + $isolated + $optimizedCases) {
             $phaseProfile=if($phase -cin $optimizedCases){@(Get-WindowsCargoReleaseArgs $Architecture)}else{$cargoProfile}
-            $arguments=if($phase -eq 'input'){@('--ignored','mixed_regression','--skip',$cacheCase)+$skipOptimized}elseif($phase -eq 'cache-identity'){@('--ignored','--exact',$cacheCase)}else{@('--ignored','--exact',"$prefix$phase")}
+            $arguments=if($phase -eq 'input'){@('--ignored','mixed_regression')+$skipped}else{@('--ignored','--exact',"$prefix$phase")}
             Invoke-Timed -Name "Mixed-input regression $phase ($Architecture)" -Category 'rust.mixed-regression' -Details @{target=$target;phase=$phase} -Action {
                 & cargo test @phaseProfile --manifest-path "$root/windows/Cargo.toml" --lib --target $target -- @arguments
                 if($LASTEXITCODE){throw "Mixed-input regression $phase failed for $Architecture."}
