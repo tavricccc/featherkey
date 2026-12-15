@@ -10,6 +10,7 @@ fn english_word(word: &str) -> bool {
 }
 
 // These implementations share the pinned engine's private state.
+include!("smart_input/official.rs");
 include!("smart_input/readings.rs");
 include!("smart_input/latin.rs");
 include!("smart_input/shift.rs");
