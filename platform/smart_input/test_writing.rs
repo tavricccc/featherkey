@@ -397,6 +397,107 @@ fn raw_key_mixing_official_writing_switch_respects_default_and_preserves_behavio
 }
 
 #[test]
+fn names_of_several_words_are_written_with_their_spaces() {
+    for (lower, writing) in multiword_names() {
+        assert!(
+            writing.contains(' ')
+                && writing
+                    .split(' ')
+                    .all(|word| !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic()))
+                && lower.len() <= ENGLISH_RUN_MAX,
+            "{writing}"
+        );
+        assert!(
+            !english_table().contains_key(lower),
+            "upstream has {writing}"
+        );
+    }
+    let lex = Arc::new(Lexicon::parse("ㄋㄧˇ 你 -0.1\n").unwrap());
+    let mut upstream = Engine::with_lexicon(lex.clone(), Layout::Standard);
+    upstream.set_windows_input_options(0);
+    upstream
+        .set_upstream_english(true, false, true, true)
+        .unwrap();
+    let mut mixed = Engine::with_lexicon(lex, Layout::Standard);
+    mixed.set_windows_input_options(0);
+    mixed.set_mixed_input(true);
+    mixed.set_mixed_english_writing(true);
+    let mut shuangpin = shuangpin_engine(true);
+    let type_word = |engine: &mut Engine, word: &str| {
+        for ch in word.chars() {
+            let mods = if ch.is_ascii_uppercase() {
+                MOD_SHIFT
+            } else {
+                0
+            };
+            engine.key(Key::ch(ch.to_ascii_lowercase(), mods)).unwrap();
+        }
+    };
+    let mut check = |typed: &str, want: &str| {
+        for (mode, engine) in [
+            ("upstream", &mut upstream),
+            ("mixed", &mut mixed),
+            ("shuangpin", &mut shuangpin),
+        ] {
+            type_word(engine, typed);
+            let commit = engine.key(Key::new(KeyKind::Enter)).unwrap().commit;
+            assert_eq!(commit, want, "{mode} {typed}");
+        }
+    };
+    check("Claudecode", "Claude Code");
+    check("Visualstudiocode", "Visual Studio Code");
+    for verbatim in ["ClaudeCode", "CLAUDECODE", "Claudecodes"] {
+        check(verbatim, verbatim);
+    }
+    check("Claude", "Claude");
+
+    for typed in ["claudecode", "Claudecode"] {
+        for engine in [&mut upstream, &mut mixed] {
+            type_word(engine, typed);
+            let preedit = engine.key(Key::new(KeyKind::Space)).unwrap().preedit;
+            assert_eq!(preedit.trim_end(), "Claude Code", "Space {typed}");
+            engine.reset(ResetMode::Discard);
+        }
+        type_word(&mut mixed, typed);
+        type_keys(&mut mixed, "su3");
+        let commit = mixed.key(Key::new(KeyKind::Enter)).unwrap().commit;
+        assert_eq!(commit, "Claude Code你", "{typed}");
+    }
+
+    // The typed letters stay one pick away, and Backspace gives them back.
+    type_word(&mut upstream, "Claudecode");
+    upstream.key(Key::new(KeyKind::Space)).unwrap();
+    let list = upstream.key(Key::new(KeyKind::Down)).unwrap().candidates;
+    assert_eq!(
+        list,
+        ["Claude Code", "claudecode", "Claudecode", "CLAUDECODE"]
+    );
+    assert_eq!(upstream.pick(1).unwrap().unwrap().preedit, "claudecode");
+    upstream.reset(ResetMode::Discard);
+    type_word(&mut upstream, "Claudecode");
+    upstream.key(Key::new(KeyKind::Space)).unwrap();
+    assert_eq!(
+        upstream.key(Key::new(KeyKind::Backspace)).unwrap().preedit,
+        "Claudecod"
+    );
+    upstream.reset(ResetMode::Discard);
+
+    // Neither the ASCII state nor the switch turned off writes names.
+    mixed.set_mixed_english_writing(false);
+    type_word(&mut mixed, "claudecode");
+    assert_eq!(
+        mixed.key(Key::new(KeyKind::Enter)).unwrap().commit,
+        "claudecode"
+    );
+    upstream.set_ascii(true).unwrap();
+    type_word(&mut upstream, "Claudecode");
+    assert_eq!(
+        upstream.key(Key::new(KeyKind::Enter)).unwrap().commit,
+        "Claudecode"
+    );
+}
+
+#[test]
 fn raw_key_tone_early_recovers_readings_and_keeps_literals() {
     let lex = Arc::new(
         Lexicon::parse(

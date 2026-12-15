@@ -46,7 +46,7 @@ impl Engine {
     fn windows_english_word(&self, lower: &str) -> bool {
         english_word(lower)
             || ((self.english || (self.mixed_input && self.mixed_english_writing))
-                && english_table().contains_key(lower))
+                && official_writing(lower).is_some())
     }
 
     fn has_mixed_han_entry(&self, reading: &str, tone: usize) -> bool {

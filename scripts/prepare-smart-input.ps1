@@ -27,6 +27,13 @@ Replace-SmartContract '    pub fn reset(&mut self, mode: ResetMode) -> Output {'
 Replace-SmartContract '        let word = std::mem::take(&mut self.run);' "        let keep = std::mem::take(&mut self.run_ascii) || self.windows_keep_run_writing();`n        let word = std::mem::take(&mut self.run);"
 Replace-SmartContract 'let writing = if std::mem::take(&mut self.run_ascii) { word.clone() } else { english_writing(&word) };' 'let writing = if keep { word.clone() } else { english_writing(&word) };'
 Replace-SmartContract 'if mode == ResetMode::Commit && !self.run.is_empty() && !self.run_ascii {' 'if mode == ResetMode::Commit && !self.run.is_empty() && !self.run_ascii && !self.windows_keep_run_writing() {'
+# Names of several words follow upstream's table wherever an official writing is looked up.
+Replace-SmartContract 'let word = english_table().contains_key(&lower)' 'let word = official_writing(&lower).is_some()'
+Replace-SmartContract 'let is_known_en = english_table().contains_key(&lower)' 'let is_known_en = official_writing(&lower).is_some()'
+Replace-SmartContract 'let official = english_table().get(s).copied();' 'let official = official_writing(s);'
+Replace-SmartContract 'match english_table().get(&lower).filter(|_| plain) {' 'match official_writing(&lower).filter(|_| plain) {'
+# The window lists such a name without its spaces too, so what was typed can be taken back.
+Replace-SmartContract "        let lower = word.to_ascii_lowercase();`n        let mut title = lower.clone();" "        let lower = word.replace(' ', `"`").to_ascii_lowercase();`n        let mut title = lower.clone();"
 $splitCheck = '        if !(1..=16).contains(&n) || keys.is_empty() || !keys.chars().all(|c| Layout::Standard.symbol_of(c).is_some()) {'
 Replace-SmartContract $splitCheck (@'
         // Preserve the physical Shift boundary when it is known. A run reopened

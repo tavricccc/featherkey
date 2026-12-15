@@ -1,0 +1,29 @@
+# Product names of several words, matched without their spaces (claudecode -> Claude Code). Upstream's table holds
+# single words only and is asked first. List only clear product names: never a common word, web address or package name.
+Claude Code
+GitHub Copilot
+GitHub Actions
+Visual Studio
+Visual Studio Code
+Android Studio
+Google Chrome
+Google Cloud
+Google Docs
+Google Drive
+Google Maps
+Google Meet
+Google Play
+Google Sheets
+Microsoft Edge
+Microsoft Office
+Microsoft Teams
+Power BI
+App Store
+Apple Music
+Apple Pay
+Apple Watch
+Nintendo Switch
+Steam Deck
+Raspberry Pi
+Stable Diffusion
+Unreal Engine
