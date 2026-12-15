@@ -163,6 +163,8 @@ public partial class App : Application
             try {
                 // --update（右下角卡片的「查看更新」）只開更新視窗；設定已開著時轉給它。
                 bool update = arguments.Length == 2 && arguments[1] == "--update";
+                // 以管理員執行時，先讓資料夾與之後寫入的檔案保持一般權限可用。
+                Interop.Native.sj_prepare_data_folder();
                 instance = await SettingsInstance.Open(update ? "UPDATE" : "SHOW");
                 if (instance is null) { Exit(); return; }
                 var main = new MainWindow(); window = main; instance.Listen(main);
