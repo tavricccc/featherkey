@@ -1,4 +1,5 @@
 use featherkey_windows::{
+    data_access,
     installer::{self, progress, UserData},
     profile::{self, Result},
     wide,
@@ -46,6 +47,17 @@ fn elevate(action: &str) -> Result<()> {
         Ok(())
     }
 }
+/// Elevated runs write into the user's data folder; what they and earlier versions leave there must
+/// stay usable without elevation. The install goes on when this fails.
+fn prepare_data_folder() {
+    match data_access::ensure(&profile::folder()) {
+        Ok(report) if report.failed > 0 => {
+            eprintln!("個人資料夾有 {} 個項目未能修復權限。", report.failed);
+        }
+        Ok(_) => {}
+        Err(error) => eprintln!("未能檢查個人資料夾的權限：{error}"),
+    }
+}
 /// Unelevated follow-up: the elevated installer cannot start a user-level core.
 fn after_update() {
     let Ok(Some(binaries)) = installer::current_binaries() else {
@@ -89,6 +101,9 @@ fn run() -> Result<()> {
         {
             return Err("請使用同一登入帳號提升權限，以便更新該帳號的輸入法清單。".into());
         }
+    }
+    if args.first().is_some_and(|action| action == "install") {
+        prepare_data_folder();
     }
     if args.iter().any(|a|a=="install") {
         // Only tidies the file; the core migrates on every read, so a failure here must not stop the install.
@@ -232,7 +247,12 @@ fn run() -> Result<()> {
 }
 fn main() {
     if let Err(error) = run() {
-        let message = match installer::record_manager_failure(&error.to_string()) {
+        let recorded = installer::record_manager_failure(&error.to_string());
+        if std::env::args().any(|value| value == "--user-sid") {
+            // The log may be the first thing in the folder, created by this elevated run.
+            prepare_data_folder();
+        }
+        let message = match recorded {
             Ok(folder) => {
                 if error.to_string().contains("紀錄：") {
                     error.to_string()
