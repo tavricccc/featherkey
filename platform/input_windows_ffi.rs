@@ -61,3 +61,12 @@ pub fn windows_engine_new_shared(
     Engine::new_with_personal_shared(&shared.0, model, layout, personal, packs)
         .ok().map(|engine| Box::into_raw(Box::new(ShanjieEngine(engine))))
 }
+// Internal Rust bridge. The upstream C entry has no writing style, and loading before choosing one
+// maps the wrong trigram table first.
+pub fn windows_engine_load_lm(engine: &mut ShanjieEngine, model: &Path, profile: u32) -> bool {
+    let Some(profile) = Profile::from_code(profile) else { return false };
+    guard(|| match engine.0.windows_load_lm(model, profile) {
+        Ok(()) => SHANJIE_OK,
+        Err(_) => SHANJIE_ERR_LOAD,
+    }) == SHANJIE_OK
+}

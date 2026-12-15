@@ -20,7 +20,7 @@ public partial class SettingsViewModel
             if (!loading && e.PropertyName is not (nameof(Status) or nameof(HasChanges) or nameof(DraftHelp) or nameof(CandidateHelp) or nameof(ModelHelp) or nameof(ModelAdvisories))) HasChanges = true;
         };
     }
-    public void Load() { profile = ProfileStore.Load(); ApplyDocument(true); HasChanges = false; Status = ""; ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards()); }
+    public void Load() { pendingDeleteCustomShuangpin = false; profile = ProfileStore.Load(); ApplyDocument(true); HasChanges = false; Status = ""; ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards()); }
     internal void ApplyInstalledKeyboards(uint mask)
     {
         loading = true;
@@ -218,6 +218,13 @@ public partial class SettingsViewModel
         loading = true;
         try { ReadDictionary(); }
         finally { loading = false; }
+        // Only once the saved profile no longer names the scheme: a save that failed must leave its file.
+        if (pendingDeleteCustomShuangpin)
+        {
+            if (File.Exists(CustomShuangpinPath)) File.Delete(CustomShuangpinPath);
+            pendingDeleteCustomShuangpin = false;
+            OnPropertyChanged(nameof(HasCustomShuangpin));
+        }
         HasChanges = false;
         Status = "已儲存並通知輕羽注音立即套用。切換鍵盤或詞庫時會先提交目前組字。";
     }

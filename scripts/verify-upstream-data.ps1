@@ -151,6 +151,14 @@ if ($Dist) {
         foreach ($name in "$id-add.tsv", "$id.json") {
             $built = Join-Path $data "packs/$name"
             if (!(Test-Path $built)) { Fail "dist/data/packs is missing $name."; continue }
+            if ($name -in 'acg-add.tsv','quotes-add.tsv') {
+                $source = Join-Path $upstream "packs/$name"
+                $expectedPack = [IO.File]::ReadAllText($source) + [IO.File]::ReadAllText("$root/data/packs/$name")
+                if (!(Same-AsUpstream $source "packs/$name") -or ![string]::Equals([IO.File]::ReadAllText($built), $expectedPack, [StringComparison]::Ordinal)) {
+                    Fail "dist/data/packs/$name differs from upstream plus the Windows additions."
+                }
+                continue
+            }
             if (!(Same-AsUpstream $built "packs/$name")) { Fail "dist/data/packs/$name differs from upstream." }
         }
     }

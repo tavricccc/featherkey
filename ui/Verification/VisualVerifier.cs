@@ -651,7 +651,7 @@ internal static class VisualVerifier
         bool rejected = false;
         try { settings.Vm.ImportPreset("[candidates]\nenter_to_cursor=2\n", "bad"); } catch (InvalidDataException) { rejected = true; }
         if (!rejected) throw new InvalidDataException("Invalid preset was accepted");
-        settings.LoadProfile(true); settings.Vm.Save(); settings.Vm.Load();
+        settings.LoadProfile(true); settings.Vm.Save(); settings.Vm.Load(); ShuangpinVerifier.RemoveCustom(settings.Vm);
         settings.ShowSection(MainWindow.Pages.Dictionary); settings.SetPredictionForVerification(true); await Task.Delay(60);
         if (!settings.Vm.Prediction) throw new InvalidDataException("Native toggle did not update the shared draft");
         settings.SetPredictionForVerification(false); await Task.Delay(60);
