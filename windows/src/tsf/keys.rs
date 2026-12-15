@@ -417,7 +417,7 @@ impl Data {
         spaced.get()
     }
 
-    fn commit_ascii(self: &Rc<Self>, context: &ITfContext, cookie: u32, ch: char) -> Result<bool> {
+    pub(super) fn commit_ascii(self: &Rc<Self>, context: &ITfContext, cookie: u32, ch: char) -> Result<bool> {
         let mut out = {
             let mut s = self.state.borrow_mut();
             s.associated.clear();

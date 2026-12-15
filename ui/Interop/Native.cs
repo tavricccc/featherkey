@@ -6,6 +6,7 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern nint SendMessageW(nint window, uint message, nint w, nint l);
     private const string Rust = "featherkey_windows.dll";
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_appearance_colors([MarshalAs(UnmanagedType.LPUTF8Str)] string content, uint theme);
+    [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern void sj_prepare_data_folder();
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_profile_load_text();
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_profile_path();
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_font_families();

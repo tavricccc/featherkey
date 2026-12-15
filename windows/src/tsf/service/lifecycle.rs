@@ -101,6 +101,7 @@ impl Data {
         crate::rerank_timing::flush("tip");
         self.rebuild.borrow_mut().reset();
         let cancelled = self.cancel();
+        self.close_symbols();
         self.retire_before_deactivate();
         self.preserve_symbol_key(false);
         // Unadvising TSF and destroying the last native window can synchronously

@@ -15,6 +15,18 @@ class Contract(unittest.TestCase):
     def catalog(self,m):
         x={"format":2,"example_only":False,"models":[m],"generated_at":c.now()};x["revision"]=c.digest(c.semantic(x));return x
     def test_known_format_new_release_name(self):c.validate(self.catalog(self.bundle()))
+    def test_both_trigram_formats_validate_and_unknown_versions_are_refused(self):
+        for magic,cap in [("SJT30001","trigram.sjt30001"),("SJT30002","trigram.sjt30002"),("SJT30003",None)]:
+            with self.subTest(magic=magic):
+                main=self.bundle()["assets"][0]
+                tables=[{"role":role,"repository":c.UPSTREAM,"release":"sj-cx","filename":name,"format_magic":magic,"size":64,
+                         "sha256":sha*64,"requires_assets":[main["sha256"]]} for role,name,sha in [("trigram","trigram.sjt3","4"),("trigram-chat","trigram-chat.sjt3","5")]]
+                if cap is None:
+                    with self.assertRaises(KeyError):c.model([main,*tables],"unknown")
+                    continue
+                m=c.model([main,*tables],"tables");m["compatibility"]=self.bundle()["compatibility"]
+                self.assertIn(cap,m["required_capabilities"])
+                c.validate(self.catalog(m))
     def test_discovery_uses_bopomola_urls_and_preserves_existing_bundle_identity(self):
         legacy=self.bundle()
         asset=legacy["assets"][0]

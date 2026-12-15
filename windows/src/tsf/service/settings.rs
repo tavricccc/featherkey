@@ -152,9 +152,38 @@ impl Data {
         resident::invalidate();
         self.refresh()
     }
+    pub(in crate::tsf) fn menu_prefs(&self) -> Document {
+        if let Ok(rebuild) = self.rebuild.try_borrow() {
+            if let Some(desired) = rebuild.desired() {
+                return desired.clone();
+            }
+        }
+        self.state
+            .try_borrow()
+            .map(|s| s.prefs.clone())
+            .unwrap_or_default()
+    }
+    pub(in crate::tsf) fn apply_menu_profile_cmd(
+        self: &Rc<Self>,
+        cmd: super::mode::MenuCmd,
+        app_name: Option<&str>,
+    ) -> Result<()> {
+        let path = profile::path();
+        match profile::update(&path, |doc| {
+            super::mode::apply_profile_cmd(doc, cmd, app_name, crate::installation::available())
+        }) {
+            Ok(true) => self.refresh(),
+            Ok(false) => Ok(()),
+            Err(error) => {
+                crate::runtime_log::io("mode.menu_save", &std::io::Error::other(error.to_string()));
+                crate::bridge::failure("無法儲存輸入法設定。");
+                Ok(())
+            }
+        }
+    }
     pub(super) fn prepare_engine(&self) -> Result<()> {
         let mut s = self.state.borrow_mut();
-        if !s.engine.is_open() {
+        if !s.engine.is_open() && !s.data.as_os_str().is_empty() {
             let config = s.core_config();
             if !s.preload.as_ref().is_some_and(|p| p.matches(&config)) {
                 let next = resident::prepare(config)?;
@@ -219,11 +248,10 @@ fn configure_options(s: &mut State) -> Result<()> {
     Ok(())
 }
 pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] {
-    let keyboard = p.number("input", "keyboard", 0);
-    let zhuyin = keyboard < 3;
-    let upstream =
-        zhuyin && keyboard != 2 && !p.abbreviation() && p.flag("input", "upstream_english", false);
-    // Keep upstream's key order and reversal guard; Windows defaults overwrite to off.
+    let zhuyin = p.number("input", "keyboard", 0) < 3;
+    let upstream = p.upstream_english();
+    // Keep upstream's key order and reversal guard; Windows defaults overwrite to off. The core applies these three
+    // and the raw preedit to Standard Zhuyin only.
     let english = upstream as u32
         | (p.flag("input", "english_overwrite", false) as u32) << 1
         | (p.flag("input", "english_key_order", true) as u32) << 2
@@ -235,7 +263,7 @@ pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] 
         crate::broker::Op::HalfPunct(p.half_punct_mask()),
         crate::broker::Op::WindowsFullPunct(p.windows_full_punct_mask()),
         crate::broker::Op::English(english),
-        crate::broker::Op::RawPreedit(upstream && p.flag("input", "raw_preedit", false)),
+        crate::broker::Op::RawPreedit(upstream && zhuyin && p.flag("input", "raw_preedit", false)),
         crate::broker::Op::Mixed(mixed),
         crate::broker::Op::Tolerance(zhuyin && p.flag("input", "mixed_tolerance", false)),
         crate::broker::Op::MixedEnglishWriting(

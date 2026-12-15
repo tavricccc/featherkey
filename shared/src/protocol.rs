@@ -279,7 +279,7 @@ mod pack_tests {
         profile.set("input", "zhuyin_only", 1);
         assert!(!Config::from_profile(&profile, 0).abbreviation);
         profile.set("input", "zhuyin_only", 0);
-        let exported = crate::profile::export_preset(&profile.content(), "縮寫").unwrap();
+        let exported = crate::profile::export_preset(&profile.content(), "縮寫", "").unwrap();
         let imported = crate::profile::import_preset("[profile]\nschema=9\n", &exported).unwrap();
         assert!(crate::profile::Document::parse(&imported).unwrap().abbreviation());
         profile.set("engine", "abbreviation", 0);

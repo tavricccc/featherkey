@@ -209,6 +209,19 @@ pub fn set_model(path: &Path, id: &str) -> Result<()> {
     doc.set("engine", "model_id", id);
     write_profile(path, &doc.content())
 }
+/// Atomically updates `path` in place under the profile lock, notifying active instances when saved.
+pub fn update(path: &Path, edit: impl FnOnce(&mut Document) -> bool) -> Result<bool> {
+    let _guard = crate::word_store::lock(path)?;
+    let mut doc = load(path)?;
+    if !edit(&mut doc) {
+        return Ok(false);
+    }
+    write_profile(path, &doc.content())?;
+    if path == self::path() {
+        notify(CHANGED_MESSAGE)?;
+    }
+    Ok(true)
+}
 pub fn restart() -> Result<()> {
     notify(RESTART_MESSAGE)
 }
@@ -362,6 +375,18 @@ mod tests {
         assert!(write_profile(&path, future).is_err());
         assert!(write_profile(&path, "[profile]\nschema=6\n").is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), future);
+    }
+    #[test]
+    fn update_writes_atomically_only_when_changed_and_rejects_future_schema() {
+        let path = fixture("update");
+        assert!(!update(&path, |_| false).unwrap());
+        assert!(!path.exists(), "no-op update must not create a file");
+        assert!(update(&path, |doc| { doc.set("engine", "rerank", 0); true }).unwrap());
+        assert!(!load(&path).unwrap().flag("engine", "rerank", true));
+        let future = "[profile]\nschema=99\n";
+        fs::write(&path, future).unwrap();
+        assert!(update(&path, |doc| { doc.set("engine", "rerank", 1); true }).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), future);
     }
 
     #[test]

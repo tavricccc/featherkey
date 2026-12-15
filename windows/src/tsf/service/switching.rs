@@ -2,19 +2,29 @@ use super::*;
 
 impl Data {
     pub fn settings(&self) {
+        self.launch_ui(None);
+    }
+    /// Opens only the settings App's update window (it forwards to a running instance).
+    pub(in crate::tsf) fn check_update(&self) {
+        self.launch_ui(Some("--update"));
+    }
+    fn launch_ui(&self, argument: Option<&str>) {
         // Resolve the current registration: old hosts may still hold a retired DLL.
         let binary = crate::installer::current_binaries()
             .ok()
             .flatten()
             .unwrap_or_else(|| self.state.borrow().binary.clone());
         let path = binary.join("ui/Featherkey.UI.exe");
-        // SAFETY: Both null-terminated path buffers live through the synchronous ShellExecuteW call.
+        let argument = argument.map(crate::wide);
+        // SAFETY: The null-terminated path and argument buffers live through the synchronous ShellExecuteW call.
         unsafe {
             let result = ShellExecuteW(
                 None,
                 w!("open"),
                 PCWSTR(crate::wide(&path.to_string_lossy()).as_ptr()),
-                None,
+                argument
+                    .as_ref()
+                    .map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())),
                 PCWSTR(crate::wide(&path.parent().unwrap().to_string_lossy()).as_ptr()),
                 SW_SHOWNORMAL,
             );
@@ -22,6 +32,58 @@ impl Data {
                 crate::runtime_log::io("settings.launch", &error);
             }
         }
+    }
+    pub(in crate::tsf) fn popup_owner_hwnd(&self) -> Option<HWND> {
+        let (context, thread) = {
+            let s = self.state.try_borrow().ok()?;
+            (s.context.clone(), s.thread.clone())
+        };
+        let context = context.or_else(|| {
+            // SAFETY: Querying focus/top context on the owning TSF STA thread with no RefCell borrow held.
+            unsafe { thread.as_ref()?.GetFocus().ok()?.GetTop().ok() }
+        })?;
+        // SAFETY: Querying the active view window on the owning TSF STA thread.
+        unsafe { context.GetActiveView().ok()?.GetWnd().ok() }
+    }
+    pub(in crate::tsf) fn set_chinese_mode(self: &Rc<Self>, chinese: bool) -> Result<()> {
+        if self.chinese() != chinese {
+            self.toggle(None, ModeSwitch::Command)?;
+        }
+        Ok(())
+    }
+    pub(in crate::tsf) fn set_full_width_mode(self: &Rc<Self>, full_width: bool) -> Result<()> {
+        let (context, has_thread) = {
+            let mut s = self.state.borrow_mut();
+            if s.full_width == full_width {
+                return Ok(());
+            }
+            s.full_width = full_width;
+            (
+                s.context.clone().filter(|_| !s.snapshot.preedit.is_empty()),
+                s.thread.is_some(),
+            )
+        };
+        if has_thread {
+            self.set_mode(self.chinese())?;
+        }
+        if let Some(context) = context {
+            let current = context.clone();
+            let data = self.clone();
+            let _ = self.request_current(
+                &context,
+                TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                move |cookie| {
+                    let mut out = data.state.borrow().snapshot.clone();
+                    if !out.preedit.is_empty() {
+                        out.commit.clear();
+                        out.handled = true;
+                        data.apply(&current, cookie, out, false)?;
+                    }
+                    Ok(())
+                },
+            );
+        }
+        Ok(())
     }
     pub fn set_mode(&self, chinese: bool) -> Result<()> {
         self.ascii_spacing_continuation.set(false);

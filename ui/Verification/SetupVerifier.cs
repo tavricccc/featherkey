@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Shanjie_UI.Setup;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Windows.Graphics;
 namespace Shanjie_UI.Verification;
 
@@ -64,6 +66,13 @@ internal static class SetupVerifier
                 Check(service.Latest is null && service.Choices.Count == 0 && service.State == UpdateState.Idle, "Switching channel kept the old channel's release");
                 Check(service.SetChannel(UpdateChannel.Nightly), "Channel could not be switched again");
             }
+            // A download folder this user may not list (left by an elevated run) must not stop the settings from opening.
+            var locked = new DirectoryInfo(updates);
+            var denied = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+            var security = locked.GetAccessControl();
+            security.AddAccessRule(denied); locked.SetAccessControl(security);
+            try { new UpdateService("0.15.3", data[0], uri).Dispose(); }
+            finally { security.RemoveAccessRule(denied); locked.SetAccessControl(security); }
             using (var again = new UpdateService("0.15.3", data[0], uri)) Check(again.Channel == UpdateChannel.Nightly, "The nightly channel was not remembered");
 
             // The beta channel is gone: a saved "prerelease" choice becomes stable and is rewritten.

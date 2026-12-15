@@ -1,7 +1,7 @@
 #Requires -Version 7
 # Nightly builds only: stamps X.Y.Z-Nightly.N-<sha6> into the four version files and commits it
 # in the throwaway Actions checkout, so release identity checks see one consistent, clean version.
-# X.Y.Z is the next release (the beta's own version, or the patch after the stable one); N resets
+# X.Y.Z is the next release (the beta's own version, or the minor after the stable one); N resets
 # to 1 after each release version bump and increments per first-parent commit on main. Never run it
 # in a working copy that is pushed.
 $ErrorActionPreference = 'Stop'
@@ -31,8 +31,9 @@ if (!$baseCommit) { throw "Cannot find the commit that set version $($channel.ve
 $sinceBase = [int](& git -C $root rev-list --first-parent --count "$baseCommit..HEAD").Trim()
 if ($LASTEXITCODE) { throw 'Cannot count commits since the last release version.' }
 $buildNumber = $sinceBase + 1
-$patch = [int]$match.Groups[3].Value + ($(if ($channel.prerelease) { 0 } else { 1 }))
-$version = "$($match.Groups[1].Value).$($match.Groups[2].Value).$patch-Nightly.$buildNumber-$shortSha"
+# Releases ship features as minor versions, so nightlies after a stable release build toward the next minor.
+$minor, $patch = if ($channel.prerelease) { [int]$match.Groups[2].Value, [int]$match.Groups[3].Value } else { ([int]$match.Groups[2].Value + 1), 0 }
+$version = "$($match.Groups[1].Value).$minor.$patch-Nightly.$buildNumber-$shortSha"
 
 function Set-VersionText([string]$Path, [string]$Pattern, [string]$Replacement) {
     $full = Join-Path $root $Path

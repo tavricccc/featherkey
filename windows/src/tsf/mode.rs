@@ -1,4 +1,12 @@
-use super::{service::{Data, ModeSwitch}, Count};
+mod menu;
+mod popup;
+
+pub(super) use menu::{apply_profile_cmd, MenuCmd};
+
+use super::{
+    service::{Data, ModeSwitch},
+    Count,
+};
 use std::{
     cell::{Cell, RefCell},
     rc::Weak,
@@ -10,6 +18,12 @@ use windows::{
         UI::{TextServices::*, WindowsAndMessaging::*},
     },
 };
+
+fn current_app_name() -> Option<String> {
+    let path = std::env::current_exe().ok()?;
+    let name = path.file_name()?.to_str()?;
+    (!name.is_empty()).then(|| name.to_owned())
+}
 pub(crate) unsafe fn icon(chinese: bool) -> Result<HICON> {
     let id = if chinese { 101 } else { 102 };
     let handle = LoadImageW(
@@ -31,6 +45,9 @@ pub unsafe extern "C" fn sj_mode_icon(chinese: bool) -> isize {
 pub struct Button {
     owner: Weak<Data>,
     shown: Cell<bool>,
+    menu_open: Cell<bool>,
+    #[cfg(test)]
+    test_elevation: Cell<Option<bool>>,
     sink: RefCell<Option<ITfLangBarItemSink>>,
     _count: Count,
 }
@@ -38,6 +55,9 @@ pub fn new(owner: Weak<Data>) -> ITfLangBarItemButton {
     Button {
         owner,
         shown: Cell::new(true),
+        menu_open: Cell::new(false),
+        #[cfg(test)]
+        test_elevation: Cell::new(None),
         sink: RefCell::new(None),
         _count: Count::new(),
     }
@@ -107,42 +127,150 @@ impl ITfLangBarItem_Impl for Button_Impl {
         Ok(())
     }
     fn GetTooltipString(&self) -> Result<BSTR> {
-        if self.owner.upgrade().is_some_and(|o| o.state.borrow().snapshot.learning_unavailable) {
+        if self.owner.upgrade().is_some_and(|o| {
+            o.state
+                .try_borrow()
+                .is_ok_and(|s| s.snapshot.learning_unavailable)
+        }) {
             return Ok("輕羽注音：選字學習暫時無法儲存；輸入仍可使用".into());
         }
-        Ok("輕羽注音：點一下切換中英；右鍵開啟設定".into())
+        Ok("輕羽注音：點一下切換中英；右鍵開啟快捷選單".into())
+    }
+}
+impl Button_Impl {
+    fn elevated(&self) -> bool {
+        #[cfg(test)]
+        if let Some(elevated) = self.test_elevation.get() {
+            return elevated;
+        }
+        crate::broker::elevated()
+    }
+
+    fn collect_menu_entries(&self) -> Vec<menu::MenuEntry> {
+        let Some(owner) = self.owner.upgrade() else {
+            return Vec::new();
+        };
+        let prefs = owner.menu_prefs();
+        let chinese = owner.chinese();
+        let (full_width, learning_unavailable, engine_open, privacy_allowed) = owner
+            .state
+            .try_borrow()
+            .map(|s| {
+                (
+                    s.full_width,
+                    s.snapshot.learning_unavailable,
+                    s.engine.is_open(),
+                    s.engine.privacy_allowed(),
+                )
+            })
+            .unwrap_or((false, false, false, true));
+        let app_name = current_app_name();
+        let learning_pause = if !prefs.flag("input", "learning", true) {
+            menu::LearningPause::None
+        } else if !super::privacy::app_allows_learning(app_name.as_deref()) {
+            menu::LearningPause::ThisApp
+        } else if engine_open && !privacy_allowed {
+            menu::LearningPause::SecureInput
+        } else {
+            menu::LearningPause::None
+        };
+        let can_open_settings = !crate::profile::uses_remote_profile();
+        let can_edit_profile = can_open_settings && !self.elevated();
+        let inputs = menu::MenuInputs {
+            chinese,
+            full_width,
+            app_name,
+            learning_pause,
+            learning_unavailable,
+            can_edit_profile,
+            can_open_settings,
+            installed_keyboards: crate::installation::available(),
+        };
+        menu::build_menu_spec(&prefs, &inputs)
+    }
+
+    fn dispatch_menu_cmd(&self, id: u32) -> Result<()> {
+        let Some(cmd) = MenuCmd::from_id(id) else {
+            return Ok(());
+        };
+        let Some(owner) = self.owner.upgrade() else {
+            return Ok(());
+        };
+        match cmd {
+            MenuCmd::ModeChinese => owner.set_chinese_mode(true),
+            MenuCmd::ModeEnglish => owner.set_chinese_mode(false),
+            MenuCmd::WidthHalf => owner.set_full_width_mode(false),
+            MenuCmd::WidthFull => owner.set_full_width_mode(true),
+            _ if cmd.edits_profile() => {
+                if crate::profile::uses_remote_profile() || self.elevated() {
+                    return Ok(());
+                }
+                let app_name = current_app_name();
+                owner.apply_menu_profile_cmd(cmd, app_name.as_deref())
+            }
+            MenuCmd::AddWord => {
+                // The menu took focus from no context of ours; use the focused document's top context.
+                let thread = owner.state.try_borrow().ok().and_then(|s| s.thread.clone());
+                // SAFETY: Querying focus/top context on the owning TSF STA thread with no RefCell borrow held.
+                let context = thread.and_then(|t| unsafe { t.GetFocus().ok()?.GetTop().ok() });
+                match context {
+                    Some(context) => owner.show_word(&context),
+                    None => Ok(()),
+                }
+            }
+            MenuCmd::Symbols => {
+                owner.open_symbols();
+                Ok(())
+            }
+            MenuCmd::OpenSettings | MenuCmd::CheckUpdate => {
+                if !crate::profile::uses_remote_profile() {
+                    if cmd == MenuCmd::CheckUpdate {
+                        owner.check_update();
+                    } else {
+                        owner.settings();
+                    }
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn show_popup_menu(&self, pt: POINT) -> Result<()> {
+        if self.menu_open.replace(true) {
+            return Ok(());
+        }
+        let _guard = popup::MenuOpenGuard(&self.menu_open);
+        let entries = self.collect_menu_entries();
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let preferred_owner = self.owner.upgrade().and_then(|o| o.popup_owner_hwnd());
+        if let Some(cmd_id) = popup::track_popup_menu(&entries, pt, preferred_owner) {
+            self.dispatch_menu_cmd(cmd_id)?;
+        }
+        Ok(())
     }
 }
 impl ITfLangBarItemButton_Impl for Button_Impl {
-    fn OnClick(&self, click: TfLBIClick, _: &POINT, _: *const RECT) -> Result<()> {
-        if let Some(owner) = self.owner.upgrade() {
-            if click == TF_LBI_CLK_RIGHT {
-                owner.settings();
-            } else {
+    fn OnClick(&self, click: TfLBIClick, pt: &POINT, _: *const RECT) -> Result<()> {
+        if click == TF_LBI_CLK_RIGHT {
+            return self.show_popup_menu(*pt);
+        }
+        if click == TF_LBI_CLK_LEFT {
+            if let Some(owner) = self.owner.upgrade() {
                 owner.toggle(None, ModeSwitch::Command)?;
             }
         }
         Ok(())
     }
     fn InitMenu(&self, menu: Ref<ITfMenu>) -> Result<()> {
-        unsafe {
-            menu.ok()?.AddMenuItem(
-                1,
-                0,
-                Default::default(),
-                Default::default(),
-                &"輕羽注音設定".encode_utf16().collect::<Vec<_>>(),
-                std::ptr::null_mut(),
-            )
-        }
+        let menu = menu.ok()?;
+        let entries = self.collect_menu_entries();
+        popup::populate_tsf_menu(menu, &entries)
     }
     fn OnMenuSelect(&self, id: u32) -> Result<()> {
-        if id == 1 {
-            if let Some(owner) = self.owner.upgrade() {
-                owner.settings();
-            }
-        }
-        Ok(())
+        self.dispatch_menu_cmd(id)
     }
     fn GetText(&self) -> Result<BSTR> {
         Ok(if self.owner.upgrade().is_some_and(|o| o.chinese()) {
@@ -319,6 +447,131 @@ mod tests {
             drop(service);
             CoUninitialize();
             assert_eq!(observed, (owner_thread, owner_thread), "COM dispatched apartment-owned state onto another thread");
+        }).join().unwrap();
+    }
+
+    use super::popup::tests::{Recorded, RecordedMenu};
+
+    fn init_menu(button: &ITfLangBarItemButton) -> Vec<(u32, u32, String)> {
+        let recorded: Recorded = Default::default();
+        let menu: ITfMenu = RecordedMenu(recorded.clone()).into();
+        // SAFETY: Called on the STA thread that owns `button`.
+        unsafe { button.InitMenu(&menu).unwrap() };
+        let items = recorded.borrow().clone();
+        items
+    }
+
+    fn in_menu_fixture() -> bool {
+        const ISOLATED_ENV: &str = "FEATHERKEY_MODE_MENU_FIXTURE";
+        if std::env::var_os(ISOLATED_ENV).is_none() {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let local = std::env::temp_dir().join(format!(
+                "shanjie-mode-menu-{}-{stamp}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&local).unwrap();
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tsf::mode::tests::left_click_and_shortcut_menu_update_modes_and_isolated_profile"])
+                .arg("--nocapture")
+                .env(ISOLATED_ENV, "1")
+                .env("SHANJIE_TEST_PROFILE", "1")
+                .env("LOCALAPPDATA", &local)
+                .output()
+                .unwrap();
+            std::fs::remove_dir_all(&local).unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return false;
+        }
+        assert_eq!(std::env::var("SHANJIE_TEST_PROFILE").as_deref(), Ok("1"));
+        true
+    }
+
+    #[test]
+    fn left_click_and_shortcut_menu_update_modes_and_isolated_profile() {
+        if !in_menu_fixture() {
+            return;
+        }
+        // SAFETY: Isolated STA thread initializes COM, exercises local TSF COM objects, and uninitializes COM.
+        std::thread::spawn(|| unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            {
+                let thread: ITfThreadMgrEx = CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER).unwrap();
+                let mut client = 0;
+                thread.ActivateEx(&mut client, TF_TMAE_NOACTIVATETIP | TF_TMAE_NOACTIVATEKEYBOARDLAYOUT).unwrap();
+                let thread_manager: ITfThreadMgr = thread.cast().unwrap();
+                let manager: ITfCompartmentMgr = thread.cast().unwrap();
+                let conv = manager.GetCompartment(&GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION).unwrap();
+                let service = super::super::service::new();
+                let owner: &super::super::service::Service = service.as_impl();
+                {
+                    let mut s = owner.data.state.borrow_mut();
+                    s.thread = Some(thread_manager.clone());
+                    s.client = client;
+                    s.prefs = crate::profile::load(&crate::profile::path()).unwrap();
+                }
+                owner.data.set_mode(true).unwrap();
+                let button = new(std::rc::Rc::downgrade(&owner.data));
+
+                // Left click still toggles Chinese <-> English.
+                button.OnClick(TF_LBI_CLK_LEFT, POINT::default(), std::ptr::null()).unwrap();
+                assert_eq!(button.GetText().unwrap().to_string(), "英");
+                button.OnClick(TF_LBI_CLK_LEFT, POINT::default(), std::ptr::null()).unwrap();
+                assert_eq!(button.GetText().unwrap().to_string(), "中");
+
+                // Exercise both host permissions even on an elevated CI runner.
+                let object: &Button = button.as_impl();
+                object.test_elevation.set(Some(true));
+                let restricted = init_menu(&button);
+                assert!(restricted.iter().any(|(_, flags, t)|
+                    t == "輸出模式" && flags & TF_LBMENUF_SUBMENU != 0 && flags & TF_LBMENUF_GRAYED != 0));
+                let simplified = MenuCmd::Output(crate::profile::TextOutput::Simplified).id();
+                let path = crate::profile::path();
+                let before = crate::profile::load(&path).unwrap().content();
+                button.OnMenuSelect(simplified).unwrap();
+                assert_eq!(crate::profile::load(&path).unwrap().content(), before);
+                assert!(!owner.data.menu_prefs().flag("input", "simplified_output", false));
+
+                object.test_elevation.set(Some(false));
+                let recorded = init_menu(&button);
+                assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::WidthFull.id() && t == "全形"));
+                assert!(recorded.iter().any(|(id, flags, t)| *id == simplified
+                    && flags & TF_LBMENUF_GRAYED == 0 && t == "簡體中文輸出"));
+                assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::OpenSettings.id() && t == "輕羽注音設定…"));
+                assert!(recorded.iter().all(|(_, _, t)| t != "語意校正" && t != "已開啟的詞包"));
+
+                // Session toggles via OnMenuSelect.
+                button.OnMenuSelect(MenuCmd::ModeEnglish.id()).unwrap();
+                assert!(!owner.data.chinese());
+                button.OnMenuSelect(MenuCmd::ModeChinese.id()).unwrap();
+                assert!(owner.data.chinese());
+                button.OnMenuSelect(MenuCmd::WidthFull.id()).unwrap();
+                assert!(owner.data.state.borrow().full_width);
+                assert_ne!(i32::try_from(&conv.GetValue().unwrap()).unwrap() as u32 & TF_CONVERSIONMODE_FULLSHAPE, 0);
+                button.OnMenuSelect(MenuCmd::WidthHalf.id()).unwrap();
+                assert!(!owner.data.state.borrow().full_width);
+
+                // Persistent profile toggles via OnMenuSelect save to isolated profile and refresh prefs.
+                button.OnMenuSelect(simplified).unwrap();
+                assert!(owner.data.menu_prefs().flag("input", "simplified_output", false));
+                assert!(crate::profile::load(&crate::profile::path()).unwrap().flag("input", "simplified_output", false));
+                button.OnMenuSelect(MenuCmd::ToggleRootReverse.id()).unwrap();
+                assert!(crate::profile::load(&crate::profile::path()).unwrap().flag("input", "root_lookup_reverse", false));
+                button.OnMenuSelect(MenuCmd::ToggleThisAppChat.id()).unwrap();
+                let app = current_app_name().unwrap();
+                assert_eq!(owner.data.menu_prefs().ranking(Some(&app)), 0);
+
+                // Unknown and header/status IDs are safely ignored.
+                button.OnMenuSelect(0).unwrap();
+                button.OnMenuSelect(202).unwrap();
+                assert!(owner.data.chinese());
+
+                owner.data.state.borrow_mut().thread.take();
+                thread.Deactivate().unwrap();
+            }
+            CoUninitialize();
         }).join().unwrap();
     }
 }
