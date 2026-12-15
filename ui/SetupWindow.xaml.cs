@@ -216,7 +216,13 @@ public sealed partial class SetupWindow : UserControl
         {
             string target = status?.Target ?? "";
             string relative = File.ReadAllText(Path.Combine(target, "ui-path.txt")).Trim();
-            Process.Start(new ProcessStartInfo(Path.Combine(target, relative)) { UseShellExecute = false, WorkingDirectory = target });
+            string settings = Path.Combine(target, relative);
+            // A setup window run as administrator hands the path to the desktop's Explorer, which opens it as the signed-in user.
+            var start = QuickSetupGate.Elevated()
+                ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{settings}\"")
+                : new ProcessStartInfo(settings);
+            start.UseShellExecute = false; start.WorkingDirectory = target;
+            Process.Start(start)?.Dispose();
             Close();
         }
         catch (Exception error) { DoneText.Text = result?.Message + "\n\n設定程式未能開啟：" + error.Message; }
