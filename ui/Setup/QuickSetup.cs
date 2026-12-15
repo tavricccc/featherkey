@@ -27,7 +27,7 @@ internal static class QuickSetupGate
         // Without the file it shows again next time, which is better than failing to open the settings.
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
-    static bool Elevated() { using var identity = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator); }
+    internal static bool Elevated() { using var identity = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator); }
 }
 
 internal enum QuickTemplate { Keep, Shanjie, Windows }

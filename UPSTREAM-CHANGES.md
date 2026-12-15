@@ -11,7 +11,7 @@
 固定點已提供的功能一律改用上游版本，移除 Windows 自己的實作：
 
 - SJLX 主詞庫映像、模型與詞類表的唯讀映射（`core/src/mmap.rs`）。內建配套直接出貨上游的 `bigram.sjlm`，不再轉成 `.winmap`。上游映射後即關閉檔案控制代碼，映射中的檔案可以用改名替換，不能截斷。
-- 學習儲存（`core/src/learn_store.rs`，含 Windows ACL、junction 與完整性等級檢查）。檔案格式不變，`learning.tsv` 直接沿用。
+- 學習儲存（`core/src/learn_store.rs`，含 Windows ACL、junction 與完整性等級檢查；資料夾權限的繼承與擁有者另有覆蓋）。檔案格式不變，`learning.tsv` 直接沿用。
 - 按鍵方案（`shanjie_engine_set_key_scheme`）、直欄三欄展開（`set_vertical_expand`）、候選翻頁（`shanjie_engine_page`，兩端循環）、標點排列（`set_punct_layout`）與部分符號半形（`set_half_punct`，27 鍵遮罩）。
 - 共用唯讀 Core 與個別 Pack Layer、串流詞庫、預測索引、WORD_BOOST、SLOWKEY-1 前綴表、Prefix KV Cache 與標點候選（含 `。` 改選 `……`）。之前因 p95 門檻沒採用的 SLOWKEY-1，現在隨上游核心一起使用。
 - 六詞補讀音（[#244](https://github.com/Nanako0129/BopoMola/pull/244)）、SJPI 主預測索引（[#247](https://github.com/Nanako0129/BopoMola/pull/247)）、醫療／法律詞包位元與詞包加權（[#264](https://github.com/Nanako0129/BopoMola/pull/264)）、數字層後繼詞清單重用（[#276](https://github.com/Nanako0129/BopoMola/pull/276)），以及方案 1 全形標點的替代候選（[#299](https://github.com/Nanako0129/BopoMola/pull/299)）。v1.1.0 升版時移除了這些功能的回補與 Windows 覆蓋。
@@ -32,6 +32,7 @@
 | `core/src/engine.rs` 字根提示與預測 | 字根提示顯示時，組字左右移動保留原預測列。選取預測仍以原讀音範圍取代，從組字中間開一般候選時使用游標所在詞段。上游的預測列只在游標位於結尾時存在，所以這兩條只在字根提示保留預測列時起作用 | `prepare-smart-input.ps1`、`platform/smart_input_windows.rs`、`windows/src/tsf/keys.rs` |
 | `core/src/engine.rs` 組字上限 | Windows 選項位元 30 把方案 1 的逐段送出上限從 31 提高到 `MAX_SYLLABLES`（128） | `prepare-smart-input.ps1` |
 | `core/src/engine.rs` 資源 | 常駐快取共用不可變詞庫、詞包、數字表、英文比較表、模型、會意與常談，快取鍵包含所選詞包、各詞表與模型配套。個人詞典按「讀音＋字詞」替換相同的內建列，保留 `manual` 保護與詞包標記；建好的個人核心以上游 SJLX 格式寫到詞典旁 `lexicon-cache\personal-<內容雜湊>.sjlx` 再映射，它的預測索引也以上游 SJPI 格式寫在同資料夾（檔名含模型雜湊），寫入或檢查失敗就照舊留在記憶體；換詞典後下次載入刪掉其他個人快取。模型資料夾內的 `predidx-core.sjpi` 若是替其他詞庫、模型或推導版本建的（例如更新後的下載配套），改在記憶體建表，不讓載入失敗；資料夾在 data 以外時另在背景重建該檔，下次直接映射；安裝目錄 `models\` 裡的配套核心寫不進去，改由 manager 在加入配套與每次更新時建好。損壞的索引仍照上游載入失敗 | `prepare-resident.ps1`、`platform/resident_windows.rs`、`platform/resident_predidx_windows.rs`、`platform/input_windows.rs`、`platform/lexicon_windows.rs` |
+| `core/src/learn_store.rs` | 學習資料夾的 DACL 加上 `OICI`，並把資料夾與學習檔的擁有者固定為目前使用者。上游的資料夾只放學習檔，所以不帶繼承；Windows 的設定、詞庫與更新下載也在裡面，沒有繼承時，管理員權限建立的檔案會讓一般權限無法存取。仍只寫入物件本身，既有檔案與硬連結對端不受影響 | `prepare-learning-access.ps1` |
 | `core/src/digits.rs` | 混打專用的欄位正規化查詢 `Legal::tail_units_mixed` 與 `Scorer::decide_mixed`（混打關閉時與上游一致） | `prepare-smart-input.ps1` |
 | `core/src/ffi.rs` | 追加 Windows 專用的輸入選項、標點、讀音、聯想與混打 ABI（`shanjie_windows_*`），不改上游既有簽名 | `platform/*_windows_ffi.rs`、`windows/src/engine.rs` |
 | `core/Cargo.toml` | 加入 SJLX 映像建置工具 `map-lexicon` | `prepare-lm.ps1`、`platform/map_lexicon.rs` |

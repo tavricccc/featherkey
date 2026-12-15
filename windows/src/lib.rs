@@ -15,6 +15,7 @@ mod appearance;
 pub mod font;
 pub mod glass;
 mod dictionary_store;
+pub mod data_access;
 mod word_store;
 mod word_popup;
 mod symbol_panel;
