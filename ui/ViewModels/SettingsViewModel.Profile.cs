@@ -217,17 +217,18 @@ public partial class SettingsViewModel
         if (ModelVariant<0 || ModelVariant>=AvailableModels.Count || AddWordSide is < 0 or > 2 || AddWordShortcut is < 0 or > 1 || !double.IsFinite(AddWordInterval) || AddWordInterval is < 200 or > 1000)
             throw new InvalidDataException("請選擇有效的加詞快捷鍵與 200–1000 毫秒間隔。");
         WriteDocument();
+        string dictionary = Interop.Native.Take(Interop.Native.sj_profile_save_dictionary(profile.ToString(), DictionaryText, dictionaryBaseline));
+        profile.Set("input", "dictionary", dictionary);
+        loading = true;
+        try { DictionaryText = dictionaryBaseline = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, dictionary)); }
+        finally { loading = false; }
+        // Only once the saved profile no longer names the scheme: a save that failed must leave its file.
         if (pendingDeleteCustomShuangpin)
         {
             if (File.Exists(CustomShuangpinPath)) File.Delete(CustomShuangpinPath);
             pendingDeleteCustomShuangpin = false;
             OnPropertyChanged(nameof(HasCustomShuangpin));
         }
-        string dictionary = Interop.Native.Take(Interop.Native.sj_profile_save_dictionary(profile.ToString(), DictionaryText, dictionaryBaseline));
-        profile.Set("input", "dictionary", dictionary);
-        loading = true;
-        try { DictionaryText = dictionaryBaseline = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, dictionary)); }
-        finally { loading = false; }
         HasChanges = false;
         Status = "已儲存並通知輕羽注音立即套用。切換鍵盤或詞庫時會先提交目前組字。";
     }
