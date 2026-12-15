@@ -250,3 +250,32 @@ fn expanded_names_are_available_at_their_readings() {
         }
     }
 }
+
+#[test]
+#[ignore = "Counts process-wide model loads; CTest runs each case in its own process"]
+fn chat_and_formal_sessions_share_one_loaded_model() {
+    // Read when an engine opens: keep the user's own dictionary out of the test.
+    let profile = std::env::temp_dir().join(format!("featherkey-styles-{}", std::process::id()));
+    std::env::set_var("SHANJIE_TEST_PROFILE", "1");
+    std::env::set_var("LOCALAPPDATA", &profile);
+    let data = test_data_root();
+    let open = |ranking| {
+        let config = crate::broker::Config {
+            ranking,
+            ..Default::default()
+        };
+        crate::engine::Engine::open_local(&data, &config).unwrap()
+    };
+    let loads = || shanjie_core::ffi::shanjie_windows_resource_loads(1);
+    // The resident core warms up in the style of the profile and keeps that engine.
+    let mut sessions = vec![open(1)];
+    assert_eq!(loads(), 1);
+    for ranking in [1, 0, 1, 0, 1] {
+        sessions.push(open(ranking));
+        assert_eq!(
+            loads(),
+            1,
+            "a session of style {ranking} loaded the model again"
+        );
+    }
+}

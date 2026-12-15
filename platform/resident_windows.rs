@@ -847,7 +847,14 @@ impl Engine {
         Ok(engine)
     }
     pub fn load_lm(&mut self, path: &Path) -> Result<(), EngineError> {
-        self.load_lm_with_shared(path, None)
+        self.load_lm_with_shared(path, None, false)
+    }
+    /// Loads `path` for a session writing in `profile`, reusing a live copy whatever styles it serves: scoring
+    /// reads only the trigram table of the engine's own profile. `load_lm` keeps upstream's contract instead,
+    /// where a load maps one table and leaves the other deferred, so it takes no copy that holds both.
+    pub fn windows_load_lm(&mut self, path: &Path, profile: Profile) -> Result<(), EngineError> {
+        self.set_profile(profile)?;
+        self.load_lm_with_shared(path, None, true)
     }
     pub fn new_with_personal_shared(
         shared: &Shared, model: &Path, layout: Layout, personal: Option<&Path>, packs: u32,
@@ -908,14 +915,14 @@ impl Engine {
         } else {
             Engine::new_with_personal(&shared.data_dir, layout, personal, packs)?
         };
-        e.load_lm_with_shared(model, Some(shared))?;
+        e.load_lm_with_shared(model, Some(shared), true)?;
         e.set_tinylm(shared.tinylm.clone());
         if let Some(table) = &shared.colloquial {
             e.colloquial = Some(Arc::new(e.colloquial_on(table.clone())));
         }
         Ok(e)
     }
-    fn load_lm_with_shared(&mut self, path: &Path, shared: Option<&Shared>) -> Result<(), EngineError> {
+    fn load_lm_with_shared(&mut self, path: &Path, shared: Option<&Shared>, any_style: bool) -> Result<(), EngineError> {
         self.catch_up_pred();
         self.predidx_error = None;
         self.lmidx_error = None;
@@ -940,15 +947,18 @@ impl Engine {
         // content so a same-size update cannot reuse a stale capped table.
         let boost_sha = self.word_boost.as_ref().map(|table| table.sha256().to_owned());
         let other = if self.profile == Profile::Chat { Profile::Formal } else { Profile::Chat };
+        let usable = |lm: &Lm| any_style || !lm.tri_loaded(other);
         {
             let mut cache = SESSION_MODEL_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
             cache.retain(|(_, lex, lm, capped, _)| lex.strong_count() > 0 && lm.strong_count() > 0 && capped.strong_count() > 0);
             if let Some(index) = cache.iter().position(|((key, sha), lex, lm, _, _)| {
                 key == &stamp && sha == &boost_sha && lex.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &self.lex))
-                    && lm.upgrade().is_some_and(|l| !l.tri_loaded(other))
+                    && lm.upgrade().is_some_and(|l| usable(&l))
             }) {
                 let entry = cache.remove(index);
                 if let (Some(lm), Some(capped)) = (entry.2.upgrade(), entry.3.upgrade()) {
+                    // The copy may have been loaded for the other style only.
+                    lm.ensure_tri(self.profile).map_err(|_| EngineError::LoadFailed)?;
                     self.invalidate();
                     self.lm = Some(LmState { lm, capped });
                     self.set_tinylm(None);
@@ -971,7 +981,7 @@ impl Engine {
             let cached_lm = {
                 let mut cache = LM_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
                 cache.retain(|(_, lm)| lm.strong_count() > 0);
-                cache.iter().position(|(key, lm)| key == &lm_stamp && lm.upgrade().is_some_and(|l| !l.tri_loaded(other))).and_then(|index| {
+                cache.iter().position(|(key, lm)| key == &lm_stamp && lm.upgrade().is_some_and(|l| usable(&l))).and_then(|index| {
                     let entry = cache.remove(index);
                     let upgraded = entry.1.upgrade();
                     if upgraded.is_some() {
@@ -993,7 +1003,7 @@ impl Engine {
                 })?);
                 count_windows_load(true);
                 let mut cache = LM_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-                cache.retain(|(key, lm)| lm.strong_count() > 0 && !(key == &lm_stamp && lm.upgrade().is_some_and(|l| !l.tri_loaded(other))));
+                cache.retain(|(key, lm)| lm.strong_count() > 0 && !(key == &lm_stamp && lm.upgrade().is_some_and(|l| usable(&l))));
                 cache.push((lm_stamp.clone(), Arc::downgrade(&loaded)));
                 loaded
             }
@@ -1093,82 +1103,6 @@ impl Engine {
     #[doc(hidden)]
     pub fn windows_shares_digit_cache(&self, other: &Engine) -> bool {
         self.digit_cache.as_ref().zip(other.digit_cache.as_ref()).is_some_and(|(a, b)| Arc::ptr_eq(a, b))
-    }
-}
-impl Engine{
-    pub fn load_tinylm(&mut self,path:&Path)->Result<(),EngineError>{
-        self.catch_up_pred();
-        type CachedTiny=(std::path::PathBuf,u64,Option<std::time::SystemTime>,String,Option<[u8;32]>,Weak<TinyLm>);
-        static CACHE:OnceLock<Mutex<Vec<CachedTiny>>>=OnceLock::new();
-        let lm=self.lm.as_ref().ok_or(EngineError::LoadFailed)?;
-        let sha=lm.lm.sha256().to_owned();let kn=lm.lm.kn_sha256();
-        let meta=std::fs::metadata(path).map_err(|_|EngineError::LoadFailed)?;
-        let key=(path.to_owned(),meta.len(),meta.modified().ok(),sha,kn);
-        {
-            let mut cache=CACHE.get_or_init(Default::default).lock().map_err(|_|EngineError::LoadFailed)?;
-            cache.retain(|e|e.5.strong_count()>0);
-            if let Some(tiny)=cache.iter().find_map(|e|(e.0==key.0&&e.1==key.1&&e.2==key.2&&e.3==key.3&&e.4==key.4).then(||e.5.upgrade()).flatten()){
-                self.invalidate();self.set_tinylm(Some(tiny));return Ok(());
-            }
-        }
-        self.load_tinylm_uncached(path)?;
-        let tiny=self.tinylm.as_ref().unwrap().clone();
-        let mut cache=CACHE.get_or_init(Default::default).lock().map_err(|_|EngineError::LoadFailed)?;
-        cache.retain(|e|e.5.strong_count()>0&&!(e.0==key.0&&e.1==key.1&&e.2==key.2&&e.3==key.3&&e.4==key.4));
-        cache.push((key.0,key.1,key.2,key.3,key.4,Arc::downgrade(&tiny)));Ok(())
-    }
-    /// The colloquial k mask belongs to the immutable lexicon, including personal
-    /// replacements and the selected packs. Reuse the table across pack layers and
-    /// reuse the full Colloquial only with the same lexicon.
-    pub fn load_colloquial(&mut self, path: &Path) -> Result<(), EngineError> {
-        type CachedColloquial = (std::path::PathBuf, u64, Option<std::time::SystemTime>, Weak<Lexicon>, Weak<Colloquial>);
-        type CachedTable = (std::path::PathBuf, u64, Option<std::time::SystemTime>, Weak<ColloquialTable>);
-        static CACHE: OnceLock<Mutex<Vec<CachedColloquial>>> = OnceLock::new();
-        static TABLE_CACHE: OnceLock<Mutex<Vec<CachedTable>>> = OnceLock::new();
-        self.data_dir.as_ref().ok_or(EngineError::LoadFailed)?;
-        let meta = std::fs::metadata(path).map_err(|_| EngineError::LoadFailed)?;
-        let (len, modified) = (meta.len(), meta.modified().ok());
-        {
-            let mut cache = CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-            cache.retain(|e| e.3.strong_count() > 0 && e.4.strong_count() > 0);
-            if let Some(col) = cache.iter().find_map(|entry| {
-                (entry.0 == path && entry.1 == len && entry.2 == modified
-                    && entry.3.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &self.lex)))
-                    .then(|| entry.4.upgrade())
-                    .flatten()
-            }) {
-                self.invalidate();
-                self.colloquial = Some(col);
-                return Ok(());
-            }
-        }
-        let cached_table = {
-            let mut tables = TABLE_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-            tables.retain(|e| e.3.strong_count() > 0);
-            tables.iter().find_map(|entry| {
-                (entry.0 == path && entry.1 == len && entry.2 == modified)
-                    .then(|| entry.3.upgrade())
-                    .flatten()
-            })
-        };
-        if let Some(table) = cached_table {
-            self.invalidate();
-            self.colloquial = Some(Arc::new(self.colloquial_on(table)));
-        } else {
-            self.load_colloquial_uncached(path)?;
-            let table = self.colloquial.as_ref().unwrap().table().clone();
-            let mut tables = TABLE_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-            tables.retain(|e| e.3.strong_count() > 0 && !(e.0 == path && e.1 == len && e.2 == modified));
-            tables.push((path.to_owned(), len, modified, Arc::downgrade(&table)));
-        }
-        let col = self.colloquial.as_ref().unwrap().clone();
-        let mut cache = CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-        cache.retain(|e| {
-            e.3.strong_count() > 0 && e.4.strong_count() > 0
-                && !(e.0 == path && e.1 == len && e.2 == modified && e.3.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &self.lex)))
-        });
-        cache.push((path.to_owned(), len, modified, Arc::downgrade(&self.lex), Arc::downgrade(&col)));
-        Ok(())
     }
 }
 
