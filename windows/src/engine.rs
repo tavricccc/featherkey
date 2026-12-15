@@ -1,4 +1,5 @@
 mod shuangpin;
+mod writings;
 use shanjie_core::ffi::*;
 use std::{
     ffi::{CStr, CString},
@@ -416,13 +417,11 @@ impl Engine {
             e.operation(|h, o| shanjie_engine_set_key_scheme(h, config.key_scheme, o))?;
             e.operation(|h, o| shanjie_engine_set_vertical_expand(h, (config.key_scheme == 1) as i32, o))?;
             if config.layout == 2 { e.apply_shuangpin(config.shuangpin_scheme); }
+            e.apply_english_writings(&folder, &config.english_writings);
             if config.learning {
-                let name = format!(
-                    "Local\\ShanjieLearning-{}",
-                    folder.to_str()?.to_uppercase().replace('\\', "_")
-                );
-                e.mutex =
-                    Some(CreateMutexW(None, false, PCWSTR(crate::wide(&name).as_ptr())).ok()?);
+                let owner = folder.to_str()?.to_uppercase().replace('\\', "_");
+                let name = format!("Local\\ShanjieLearning-{owner}");
+                e.mutex = Some(CreateMutexW(None, false, PCWSTR(crate::wide(&name).as_ptr())).ok()?);
                 e.folder = folder;
                 if !e.begin(250) {
                     return None;

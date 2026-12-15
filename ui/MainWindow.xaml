@@ -278,7 +278,7 @@
                             </controls:SettingRow>
                             <controls:SettingRow Label="個人詞庫" Stacked="True"><TextBox x:Name="PersonalDictionaryEditor" AcceptsReturn="True" MinHeight="160" MaxHeight="300" TextWrapping="Wrap" Text="{x:Bind Vm.DictionaryText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/></controls:SettingRow>
                         </controls:SettingCard>
-                        <TextBlock Style="{StaticResource SjNote}" Text="每行填「注音 字詞」，例如：ㄑㄧㄥ-ㄩˇ 輕羽。可在第三欄指定非正數分數，預設 -0.01。儲存後先提交組字再載入。"/>
+                        <TextBlock Style="{StaticResource SjNote}" Text="每行填「注音 字詞」，例如：ㄑㄧㄥ-ㄩˇ 輕羽。可在第三欄指定非正數分數，預設 -0.01。英文直接填寫法，例如：Claude Code；填全小寫表示不改寫。儲存後先提交組字再載入。"/>
                     </StackPanel>
                     <StackPanel x:Name="About" Visibility="Collapsed">
                         <controls:SettingCard Margin="0,20,0,0" Padding="14,20,14,16" Spacing="4">

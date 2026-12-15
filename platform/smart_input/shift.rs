@@ -100,7 +100,7 @@ impl Engine {
                 let writing = if verbatim || (self.mixed_input && !self.mixed_english_writing) {
                     head.clone()
                 } else {
-                    english_writing(&head)
+                    self.english_writing(&head)
                 };
                 self.put_english(format!("{PUNCT_PREFIX}{head}"), writing, None)?
             };
@@ -149,7 +149,7 @@ impl Engine {
                             if verbatim || (self.mixed_input && !self.mixed_english_writing) {
                                 head.clone()
                             } else {
-                                english_writing(&head)
+                                self.english_writing(&head)
                             };
                         self.put_english(format!("{PUNCT_PREFIX}{head}"), writing, None)?
                     };

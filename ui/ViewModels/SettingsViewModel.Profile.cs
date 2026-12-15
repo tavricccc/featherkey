@@ -100,15 +100,12 @@ public partial class SettingsViewModel
             SpaceInputsZhuyin = profile.Flag("input", "space_inputs_zhuyin", true); ReadingItem = profile.Flag("candidates", "reading_item", false);
             EnterToCursor = profile.Flag("candidates", "enter_to_cursor", false);
             EnglishHint = profile.Flag("candidates", "english_hint", true);
-            if (readDictionary)
-            {
-                var dictionary = Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, profile.Read("input", "dictionary", "dictionary.tsv"));
-                DictionaryText = File.Exists(dictionary) ? File.ReadAllText(dictionary) : "";
-                dictionaryBaseline = DictionaryText;
-            }
+            if (readDictionary) ReadDictionary();
         }
         finally { loading = false; }
     }
+    /// The page edits the dictionary rows and the English writings as one text; the bridge keeps them in two files.
+    private void ReadDictionary() => DictionaryText = dictionaryBaseline = Interop.Native.Take(Interop.Native.sj_profile_words(profile.ToString()));
     public void Preset(bool windows)
     {
         WriteDocument(); var preset = ProfileDocument.Parse(Interop.Native.Take(Interop.Native.sj_profile_preset(profile.ToString(), windows)));
@@ -217,10 +214,9 @@ public partial class SettingsViewModel
         if (ModelVariant<0 || ModelVariant>=AvailableModels.Count || AddWordSide is < 0 or > 2 || AddWordShortcut is < 0 or > 1 || !double.IsFinite(AddWordInterval) || AddWordInterval is < 200 or > 1000)
             throw new InvalidDataException("請選擇有效的加詞快捷鍵與 200–1000 毫秒間隔。");
         WriteDocument();
-        string dictionary = Interop.Native.Take(Interop.Native.sj_profile_save_dictionary(profile.ToString(), DictionaryText, dictionaryBaseline));
-        profile.Set("input", "dictionary", dictionary);
+        profile = ProfileDocument.Parse(Interop.Native.Take(Interop.Native.sj_profile_save_dictionary(profile.ToString(), DictionaryText, dictionaryBaseline)));
         loading = true;
-        try { DictionaryText = dictionaryBaseline = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, dictionary)); }
+        try { ReadDictionary(); }
         finally { loading = false; }
         // Only once the saved profile no longer names the scheme: a save that failed must leave its file.
         if (pendingDeleteCustomShuangpin)

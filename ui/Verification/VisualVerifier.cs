@@ -682,7 +682,7 @@ internal static class VisualVerifier
             settings.Vm.Save(); settings.Vm.Load();
             if (settings.Vm.SpaceInputsZhuyin != enabled) throw new InvalidDataException("Space Zhuyin toggle persistence failed");
         }
-        settings.Vm.Ranking = 0; settings.Vm.Learning = false; settings.Vm.FontSize = 18; settings.Vm.DictionaryText = "";
+        DictionaryVerifier.SaveBothKinds(settings.Vm); settings.Vm.Ranking = 0; settings.Vm.Learning = false; settings.Vm.FontSize = 18; settings.Vm.DictionaryText = "";
         settings.LoadProfile(true); settings.SaveDraft();
         foreach (int theme in new[] { 1, 2 })
         {
@@ -704,7 +704,7 @@ internal static class VisualVerifier
                 settings.ShowFeedbackForVerification(severity, text); await Task.Delay(350);
                 settings.CaptureElement.UpdateLayout();
             }
-            settings.ShowSection(MainWindow.Pages.Dictionary); settings.Vm.DictionaryText = "invalid"; settings.SaveDraft(); await Task.Delay(350);
+            settings.ShowSection(MainWindow.Pages.Dictionary); settings.Vm.DictionaryText = "ㄋㄧˇ 你好"; settings.SaveDraft(); await Task.Delay(350);
             settings.CaptureElement.UpdateLayout();
             settings.Vm.DictionaryText = ""; settings.LoadProfile(false); settings.ShowSection(MainWindow.Pages.Candidates); await Task.Delay(350);
             settings.CaptureElement.UpdateLayout();

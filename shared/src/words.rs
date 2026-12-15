@@ -28,7 +28,7 @@ pub fn entries(text: &str) -> Result<Entries> {
 pub fn content(rows: &Entries) -> String {
     rows.iter().map(|((reading, word), score)| format!("{reading}\t{word}\t{score}\n")).collect()
 }
-pub fn merge(base: &Entries, draft: &Entries, latest: &Entries) -> Result<Entries> {
+pub fn merge<K: Ord + Clone>(base: &BTreeMap<K, String>, draft: &BTreeMap<K, String>, latest: &BTreeMap<K, String>) -> Result<BTreeMap<K, String>> {
     let mut out = latest.clone();
     for key in base.keys().chain(draft.keys()) {
         if draft.get(key) == base.get(key) { continue; }

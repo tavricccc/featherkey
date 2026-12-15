@@ -34,6 +34,7 @@ pub(super) const PERSONAL: [(&str, &[&str]); 3] = [
         "input",
         &[
             "dictionary",
+            "english_writings",
             "keyboard",
             "shuangpin_scheme",
             "shuangpin_revision",

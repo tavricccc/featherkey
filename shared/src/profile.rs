@@ -15,7 +15,7 @@ pub const FUZZY_KEYS: [&str; 6] = ["fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "
 /// replaces the list.
 pub const CHAT_APPS: &str = "discord.exe;line.exe;slack.exe;telegram.exe;whatsapp.exe;whatsapp.root.exe;messenger.exe";
 /// Settings that change how the core is built: a change to any of them opens a new engine.
-pub const REBUILD: [(&str, &str); 35] = [
+pub const REBUILD: [(&str, &str); 36] = [
     ("input", "keyboard"), ("input", "shuangpin_scheme"), ("input", "shuangpin_revision"),
     ("engine", "ranking"), ("engine", "chat_apps"),
     ("engine", "model_id"), ("engine", "model_revision"),
@@ -28,7 +28,7 @@ pub const REBUILD: [(&str, &str); 35] = [
     ("input", "english_key_order"),
     // The key scheme is set when the engine opens.
     ("profile", "interaction"),
-    ("input", "learning"), ("input", "dictionary"), ("input", "context"),
+    ("input", "learning"), ("input", "dictionary"), ("input", "english_writings"), ("input", "context"),
     ("input", "mixed_input"), ("input", "upstream_english"), ("input", "english_overwrite"),
     ("input", "english_reversal_guard"), ("input", "space_inputs_zhuyin"), ("input", "zhuyin_only"),
 ];

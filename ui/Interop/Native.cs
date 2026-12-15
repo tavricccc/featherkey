@@ -16,6 +16,7 @@ internal static class Native
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_profile_import([MarshalAs(UnmanagedType.LPUTF8Str)] string content, [MarshalAs(UnmanagedType.LPUTF8Str)] string preset);
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_profile_export([MarshalAs(UnmanagedType.LPUTF8Str)] string content, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_dictionary_save([MarshalAs(UnmanagedType.LPUTF8Str)] string content, [MarshalAs(UnmanagedType.LPUTF8Str)] string folder);
+    [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_profile_words([MarshalAs(UnmanagedType.LPUTF8Str)] string profile);
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern nint sj_profile_save_dictionary([MarshalAs(UnmanagedType.LPUTF8Str)] string profile, [MarshalAs(UnmanagedType.LPUTF8Str)] string draft, [MarshalAs(UnmanagedType.LPUTF8Str)] string baseline);
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] internal static extern bool sj_clear_learning();
     [DllImport(Rust, CallingConvention = CallingConvention.Cdecl)] internal static extern int sj_learning_status([MarshalAs(UnmanagedType.LPUTF8Str)] string data);

@@ -235,6 +235,23 @@ pub fn save_dictionary(text: &str, folder: &Path) -> Result<String> {
     crate::dictionary_store::publish(folder, &name, content.as_bytes())?;
     Ok(name)
 }
+/// Publishes the user's own English writings beside the dictionary; no writings, no file.
+pub(crate) fn save_english_writings(
+    writings: &shanjie_shell::writings::Writings,
+    folder: &Path,
+) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    if writings.is_empty() {
+        return Ok(String::new());
+    }
+    let content = shanjie_shell::writings::content(writings);
+    let name = format!(
+        "english-writings-{:x}.txt",
+        Sha256::digest(content.as_bytes())
+    );
+    crate::dictionary_store::publish(folder, &name, content.as_bytes())?;
+    Ok(name)
+}
 
 pub fn clear_learning() -> Result<()> {
     clear_learning_from(&folder())

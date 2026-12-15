@@ -161,26 +161,6 @@ pub unsafe extern "C" fn sj_profile_export(content: *const c_char, name: *const 
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn sj_dictionary_save(
-    content: *const c_char,
-    folder: *const c_char,
-) -> *mut c_char {
-    match profile::save_dictionary(text(content), Path::new(text(folder))) {
-        Ok(s) => CString::new(s).unwrap().into_raw(),
-        Err(e) => {
-            failure(e);
-            ptr::null_mut()
-        }
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_profile_save_dictionary(content: *const c_char, draft: *const c_char, base: *const c_char) -> *mut c_char {
-    match crate::word_store::save_settings(text(content), text(draft), text(base)) {
-        Ok(name) => CString::new(name).unwrap().into_raw(),
-        Err(error) => { failure(error); ptr::null_mut() }
-    }
-}
-#[no_mangle]
 pub unsafe extern "C" fn sj_document_open(content: *const c_char) -> *mut Document {
     match Document::parse(text(content)) {
         Ok(d) => Box::into_raw(Box::new(d)),
@@ -606,6 +586,7 @@ pub unsafe extern "C" fn sj_host_publish(
     }
 }
 mod shuangpin;
+mod words;
 #[no_mangle]
 pub unsafe extern "C" fn sj_host_hide(p: *mut Host) { (*p).hide(); }
 #[no_mangle]
