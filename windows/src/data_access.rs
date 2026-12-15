@@ -299,10 +299,12 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         folder
     }
-    /// Leaves the user only the right to change the access back, so the test needs no elevation.
-    fn lock_out(path: &Path) {
+    /// READ_CONTROL, WRITE_DAC, WRITE_OWNER and the SYNCHRONIZE every CreateFile asks for: the user
+    /// can only change the access back, so the test needs no elevation.
+    const LOCKED: &str = "0x1e0000";
+    fn set_rights(path: &Path, rights: &str) {
         let user = crate::installation::user_sid().unwrap();
-        let sddl = format!("D:P(A;;FA;;;SY)(A;;RCWDWO;;;{user})");
+        let sddl = format!("D:P(A;;FA;;;SY)(A;;{rights};;;{user})");
         let descriptor = Descriptor::parse(&sddl).unwrap();
         let handle = open(path, path.is_dir()).unwrap();
         // SAFETY: the handle has WRITE_DAC and the descriptor is valid for the call.
@@ -332,8 +334,8 @@ mod tests {
         fs::write(&profile, "kept").unwrap();
         fs::write(&linked, "").unwrap();
         fs::hard_link(&linked, root.join("other-name.txt")).unwrap();
-        lock_out(&profile);
-        lock_out(&linked);
+        set_rights(&profile, LOCKED);
+        set_rights(&linked, LOCKED);
         assert_eq!(
             fs::read(&profile).unwrap_err().kind(),
             io::ErrorKind::PermissionDenied
@@ -343,6 +345,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&profile).unwrap(), "kept");
         assert!(fs::read(&linked).is_err(), "a linked file changed");
         assert_eq!(ensure(&root).unwrap(), Report::default());
+        set_rights(&linked, "FA");
         fs::remove_dir_all(root).unwrap();
     }
 
