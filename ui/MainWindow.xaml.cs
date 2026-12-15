@@ -165,6 +165,7 @@ public sealed partial class MainWindow : UserControl
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Vm.Status = "無法讀取雙拼方案：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; StatusBar.IsOpen = true; return; }
         ShowResult(() => Vm.ImportShuangpin(bytes), InfoBarSeverity.Informational);
     }
+    private void ClearCustomShuangpin(object sender, RoutedEventArgs args) => ShowResult(Vm.ClearCustomShuangpin, InfoBarSeverity.Informational);
     private async void ExportPreset(object sender, RoutedEventArgs args)
     {
         var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "我的輕羽注音操作" };
