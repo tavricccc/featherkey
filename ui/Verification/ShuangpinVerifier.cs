@@ -1,6 +1,7 @@
 using Shanjie_UI.ViewModels;
 
 namespace Shanjie_UI.Verification;
+
 internal static class ShuangpinVerifier
 {
     /// Removing the imported scheme takes effect on save, and a save that fails keeps the file.
