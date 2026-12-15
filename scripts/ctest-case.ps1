@@ -22,7 +22,12 @@ New-Item -ItemType Directory -Path $resultRoot -Force | Out-Null
 # Tests (ours and upstream's) leave fixture folders in the temp directory; give each case its own
 # and remove it afterwards. A folder a crashed run left behind goes once it is a day old.
 $tempRoot=Join-Path $root 'build/tmp'
-Get-ChildItem -LiteralPath $tempRoot -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+foreach($stale in Get-ChildItem -LiteralPath $tempRoot -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1)){
+    # Parallel cases clean the same folders. When one deletes a file under another, Remove-Item -Recurse
+    # throws even with SilentlyContinue, and that must not fail the case.
+    try { Remove-Item -LiteralPath $stale.FullName -Recurse -Force -ErrorAction Stop }
+    catch { Write-Verbose "Stale temp folder left to another case or a later run: $($stale.FullName) ($($_.Exception.Message))" }
+}
 $caseTemp=Join-Path $tempRoot ([guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $caseTemp -Force | Out-Null
 $previousTemp=$env:TEMP;$previousTmp=$env:TMP
