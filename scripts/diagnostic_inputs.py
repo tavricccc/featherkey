@@ -21,7 +21,8 @@ OVERLAY = (*PIN, *CARGO, "platform/", "scripts/prepare-core.ps1",
            "scripts/export-upstream.ps1", "scripts/prepare-english.ps1",
            "scripts/prepare-lm.ps1", "scripts/prepare-candidates.ps1", "scripts/prepare-keys.ps1",
            "scripts/prepare-smart-input.ps1", "scripts/prepare-selection-learning.ps1",
-           "scripts/prepare-resident.ps1", "scripts/test-support.psm1", "scripts/preserve-output.ps1")
+           "scripts/prepare-resident.ps1", "scripts/prepare-learning-access.ps1",
+           "scripts/test-support.psm1", "scripts/preserve-output.ps1")
 MODELS = (*PIN, "MODEL-SOURCES.json", "scripts/prepare-models.ps1", "scripts/download-asset.ps1",
           "data/model-v6-classes-v4.json")
 DATA = (*MODELS, "MODEL-CATALOG.json", "data/", "LICENSES/", "profiles/", "scripts/prepare-data.ps1",
