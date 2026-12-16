@@ -38,7 +38,7 @@ pub(crate) fn user_folder()->PathBuf {
             Ok(value)=>{
                 let path=PathBuf::from(value.to_string().expect("known folder UTF-16"));
                 CoTaskMemFree(Some(value.0.cast()));
-                adopt_legacy(&path)
+                crate::legacy_data::adopt(&path)
             },
             Err(e)=>{
                 crate::runtime_log::io("profile.known_folder",&std::io::Error::from_raw_os_error(e.code().0));
@@ -52,43 +52,7 @@ pub(crate) fn user_folder()->PathBuf {
         }
     }
 }
-/// Moves the data folder of a build from before the rename (`Shanjie`) to `Featherkey` under `local`.
-/// The whole folder moves when it can, keeping everything together. While an old process still holds
-/// a file in it, this process keeps using the old folder and a later start tries again. When the new
-/// folder already exists, each entry it does not have yet moves on its own.
-pub(crate) fn adopt_legacy(local: &Path) -> PathBuf {
-    use std::os::windows::fs::MetadataExt;
-    let new = local.join(crate::brand::FOLDER);
-    let old = local.join(crate::brand::LEGACY_FOLDER);
-    let Ok(metadata) = std::fs::symlink_metadata(&old) else { return new };
-    // Never follow a reparse point; a link is not ours to move.
-    if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
-        return new;
-    }
-    if !new.exists() {
-        return match std::fs::rename(&old, &new) {
-            Ok(()) => new,
-            Err(error) => {
-                crate::runtime_log::io("profile.adopt_legacy", &error);
-                old
-            }
-        };
-    }
-    if let Ok(entries) = std::fs::read_dir(&old) {
-        for entry in entries.flatten() {
-            let destination = new.join(entry.file_name());
-            if !destination.exists() {
-                if let Err(error) = std::fs::rename(entry.path(), &destination) {
-                    crate::runtime_log::io("profile.adopt_legacy", &error);
-                }
-            }
-        }
-    }
-    let _ = std::fs::remove_dir(&old);
-    new
-}
-
-/// The learning folder and its pre-rename sibling, which `adopt_legacy` could move back.
+/// The learning folder and its pre-rename sibling, which `legacy_data::adopt` could move back.
 fn learning_folders(folder: &Path) -> [PathBuf; 2] {
     let sibling = if folder.ends_with(crate::brand::LEGACY_FOLDER) {
         crate::brand::FOLDER
@@ -407,43 +371,18 @@ mod tests {
     }
 
     #[test]
-    fn legacy_data_folder_moves_whole_or_merges_into_an_existing_one() {
-        let local = std::env::temp_dir().join(format!("shanjie-adopt-{}", std::process::id()));
-        let (old, new) = (local.join("Shanjie"), local.join("Featherkey"));
-        fs::create_dir_all(old.join("Models/m")).unwrap();
-        fs::write(old.join("learning.tsv"), "learned").unwrap();
-        assert_eq!(adopt_legacy(&local), new);
-        assert!(!old.exists());
-        assert_eq!(fs::read_to_string(new.join("learning.tsv")).unwrap(), "learned");
-        assert!(new.join("Models/m").is_dir());
-
-        // Another process created the new folder first: what it lacks moves, what it has stays.
-        fs::create_dir_all(&old).unwrap();
-        fs::write(old.join("learning.tsv"), "stale").unwrap();
-        fs::write(old.join("personal.tsv"), "words").unwrap();
-        assert_eq!(adopt_legacy(&local), new);
-        assert_eq!(fs::read_to_string(new.join("learning.tsv")).unwrap(), "learned");
-        assert_eq!(fs::read_to_string(new.join("personal.tsv")).unwrap(), "words");
-        assert!(old.join("learning.tsv").exists());
-
-        fs::remove_dir_all(&local).unwrap();
-        assert_eq!(adopt_legacy(&local), new);
-        assert!(!new.exists());
-    }
-
-    #[test]
     fn clearing_learning_does_not_readopt_the_legacy_copy() {
         const RESTART_PROFILE: &str = "FEATHERKEY_RESTART_LEARNING_FIXTURE";
         if let Some(local) = std::env::var_os(RESTART_PROFILE) {
             let local = PathBuf::from(local);
             let new = local.join("Featherkey");
-            assert_eq!(adopt_legacy(&local), new);
+            assert_eq!(crate::legacy_data::adopt(&local), new);
             for name in ["learning.tsv", "learning.tsv.tmp", "learning.tsv.corrupt"] {
                 assert!(!new.join(name).exists(), "restart restored {name}");
             }
             assert!(fs::read_to_string(new.join("learning.epoch")).unwrap().parse::<u128>().is_ok());
             assert_eq!(fs::read_to_string(new.join("profile.ini")).unwrap(), "kept");
-            assert_eq!(fs::read_to_string(new.join("personal.tsv")).unwrap(), "合成個人詞");
+            assert_eq!(fs::read_to_string(new.join("dictionary-1.tsv")).unwrap(), "合成個人詞");
             return;
         }
         let local = std::env::temp_dir().join(format!("shanjie-clear-legacy-{}", std::process::id()));
@@ -456,9 +395,9 @@ mod tests {
                 }
             }
         }
-        fs::write(old.join("personal.tsv"), "合成個人詞").unwrap();
+        fs::write(old.join("dictionary-1.tsv"), "合成個人詞").unwrap();
         fs::write(new.join("profile.ini"), "kept").unwrap();
-        assert_eq!(adopt_legacy(&local), new);
+        assert_eq!(crate::legacy_data::adopt(&local), new);
         assert!(old.join("learning.tsv").is_file());
         clear_learning_from(&new).unwrap();
         for folder in [&old, &new] {

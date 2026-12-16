@@ -17,6 +17,7 @@ use windows::{
 mod cleanup_task;
 mod journal;
 mod language_list;
+mod legacy;
 mod logon_task;
 pub mod models;
 mod permissions;
@@ -359,9 +360,6 @@ fn profiles_selected(mask: u32, remove: bool) -> Result<()> {
     Ok(())
 }
 const APP_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Featherkey";
-const LEGACY_APP_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Shanjie";
-/// The logon, update-check and cleanup tasks of builds before the rename.
-const LEGACY_TASKS: [&str; 3] = ["\\ShanjieCore", "\\ShanjieUpdateCheck", "\\ShanjieCleanup"];
 const RUN_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
 /// Versions before the logon task started the core from this Run value; removing it keeps one launcher.
 unsafe fn remove_run_entry() -> Result<()> {
@@ -515,7 +513,7 @@ pub fn status(target: &Path) -> Result<serde_json::Value> {
     let mut app = crate::registry_snapshot::capture(locations[7].clone())?;
     if app.tree.is_none() {
         // An update from before the rename still counts as an update.
-        app = crate::registry_snapshot::capture(crate::registry_snapshot::Location::tree(false, KEY_WOW64_64KEY, LEGACY_APP_KEY))?;
+        app = crate::registry_snapshot::capture(crate::registry_snapshot::Location::tree(false, KEY_WOW64_64KEY, legacy::LEGACY_APP_KEY))?;
     }
     let installed = app
         .tree
@@ -635,7 +633,7 @@ pub fn install(
     // Only a fully validated transaction may retire an old version.
     progress::step("Cleanup", "started", "");
     let mut left = retire_superseded(target, &version, &backup)?;
-    let empty = retire_legacy(target, &mut left)?;
+    let empty = legacy::retire(target, &mut left)?;
     // A reinstall over an earlier uninstall replaces its cleanup with this one.
     cleanup_task::schedule(&left.paths, &empty)?;
     let pending = left.files;
@@ -755,42 +753,6 @@ fn retire_superseded(target: &Path, version: &str, current_backup: &Path) -> Res
     }
     left.files += purge_parked(target);
     Ok(left)
-}
-/// Retires an install from before the rename (`%ProgramFiles%\\Shanjie`) once this one is in place:
-/// its Installed Apps entry, scheduled tasks and files. Returns the folders to remove once empty;
-/// what open programs still hold is added to `left` for the cleanup task.
-fn retire_legacy(target: &Path, left: &mut Leftover) -> Result<Vec<PathBuf>> {
-    let legacy = legacy_root();
-    if legacy == target {
-        return Ok(Vec::new());
-    }
-    for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
-        delete_key(HKEY_LOCAL_MACHINE, LEGACY_APP_KEY, view)?;
-    }
-    for task in LEGACY_TASKS {
-        logon_task::delete(task)?;
-    }
-    if !legacy.exists() {
-        return Ok(Vec::new());
-    }
-    safe_tree(&legacy)?;
-    let versions = legacy.join("versions");
-    safe_tree(&versions)?;
-    if versions.exists() {
-        for entry in fs::read_dir(&versions)? {
-            left.retire_version(&entry?.path())?;
-        }
-    }
-    for entry in fs::read_dir(&legacy)? {
-        let path = entry?.path();
-        if path != versions {
-            left.remove(&path)?;
-        }
-    }
-    let _ = fs::remove_dir(&versions);
-    let _ = fs::remove_dir(&legacy);
-    left.files += purge_parked(&legacy);
-    Ok(vec![versions, legacy])
 }
 fn delete_once_at_reboot(path: &Path) -> Result<()> {
     use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
@@ -1135,7 +1097,7 @@ pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     let _ = fs::remove_dir(&versions);
     let _ = fs::remove_dir(target);
     let mut empty = vec![versions, target.to_owned()];
-    empty.extend(retire_legacy(target, &mut left)?);
+    empty.extend(legacy::retire(target, &mut left)?);
     // What open programs still hold goes at the next sign-in or restart, with the folders.
     cleanup_task::schedule(&left.paths, &empty)?;
     let mut pending = left.files + purge_parked(target);
