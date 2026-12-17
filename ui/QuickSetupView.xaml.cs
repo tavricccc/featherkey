@@ -71,6 +71,8 @@ public sealed partial class QuickSetupView : UserControl
     internal bool PreviewShownForVerification => page?.Preview is not null;
     internal bool SkipOfferedForVerification => SkipButton.Visibility == Visibility.Visible;
     internal string SkipTextForVerification => (string)SkipButton.Content;
+    internal bool CustomizeOfferedForVerification => CustomizeButton.Visibility == Visibility.Visible;
+    internal string CustomizeTextForVerification => (string)CustomizeButton.Content;
     internal string NextTextForVerification => (string)NextButton.Content;
     internal string TitleForVerification => page?.Title ?? "";
     internal void ShortWayForVerification(bool quick) { full = !quick; BuildSteps(); }
@@ -80,6 +82,7 @@ public sealed partial class QuickSetupView : UserControl
     internal void SelectForVerification(string key, int index) => Answer(QuestionForVerification(key), index);
     internal void ChooseForVerification(QuickTemplate template) => SelectForVerification("template", template switch { QuickTemplate.Shanjie => 0, QuickTemplate.Windows => 1, _ => 2 });
     internal void TryForVerification() => Guard(draft.Try);
+    internal void CustomizeForVerification() => Customize(this, new RoutedEventArgs());
     internal void NextForVerification() => Next(this, new RoutedEventArgs());
     internal void BackForVerification() => Back(this, new RoutedEventArgs());
     internal void SkipForVerification() => Skip(this, new RoutedEventArgs());
@@ -88,8 +91,16 @@ public sealed partial class QuickSetupView : UserControl
     void MinimizeWindow(object sender, RoutedEventArgs args) => minimize();
     void CloseWindow(object sender, RoutedEventArgs args) => close();
     void Skip(object sender, RoutedEventArgs args) => Leave();
+    void Customize(object sender, RoutedEventArgs args) => Go(1);
     void Back(object sender, RoutedEventArgs args) { if (step > 0) Go(step - 1); }
-    void Next(object sender, RoutedEventArgs args) { if (Finishing) Leave(); else Go(step + 1); }
+    void Next(object sender, RoutedEventArgs args) { if (step == 0) UseDefaults(); else if (Finishing) Leave(); else Go(step + 1); }
+    /// One-click express setup: apply the default template and finish right away.
+    void UseDefaults()
+    {
+        if (leaving) return;
+        draft.Choose(QuickTemplate.Windows);
+        if (Apply()) Leave();
+    }
     /// The finish is only reached by saving; everywhere else is a plain step.
     void Go(int next)
     {
@@ -196,9 +207,11 @@ public sealed partial class QuickSetupView : UserControl
             Rail.Set(Chapters.IndexOf(chapter), (step - first + 1.0) / count, t);
         }
         StepText.Text = welcome ? "" : $"第 {step} 步，共 {steps.Count - 1} 步";
+        CustomizeButton.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
         // Once the choices are saved, skipping would no longer keep the earlier settings, so it stops being offered.
-        SkipButton.Visibility = Finishing || applied ? Visibility.Collapsed : Visibility.Visible;
-        NextButton.Content = welcome ? "開始" : Finishing ? "開始使用" : step == steps.Count - 2 ? "套用" : "繼續";
+        // On a fresh install welcome screen, "使用預設設定" already applies defaults, so a redundant skip button is hidden.
+        SkipButton.Visibility = Finishing || applied || (welcome && !reopened && !draft.HadSettings) ? Visibility.Collapsed : Visibility.Visible;
+        NextButton.Content = welcome ? "使用預設設定" : Finishing ? "開始使用" : step == steps.Count - 2 ? "套用" : "繼續";
     }
 }

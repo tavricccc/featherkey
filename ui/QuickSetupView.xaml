@@ -76,6 +76,7 @@
             <Button x:Name="SkipButton" Style="{StaticResource QuietButton}" MinHeight="36" FontSize="13" Click="Skip"/>
             <TextBlock x:Name="ErrorText" Grid.Column="1" Margin="8,0,8,0" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource SjDangerBrush}" Visibility="Collapsed"/>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                <Button x:Name="CustomizeButton" Content="自訂" MinHeight="36" MinWidth="84" FontSize="13" Click="Customize" Visibility="Collapsed"/>
                 <Button x:Name="BackButton" Content="上一步" MinHeight="36" MinWidth="84" FontSize="13" Click="Back" ToolTipService.ToolTip="上一步（Esc）"/>
                 <Button x:Name="NextButton" MinHeight="36" MinWidth="112" FontSize="13" Style="{StaticResource SjAccentButton}" Click="Next"/>
             </StackPanel>

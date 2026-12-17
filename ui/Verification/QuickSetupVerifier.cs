@@ -130,9 +130,9 @@ internal static partial class QuickSetupVerifier
         // Template values as the questions read them.
         Fixture(Tuned);
         var shanjie = new QuickSetupDraft(); shanjie.Choose(QuickTemplate.Shanjie);
-        Check(shanjie.Mix == MixChoice.Automatic && !shanjie.PanelShown && shanjie.ShiftToggle && shanjie.Learning, "the upstream template values");
+        Check(shanjie.Mix == MixChoice.RawKeys && shanjie.PanelForced && shanjie.PanelShown && !shanjie.PanelChoice && shanjie.ShiftToggle && shanjie.Learning, "the upstream template values");
         var windows = new QuickSetupDraft(); windows.Choose(QuickTemplate.Windows);
-        Check(windows.Mix == MixChoice.Automatic && !windows.PanelShown && windows.ShiftToggle, "the 微軟注音風格 template values");
+        Check(windows.Mix == MixChoice.RawKeys && windows.PanelForced && windows.PanelShown && !windows.PanelChoice && windows.ShiftToggle, "the 微軟注音風格 template values");
         // Another template drops earlier details, but not learning, which is asked the same way under each.
         windows.ShiftToggle = false; windows.Learning = false; windows.Choose(QuickTemplate.Shanjie);
         Check(windows.ShiftToggle && !windows.Learning, "changing template should reset details except learning");
@@ -145,9 +145,9 @@ internal static partial class QuickSetupVerifier
         // A fresh install starts from the default template and offers no keep; finishing writes that template.
         File.Delete(ProfileStore.Path); File.Delete(QuickSetupDraft.BackupPath);
         var fresh = new QuickSetupDraft();
-        Check(!fresh.HadSettings && fresh.Template == QuickTemplate.Windows, "a fresh install's starting point");
+        Check(!fresh.HadSettings && fresh.Template == QuickTemplate.Windows && fresh.Mix == MixChoice.RawKeys, "a fresh install's starting point");
         fresh.Choose(QuickTemplate.Shanjie);
-        Check(fresh.Apply() && ProfileStore.Load().Read("profile", "interaction", "") == "shanjie" && ProfileStore.Load().Flag("input", "learning", false) && !File.Exists(QuickSetupDraft.BackupPath), "a fresh install's template");
+        Check(fresh.Apply() && ProfileStore.Load().Read("profile", "interaction", "") == "shanjie" && ProfileStore.Load().Flag("input", "mixed_input", false) && ProfileStore.Load().Flag("input", "learning", false) && !File.Exists(QuickSetupDraft.BackupPath), "a fresh install's template");
         File.Delete(ProfileStore.Path);
     }
     /// The real view over the real window: skipping leaves the file, finishing updates the settings page, and the forced panel greys out.
@@ -159,15 +159,15 @@ internal static partial class QuickSetupVerifier
         settings.OpenQuickSetup(); await Task.Delay(200);
         var view = settings.QuickSetup!;
         Check(QuickSetupGate.Seen, "opening did not write the marker");
-        Check(view.StepForVerification == "welcome" && view.NextTextForVerification == "開始", "it should open on the welcome");
+        Check(view.StepForVerification == "welcome" && view.NextTextForVerification == "使用預設設定" && view.CustomizeOfferedForVerification && view.CustomizeTextForVerification == "自訂", "it should open on the express welcome");
         Check(view.SkipTextForVerification.Contains("保留"), "an upgrader should be offered keeping");
         Check(view.StepsForVerification.SequenceEqual(new[] { "welcome", "sentence", "mixing", "learn", "local", "keyboard", "template", "mix", "shift", "spacing", "punctuation", "simplified",
             "learning", "panel", "layout", "associations", "fuzzy", "packs", "theme", "accent", "font-size", "glass", "finish" }), "the screens of the full way");
-        view.KeyForVerification(VirtualKey.Enter); await Task.Delay(60);
-        Check(view.StepForVerification == "sentence", "Enter should go on");
+        view.CustomizeForVerification(); await Task.Delay(60);
+        Check(view.StepForVerification == "sentence" && !view.CustomizeOfferedForVerification, "Customize should enter the chapter flow");
         view.KeyForVerification(VirtualKey.Escape); await Task.Delay(60);
         Check(view.StepForVerification == "welcome", "Esc should go back");
-        view.ShortWayForVerification(true); view.NextForVerification(); await Task.Delay(60);
+        view.ShortWayForVerification(true); view.CustomizeForVerification(); await Task.Delay(60);
         Check(view.StepForVerification == "keyboard" && !view.StepsForVerification.Contains("panel"), "the short way should start with the first question and ask fewer");
         // Trying an answer puts it in charge; leaving puts the file back byte for byte.
         view.SelectForVerification("shift", 0); view.TryForVerification();
@@ -176,12 +176,24 @@ internal static partial class QuickSetupVerifier
         Check(File.ReadAllText(ProfileStore.Path) == Tuned && !File.Exists(QuickSetupDraft.BackupPath), "skipping changed the settings");
         Check(!SetupTrial.Pending, "a finished try left its snapshot");
 
+        // Fresh install: one-click "使用預設設定" writes the default template (raw-key mixing) and closes without a redundant skip button.
+        File.Delete(ProfileStore.Path); File.Delete(QuickSetupDraft.BackupPath); settings.Vm.Load();
+        settings.OpenQuickSetup(); view = settings.QuickSetup!; await Task.Delay(60);
+        Check(!view.SkipOfferedForVerification && view.NextTextForVerification == "使用預設設定" && view.CustomizeOfferedForVerification, "fresh welcome should hide redundant skip");
+        view.NextForVerification(); await Closed(settings);
+        var express = ProfileStore.Load();
+        Check(express.Read("profile", "interaction", "") == "windows" && express.Flag("input", "mixed_input", false) && !express.Flag("input", "upstream_english", true), "express setup did not apply defaults");
+        File.WriteAllText(ProfileStore.Path, Tuned); settings.Vm.Load(); File.Delete(QuickSetupDraft.BackupPath);
+
         SetupQuestion Question(string key) => view.QuestionForVerification(key);
         settings.OpenQuickSetup(true); view = settings.QuickSetup!; await Task.Delay(60);
         Check(view.SkipTextForVerification == "取消" && view.TitleForVerification == "初始設定", "reopening from settings should offer cancel");
         view.ActivateForVerification("template"); view.ChooseForVerification(QuickTemplate.Windows); await Task.Delay(60);
         view.TryForVerification();
         view.ActivateForVerification("mix");
+        Check(!Question("panel").Enabled() && Question("panel").Shown == "開啟" && Question("mix").Shown == ViewModels.SettingsViewModel.RawKeyMixingName, "default raw-key mixing should force and grey the panel");
+        view.SelectForVerification("mix", 0); await Task.Delay(60);
+        Check(Question("panel").Enabled() && Question("panel").Shown == "關閉", "leaving raw-key mixing should free the panel");
         view.SelectForVerification("mix", 1); await Task.Delay(60);
         Check(!Question("panel").Enabled() && Question("panel").Shown == "開啟" && Question("mix").Shown == ViewModels.SettingsViewModel.RawKeyMixingName, "raw-key mixing should force and grey the panel");
         view.SelectForVerification("mix", 0); await Task.Delay(60);

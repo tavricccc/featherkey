@@ -54,16 +54,39 @@ public sealed partial class QuickSetupView
         AutomationProperties.SetAccessibilityView(logo, AccessibilityView.Raw);
         hero.Children.Add(logo);
         string title = reopened ? "初始設定" : "歡迎使用輕羽輸入法";
-        string lead = reopened ? "從已儲存的設定開始，一步一步重新挑選。按「取消」不會改動任何東西。"
-            : "先認識它能做什麼，再照你的習慣挑選。\n每一題都能當場試打。";
+        string lead = reopened ? "直接套用預設設定，或按「自訂」從已儲存的設定一步一步挑選。按「取消」不會改動任何東西。"
+            : "按下「使用預設設定」就能立刻開始打字；想依習慣逐項挑選，可以按「自訂」。";
         var heading = Line(title, 32, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
         var body = Line(lead, 15, "SjText2Brush", null, 24); body.TextAlignment = TextAlignment.Center; body.MaxWidth = 460; body.HorizontalAlignment = HorizontalAlignment.Center;
-        var paths = new ChoiceCards(CardStyle, [("完整介紹與設定", "先看介紹，再逐項挑選；任何一章都能跳過。"), ("只設定最常用的幾項", $"直接回答 {questions.All().Count(q => q.Quick)} 個問題。")], full ? 0 : 1, "要怎麼開始") { Width = 420, Margin = new Thickness(0, 14, 0, 0) };
-        paths.Chosen += index => { full = index == 0; BuildSteps(); };
-        var hint = Line("Enter 繼續　Esc 上一步　方向鍵選擇", 12, "SjText3Brush"); hint.TextAlignment = TextAlignment.Center; hint.Margin = new Thickness(0, 8, 0, 0);
+        var summaryList = new StackPanel { Spacing = 10 };
+        foreach (var (topic, detail) in new (string, string)[] {
+            ("鍵盤與打字", "標準注音、微軟注音按鍵習慣"),
+            ("中英文混打", SettingsViewModel.RawKeyMixingName + "（直接打英文字母，按聲調變中文）"),
+            ("詞庫與選字", "常用詞包已開啟，選字與學習皆留在本機"),
+        })
+        {
+            var row = new Grid { ColumnSpacing = 16 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(Line(topic, 13, "SjText2Brush", FontWeights.SemiBold));
+            var value = Line(detail, 13, "SjText1Brush"); Grid.SetColumn(value, 1); row.Children.Add(value);
+            summaryList.Children.Add(row);
+        }
+        var summary = new Border
+        {
+            Width = 440,
+            Margin = new Thickness(0, 14, 0, 0),
+            Padding = new Thickness(18, 14, 18, 14),
+            CornerRadius = new CornerRadius(14),
+            BorderThickness = new Thickness(1),
+            Background = Motion.Resource("SjFillControlBrush"),
+            BorderBrush = Motion.Resource("SjStrokeBrush"),
+            Child = summaryList,
+        };
+        var hint = Line("Enter 使用預設設定　之後隨時可在設定中調整", 12, "SjText3Brush"); hint.TextAlignment = TextAlignment.Center; hint.Margin = new Thickness(0, 8, 0, 0);
         var column = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(40, 0, 40, 16) };
-        foreach (var part in new UIElement[] { hero, heading, body, paths, hint }) column.Children.Add(part);
-        return new Page { Root = new Grid { Children = { column } }, Parts = [hero, heading, body, paths, hint], Title = title, Hero = logo, Cards = paths, Focus = paths.Focusable };
+        foreach (var part in new UIElement[] { hero, heading, body, summary, hint }) column.Children.Add(part);
+        return new Page { Root = new Grid { Children = { column } }, Parts = [hero, heading, body, summary, hint], Title = title, Hero = logo };
     }
     /// The introduction: one thing it does per screen, with a large scene of it.
     Page Intro(string title, string lead, UIElement scene)
