@@ -39,9 +39,10 @@ internal sealed class SetupTrial
         if (!Pending) return;
         string words = Dictionary();
         ProfileStore.Restore(SnapshotPath);
-        if (words == Dictionary()) return;
+        if (words.Length == 0 || words == Dictionary()) return;
         var document = ProfileStore.Load(); document.Set("input", "dictionary", words);
         ProfileStore.Save(document.ToString());
     }
-    static string Dictionary() => ProfileStore.Load().Read("input", "dictionary", "");
+    /// Empty until a first word is saved; an empty name in the file would not be a valid one.
+    internal static string Dictionary() => ProfileStore.Load().Read("input", "dictionary", "");
 }

@@ -15,8 +15,25 @@ internal static class PracticeVerifier
         return name;
     }
     static string Dictionary() => ProfileStore.Load().Read("input", "dictionary", "");
+    /// A first install has no settings file, so no personal dictionary is named yet; applying must not name an empty one.
+    static async Task VerifyFirstInstall(MainWindow settings)
+    {
+        File.Delete(ProfileStore.Path); settings.Vm.Load();
+        settings.OpenQuickSetup(); await Task.Delay(120);
+        var view = settings.QuickSetup!;
+        view.SelectForVerification("shift", 1); view.TryForVerification(); view.ActivateForVerification("finish");
+        Check(File.Exists(ProfileStore.Path) && SetupPractice.Words().Length == 0, "a first install's dictionary could not be read after applying");
+        await Task.Delay(200);
+        AddWord("ㄕˋ 試\n");
+        for (int i = 0; i < 40 && view.PracticeDoneForVerification.Count < 1; i++) await Task.Delay(50);
+        Check(view.PracticeDoneForVerification.SequenceEqual(["word"]), "a first install's added word was not noticed");
+        view.NextForVerification();
+        for (int i = 0; i < 60 && settings.QuickSetup is not null; i++) await Task.Delay(50);
+        Check(settings.QuickSetup is null, "a first install's finish did not hand back to the settings");
+    }
     internal static async Task VerifyPractice(MainWindow settings)
     {
+        await VerifyFirstInstall(settings);
         File.WriteAllText(ProfileStore.Path, ProfileStore.Defaults(true).ToString()); settings.Vm.Load();
         settings.OpenQuickSetup(true); await Task.Delay(120);
         var view = settings.QuickSetup!;
