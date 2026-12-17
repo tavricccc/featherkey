@@ -50,7 +50,7 @@ Windows 範本使用上游的按鍵方案 1（微軟注音的按鍵習慣，依 
 
 ## 逐項開關
 
-W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只改操作、候選與預測；標「保留」的項目不會被覆寫。目前 schema 12。匯出的操作預設會寫入 schema 與匯出它的版本（`[preset] app_version`）；匯入舊 schema 會先遷移，比目前新的 schema 則拒絕並請使用者先更新。
+W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只改操作、候選與預測；標「保留」的項目不會被覆寫。目前 schema 13。匯出的操作預設會寫入 schema 與匯出它的版本（`[preset] app_version`）；匯入舊 schema 會先遷移，比目前新的 schema 則拒絕並請使用者先更新。
 
 | 設定分類與 INI key | 設定頁／作用 | W／S |
 | --- | --- | --- |
@@ -58,15 +58,15 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `engine.model_id` | 一般：內建或已下載的模型 | 內建；保留 |
 | `engine.ranking` | 一般：依 App 自動／聊天／正式權重 | auto／auto；保留 |
 | `engine.chat_apps` | 自動時算聊天的程式；未設定用內建清單 | 未設定；保留 |
-| `engine.acg_pack`／`engine.it_pack`／`engine.quote_pack` | 動漫遊戲／資訊 AI／經典台詞詞包。動漫與遊戲詞說明顯示套件內 `acg.json` 的資料更新日期。[BopoMola #183](https://github.com/Nanako0129/BopoMola/pull/183) | 1、1、0；保留 |
-| `engine.medical_pack`／`engine.legal_pack` | 醫學與藥品詞包（17,294 詞）、法律與法規詞包（669 詞），連同詞包加權與保護表 | 0、0／0、0；保留 |
+| `engine.acg_pack`／`engine.it_pack`／`engine.quote_pack` | 動漫遊戲／資訊 AI／經典台詞詞包。動漫與遊戲詞說明顯示套件內 `acg.json` 的資料更新日期。[BopoMola #183](https://github.com/Nanako0129/BopoMola/pull/183) | 全 1；保留 |
+| `engine.medical_pack`／`engine.legal_pack` | 醫學與藥品詞包（17,294 詞）、法律與法規詞包（669 詞），連同詞包加權與保護表 | 1、1／1、1；保留 |
 | `engine.rerank`／`engine.rerank_level` | 語意校正與等級 | 1、standard；保留 |
 | `engine.fuzzy_en_eng`、`fuzzy_zh_z`、`fuzzy_ch_c`、`fuzzy_sh_s`、`fuzzy_adjacent` | 模糊音與鄰鍵打錯 | 全 0；保留 |
 | `engine.prediction` | 未完成讀音的即時預測 | 0／1 |
 | `engine.demote` | 避免特定敏感詞排名過高，詞仍可選 | 1／1；保留 |
 | `input.chinese` | 一般：預設中文／英文 | 1／1；保留 |
 | `input.full_width` | 一般：預設全／半形 | 0／0；保留 |
-| `input.keyboard`／`input.shuangpin_scheme` | 跟隨 TSF profile／標準／倚天／漢語／臺灣拼音／雙拼（微軟、國標或自訂方案）／漢語拼音（無聲調連打） | 0、0／0、0；保留 |
+| `input.keyboard`／`input.shuangpin_scheme` | 跟隨 TSF profile／標準／倚天／漢語／臺灣拼音／雙拼（微軟、國標或自訂方案）／漢語拼音（無聲調連打） | 1、1／1、1；保留 |
 | `input.caps_lock_english` | Caps Lock 暫時輸入英文；關閉時仍輸入注音 | 0／1 |
 | `input.mixed_input`／`input.upstream_english` | 中英混打與切換：關閉／原鍵混打／上游英文，三選一（兩個都開的舊設定讀成原鍵混打）。雙拼沒有原鍵混打，選它或上游英文都開上游英文 | 兩個範本都是 0、1，預設上游英文 |
 | `input.zhuyin_only` | 純注音輸出：注音與聲調逐鍵以字面輸出，不開候選、預測或聯想 | 0／0 |
@@ -118,7 +118,7 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 
 | 項目 | 輕羽輸入法 | 善解輸入法 v1.1.0 |
 | --- | --- | --- |
-| 醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`） | 附上，預設關 | 相同（預設關） |
+| 經典台詞（`engine.quote_pack`）、醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`） | 開。詞包一律預設開啟，上游之後新增的也是；schema 13 以前的設定檔升級時開啟一次，之後手動關閉會保留 | 關 |
 | 反白加詞（`add_word`） | 開 | 沒有這項功能 |
 | 玻璃濃度（`glass_tint`） | 42，有最低濃度 | 沒有這個設定 |
 | 標點保留未完成讀音 | 新設定檔關；舊版升級的設定檔開 | 關 |

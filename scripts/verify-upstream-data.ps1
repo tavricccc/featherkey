@@ -1,5 +1,5 @@
 #Requires -Version 7
-# Everything the pinned upstream ships (lexicon files, word packs, models) must ship here and be on by upstream's default.
+# Everything the pinned upstream ships (lexicon files, word packs, models) must ship here. Word packs are all on by default here.
 # A new or changed upstream item fails this check until it is wired in; nothing is silently left out or switched off.
 # Static checks always run; -Dist also compares the built dist/data and dist model folder with upstream (run after a build).
 param([switch]$Dist,[string]$RuntimeRoot)
@@ -28,11 +28,11 @@ foreach ($name in $expected.Keys | Sort-Object) {
     if ($assets[$name] -ne $expected[$name]) { Fail "Model $name differs from upstream: MODEL-SOURCES.json $($assets[$name]), upstream $($expected[$name])." }
 }
 
-# --- Word packs: every upstream pack is shipped by prepare-data.ps1, has a profile switch, and keeps upstream's default. ---
-# Upstream defaults: ACG, IT, meme and beauty are on; quotes, medical and legal are off (ShanjieKit/Shell.swift).
-$packs = @{ acg = @('acg_pack', '1'); it = @('it_pack', '1'); quotes = @('quote_pack', '0'); meme = @('meme_pack', '1'); beauty = @('beauty_pack', '1'); medical = @('medical_pack', '0'); legal = @('legal_pack', '0') }
+# --- Word packs: every upstream pack is shipped by prepare-data.ps1, has a profile switch, and is on by default. ---
+# Upstream leaves quotes, medical and legal off; here every pack is on (docs/MICROSOFT-IME-DIFFS.md), and a new one starts on too.
+$packs = @{ acg = @('acg_pack', '1'); it = @('it_pack', '1'); quotes = @('quote_pack', '1'); meme = @('meme_pack', '1'); beauty = @('beauty_pack', '1'); medical = @('medical_pack', '1'); legal = @('legal_pack', '1') }
 $upstreamPacks = Get-ChildItem (Join-Path $upstream 'packs') -Filter '*.json' -File | ForEach-Object { $_.BaseName }
-foreach ($id in $upstreamPacks) { if (!$packs.ContainsKey($id)) { Fail "Upstream pack '$id' is new: ship it in prepare-data.ps1, add its switch to the profiles and shared/src/profile.rs, and list it here with upstream's default." } }
+foreach ($id in $upstreamPacks) { if (!$packs.ContainsKey($id)) { Fail "Upstream pack '$id' is new: ship it in prepare-data.ps1, add its switch to the profiles and shared/src/profile.rs, and list it here, on by default." } }
 foreach ($id in $packs.Keys) { if ($id -notin $upstreamPacks) { Fail "Pack '$id' is no longer in upstream; remove it here, in the profiles and in prepare-data.ps1." } }
 $prepareData = Get-Content (Join-Path $root 'scripts/prepare-data.ps1') -Raw
 $profileRust = Get-Content (Join-Path $root 'shared/src/profile.rs') -Raw
@@ -44,7 +44,7 @@ foreach ($id in $upstreamPacks | Where-Object { $packs.ContainsKey($_) }) {
     foreach ($profile in 'windows', 'upstream') {
         $line = Get-Content (Join-Path $root "profiles/$profile.ini") | Where-Object { $_ -match "^$key=" }
         if (!$line) { Fail "profiles/$profile.ini has no $key." }
-        elseif ($line -ne "$key=$default") { Fail "profiles/$profile.ini sets $line; upstream's default is $key=$default." }
+        elseif ($line -ne "$key=$default") { Fail "profiles/$profile.ini sets $line; the default here is $key=$default." }
     }
 }
 

@@ -46,7 +46,7 @@ public partial class SettingsViewModel
             ModelRevision=profile.Read("engine","model_revision","");
             ModelVariant=Math.Max(0,AvailableModels.ToList().FindIndex(m=>m.Id==ModelId));
             Prediction = profile.Flag("engine", "prediction", Interaction == 1); Demote = profile.Flag("engine", "demote", true); AcgPack = profile.Flag("engine", "acg_pack", true);
-            QuotePack = profile.Flag("engine", "quote_pack", false); ItPack = profile.Flag("engine", "it_pack", true); BeautyPack = profile.Flag("engine", "beauty_pack", true); MemePack = profile.Flag("engine", "meme_pack", true); MedicalPack = profile.Flag("engine", "medical_pack", false); LegalPack = profile.Flag("engine", "legal_pack", false); Rerank = profile.Flag("engine", "rerank", true);
+            QuotePack = profile.Flag("engine", "quote_pack", true); ItPack = profile.Flag("engine", "it_pack", true); BeautyPack = profile.Flag("engine", "beauty_pack", true); MemePack = profile.Flag("engine", "meme_pack", true); MedicalPack = profile.Flag("engine", "medical_pack", true); LegalPack = profile.Flag("engine", "legal_pack", true); Rerank = profile.Flag("engine", "rerank", true);
             RerankLevel = Math.Max(0, Array.IndexOf(RerankLevels, profile.Read("engine", "rerank_level", "standard")));
             FuzzyEnEng = profile.Flag("engine", "fuzzy_en_eng", false); FuzzyZhZ = profile.Flag("engine", "fuzzy_zh_z", false);
             FuzzyChC = profile.Flag("engine", "fuzzy_ch_c", false); FuzzyShS = profile.Flag("engine", "fuzzy_sh_s", false);
