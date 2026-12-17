@@ -71,7 +71,7 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
         Copy-Item "profiles/$(if($Interaction -eq 'shanjie'){'upstream'}else{$Interaction}).ini" "$profileRoot/Featherkey/profile.ini" -Force
         # Force Standard and the chat profile (this harness is not a chat program); the desktop profile and learning stay untouched.
         $profileText = (Get-Content "$profileRoot/Featherkey/profile.ini" -Raw) -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^ranking=.*','ranking=chat'
-        if ($Interaction -eq 'windows') { $profileText = $profileText -replace '(?m)^upstream_english=.*','upstream_english=0' -replace '(?m)^right_action=.*','right_action=none' }
+        if ($Interaction -eq 'windows') { $profileText = $profileText -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^upstream_english=.*','upstream_english=0' -replace '(?m)^right_action=.*','right_action=none' }
         Set-Content "$profileRoot/Featherkey/profile.ini" $profileText -Encoding utf8NoBOM
         $previousLocalAppData = $env:LOCALAPPDATA
         $previousHeadless = $env:SHANJIE_HEADLESS
