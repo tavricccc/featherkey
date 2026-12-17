@@ -2,7 +2,7 @@
 use crate::{
     candidate::Host,
     engine::{Engine, Snapshot},
-    input::{self, Associated, Pinyin, Special},
+    input::{self, Associated, Special},
     profile::{self, Document},
 };
 use shanjie_core::ffi::*;
@@ -91,30 +91,6 @@ mod learning_status_tests {
         unsafe {
             assert_eq!(super::sj_learning_status(std::ptr::null()),-1);
             assert_eq!(super::sj_learning_status(b"\xff\0".as_ptr().cast()),-1);
-        }
-    }
-}
-#[no_mangle]
-pub extern "C" fn sj_installed_keyboards() -> u32 {
-    crate::installation::available()
-}
-#[no_mangle]
-pub extern "C" fn sj_listed_keyboards() -> u32 {
-    if std::env::var_os("SHANJIE_TEST_PROFILE").is_some() {
-        return 1;
-    }
-    crate::installer::listed_keyboards()
-}
-#[no_mangle]
-pub extern "C" fn sj_set_listed_keyboard(mask: u32) -> bool {
-    if std::env::var_os("SHANJIE_TEST_PROFILE").is_some() {
-        return true;
-    }
-    match crate::installer::set_listed_keyboard(mask) {
-        Ok(()) => true,
-        Err(e) => {
-            failure(e);
-            false
         }
     }
 }
@@ -232,13 +208,11 @@ pub unsafe extern "C" fn sj_frame_free(p: *mut Frame) {
 #[no_mangle]
 pub unsafe extern "C" fn sj_engine_new(
     data: *const c_char,
-    layout: u32,
     ranking: u32,
     flags: u32,
     dictionary: *const c_char,
 ) -> *mut Engine {
     let config = crate::broker::Config {
-        layout,
         ranking,
         key_scheme: flags & 1,
         learning: flags & 2 != 0,
@@ -462,55 +436,6 @@ pub unsafe extern "C" fn sj_associated_key(p: *mut Associated, k: ShanjieKey) ->
 pub unsafe extern "C" fn sj_associated_pick(p: *mut Associated, index: u32) -> *mut Frame {
     frame((*p).pick(index as usize))
 }
-#[no_mangle]
-pub extern "C" fn sj_pinyin_new() -> *mut Pinyin {
-    Box::into_raw(Box::new(Pinyin::default()))
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_free(p: *mut Pinyin) {
-    drop(Box::from_raw(p));
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_load(p: *mut Pinyin, data: *const c_char, taiwan: bool) -> bool {
-    match Pinyin::load(Path::new(text(data)), taiwan) {
-        Ok(value) => {
-            *p = value;
-            true
-        }
-        Err(e) => {
-            failure(e);
-            false
-        }
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_enabled(p: *const Pinyin) -> bool {
-    (*p).enabled()
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_active(p: *const Pinyin) -> bool {
-    !(&*p).pending.is_empty()
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_handles(p: *const Pinyin, k: ShanjieKey) -> bool {
-    (*p).handles(k)
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_clear(p: *mut Pinyin) {
-    (*p).clear();
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_pinyin_key(
-    p: *mut Pinyin,
-    k: ShanjieKey,
-    e: *mut Engine,
-    s: *const Frame,
-    ascii: bool,
-    space: bool,
-) -> *mut Frame {
-    (*p).key(k, &mut *e, snapshot(s), ascii, space)
-        .map_or(ptr::null_mut(), frame)
-}
 
 #[no_mangle]
 pub extern "C" fn sj_host_new(callback: isize) -> *mut Host {
@@ -544,7 +469,6 @@ pub unsafe extern "C" fn sj_host_publish(
     }
 }
 mod profiles;
-mod shuangpin;
 mod words;
 #[no_mangle]
 pub unsafe extern "C" fn sj_host_hide(p: *mut Host) { (*p).hide(); }

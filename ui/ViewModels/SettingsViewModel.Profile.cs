@@ -20,19 +20,7 @@ public partial class SettingsViewModel
             if (!loading && e.PropertyName is not (nameof(Status) or nameof(HasChanges) or nameof(DraftHelp) or nameof(CandidateHelp) or nameof(ModelHelp) or nameof(ModelAdvisories))) HasChanges = true;
         };
     }
-    public void Load() { pendingDeleteCustomShuangpin = false; profile = ProfileStore.Load(); ApplyDocument(true); HasChanges = false; Status = ""; ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards()); }
-    internal void ApplyInstalledKeyboards(uint mask)
-    {
-        loading = true;
-        try {
-            int previousKeyboard = Keyboard;
-            StandardInstalled = (mask & 1) != 0; EtenInstalled = (mask & 2) != 0;
-            RefreshHalfPunctKeys();
-            InstalledKeyboardHelp = mask switch { 1 => "本機只安裝標準注音。要改用倚天，請重新執行輕羽輸入法安裝程式並選擇倚天注音。", 2 => "本機只安裝倚天注音。要改用標準注音，請重新執行輕羽輸入法安裝程式並選擇標準注音。", 0 => "鍵盤註冊狀態不一致，請重新執行安裝以修復。", _ => "本機提供標準注音與倚天注音。" };
-            if (previousKeyboard == 1 && !StandardInstalled || previousKeyboard == 2 && !EtenInstalled) { Keyboard = 0; HasChanges = true; Status = "先前的鍵盤配置尚未安裝，已改為跟隨已安裝配置；按儲存後更新偏好。"; }
-        }
-        finally { loading = false; }
-    }
+    public void Load() { profile = ProfileStore.Load(); ApplyDocument(true); HasChanges = false; Status = ""; }
     private void ApplyDocument(bool readDictionary)
     {
         loading = true;
@@ -59,16 +47,12 @@ public partial class SettingsViewModel
             CtrlPunctuation = profile.Flag("shortcuts", "ctrl_punctuation", Interaction == 0);
             InitialChinese = profile.Flag("input", "chinese", true); InitialFullWidth = profile.Flag("input", "full_width", false);
             CapsLockEnglish = profile.Flag("input", "caps_lock_english", Interaction == 0);
-            PinyinSpaceConverts = profile.Flag("input", "pinyin_space_converts", Interaction == 0);
             BackquoteSymbols = profile.Flag("shortcuts", "backquote_symbols", Interaction == 0); CodeInput = profile.Flag("shortcuts", "code_input", Interaction == 0);
             SymbolKeyboard = profile.Flag("shortcuts", "symbol_keyboard", Interaction == 0); CtrlBackslash = profile.Flag("shortcuts", "ctrl_backslash", Interaction == 1);
             ForgetCandidate = profile.Flag("shortcuts", "forget_candidate", false);
             ReadAppearance(profile);
             Learning = profile.Flag("input", "learning", false); Associations = profile.Flag("input", "associations", false);
-            Alphanumeric = profile.Flag("input", "alphanumeric", Interaction == 0); Keyboard = profile.Number("input", "keyboard", 0);
-            ShuangpinScheme = Math.Clamp(profile.Number("input", "shuangpin_scheme", 0), 0, 2);
-            ShuangpinRevision = profile.Read("input", "shuangpin_revision", "0");
-            OnPropertyChanged(nameof(HasCustomShuangpin));
+            Alphanumeric = profile.Flag("input", "alphanumeric", Interaction == 0);
             MixedTolerance = profile.Flag("input", "mixed_tolerance", false); MixedEnglishWriting = profile.Flag("input", "mixed_english_writing", true); ReadingPanel = profile.Flag("candidates", "reading_panel", false);
             AddWord = profile.Flag("shortcuts", "add_word", true);
             AddWordSide = profile.Number("shortcuts", "add_word_side", 0);
@@ -79,7 +63,7 @@ public partial class SettingsViewModel
             EnglishKeyOrder = profile.Flag("input", "english_key_order", true); CjkSpacing = profile.Flag("input", "cjk_spacing", false);
             bool simplified = profile.Flag("input", "simplified_output", false);
             bool pureZhuyin = profile.Flag("input", "zhuyin_only", false);
-            SetTextOutput(pureZhuyin && (IsZhuyin || !simplified) ? TextOutput.Zhuyin
+            SetTextOutput(pureZhuyin ? TextOutput.Zhuyin
                 : simplified ? TextOutput.Simplified : TextOutput.Default);
             RootLookupReverse = profile.Flag("input", "root_lookup_reverse", false); RootLookupForward = profile.Flag("input", "root_lookup_forward", false);
             RootLookupCode = profile.Flag("input", "root_lookup_quick", false) ? 1 : 0;
@@ -108,7 +92,6 @@ public partial class SettingsViewModel
         WriteDocument(); var preset = ProfileDocument.Parse(Interop.Native.Take(Interop.Native.sj_profile_preset(profile.ToString(), windows)));
         profile = preset; ApplyDocument(false); HasChanges = true;
         Status = "已載入操作預設，按儲存後套用。詞庫、學習與外觀已保留。";
-        ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards());
     }
     public static string PresetFolder => Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, "presets");
     /// Saved presets shown under 一般, as (display name, file path).
@@ -133,7 +116,7 @@ public partial class SettingsViewModel
         Directory.CreateDirectory(PresetFolder);
         var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
         File.WriteAllText(Path.Combine(PresetFolder, (safe.Length == 0 ? "preset" : safe) + ".ini"), clean);
-        LoadDraft(merged, $"已匯入「{name}」，按儲存後套用。詞庫、學習、鍵盤配置與外觀已保留。");
+        LoadDraft(merged, $"已匯入「{name}」，按儲存後套用。詞庫、學習與外觀已保留。");
         return name;
     }
     public void ApplySavedPreset(string file, string name)
@@ -146,7 +129,6 @@ public partial class SettingsViewModel
     private void LoadDraft(string content, string status)
     {
         profile = ProfileDocument.Parse(content); ApplyDocument(false); HasChanges = true; Status = status;
-        ApplyInstalledKeyboards(Interop.Native.sj_installed_keyboards());
     }
     private void WriteDocument()
     {
@@ -166,7 +148,6 @@ public partial class SettingsViewModel
             ("engine","tone3_sandhi",Tone3Sandhi),
             ("engine","model_id",ModelId), ("engine","model_revision",ModelRevision),
             ("input","chinese",InitialChinese), ("input","full_width",InitialFullWidth), ("input","caps_lock_english",CapsLockEnglish),
-            ("input","pinyin_space_converts",PinyinSpaceConverts),
             ("input","mixed_tolerance",MixedTolerance), ("input","mixed_english_writing",MixedEnglishWriting), ("candidates","reading_panel",ReadingPanel),
             ("shortcuts","add_word",AddWord), ("shortcuts","add_word_side",AddWordSide),
             ("shortcuts","add_word_shortcut",AddWordShortcut), ("shortcuts","add_word_interval",(int)AddWordInterval),
@@ -174,7 +155,7 @@ public partial class SettingsViewModel
             ("input","simplified_output",textOutput == TextOutput.Simplified),
             ("input","root_lookup_reverse",RootLookupReverse), ("input","root_lookup_forward",RootLookupForward), ("input","root_lookup_quick",RootLookupCode == 1),
             ("input","punctuation_keeps_reading",PunctuationKeepsReading),
-            ("input","learning",Learning), ("input","associations",Associations), ("input","alphanumeric",Alphanumeric), ("input","keyboard",Keyboard), ("input","shuangpin_scheme",ShuangpinScheme), ("input","shuangpin_revision",ShuangpinRevision), ("input","context",UseContext),
+            ("input","learning",Learning), ("input","associations",Associations), ("input","alphanumeric",Alphanumeric), ("input","context",UseContext),
             ("input","standalone_tones",StandaloneTones),
             ("input","space_inputs_zhuyin",SpaceInputsZhuyin), ("candidates","reading_item",ReadingItem),
             ("input","zhuyin_only",ZhuyinOnly),
@@ -204,10 +185,8 @@ public partial class SettingsViewModel
     public void ResetHalfPunctuation() => SetHalfPunctMask(HalfPunctDefaultMask);
     public void Save()
     {
-        if (Keyboard is < 0 or > 6 || ShuangpinScheme is < 0 or > 2 || MixedMode is < 0 or > 2 || RerankLevel is < 0 or > 2 || Ranking is < 0 or > 2 || !double.IsFinite(FontSize) || FontSize is < 14 or > 32 || FontChoice < 0 || FontChoice >= FontChoices.Count)
+        if (MixedMode is < 0 or > 2 || RerankLevel is < 0 or > 2 || Ranking is < 0 or > 2 || !double.IsFinite(FontSize) || FontSize is < 14 or > 32 || FontChoice < 0 || FontChoice >= FontChoices.Count)
             throw new InvalidDataException("請選擇有效的操作選項與 14–32 的候選文字大小。");
-        if (Keyboard == 1 && !StandardInstalled || Keyboard == 2 && !EtenInstalled)
-            throw new InvalidDataException("此鍵盤配置尚未安裝，請選擇可用配置。");
         if (ModelVariant<0 || ModelVariant>=AvailableModels.Count || AddWordSide is < 0 or > 2 || AddWordShortcut is < 0 or > 1 || !double.IsFinite(AddWordInterval) || AddWordInterval is < 200 or > 1000)
             throw new InvalidDataException("請選擇有效的加詞快捷鍵與 200–1000 毫秒間隔。");
         WriteDocument();
@@ -215,14 +194,7 @@ public partial class SettingsViewModel
         loading = true;
         try { ReadDictionary(); }
         finally { loading = false; }
-        // Only once the saved profile no longer names the scheme: a save that failed must leave its file.
-        if (pendingDeleteCustomShuangpin)
-        {
-            if (File.Exists(CustomShuangpinPath)) File.Delete(CustomShuangpinPath);
-            pendingDeleteCustomShuangpin = false;
-            OnPropertyChanged(nameof(HasCustomShuangpin));
-        }
         HasChanges = false;
-        Status = "已儲存並通知輕羽輸入法立即套用。切換鍵盤或詞庫時會先提交目前組字。";
+        Status = "已儲存並通知輕羽注音立即套用。切換詞庫時會先提交目前組字。";
     }
 }

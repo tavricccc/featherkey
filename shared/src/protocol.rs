@@ -47,7 +47,6 @@ pub enum Failure {
 pub struct Config {
     #[serde(default)]
     pub model: String,
-    pub layout: u32,
     pub ranking: u32,
     /// Upstream's key scheme: 1 (Microsoft rules) for the Windows interaction, 0 for upstream's.
     #[serde(default)]
@@ -85,12 +84,6 @@ pub struct Config {
     /// The law and regulation pack; upstream ships it off.
     #[serde(default)]
     pub legal: bool,
-    /// Double Pinyin scheme: 0 Microsoft, 1 GB/T 34947-2017, 2 custom file.
-    #[serde(default)]
-    pub shuangpin_scheme: u32,
-    /// Bumped whenever a custom Double Pinyin file is imported so engines rebuild.
-    #[serde(default)]
-    pub shuangpin_revision: u64,
     /// File of the user's own English writings in the profile folder; empty: none.
     #[serde(default)]
     pub english_writings: String,
@@ -109,7 +102,6 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             model: String::new(),
-            layout: 0,
             ranking: 0,
             key_scheme: 0,
             learning: false,
@@ -127,8 +119,6 @@ impl Default for Config {
             quotes: true,
             medical: true,
             legal: true,
-            shuangpin_scheme: 0,
-            shuangpin_revision: 0,
             english_writings: String::new(),
         }
     }
@@ -137,11 +127,10 @@ impl Config {
     pub fn packs(&self) -> u32 {
         (if self.acg { PACK_ACG } else { 0 }) | (if self.quotes { PACK_QUOTES } else { 0 }) | (if self.it { PACK_IT } else { 0 }) | (if self.meme { PACK_MEME } else { 0 }) | (if self.beauty { PACK_BEAUTY } else { 0 }) | (if self.medical { PACK_MEDICAL } else { 0 }) | (if self.legal { PACK_LEGAL } else { 0 })
     }
-    /// The engine settings of a profile; the platform decides the layout from its keyboard choice.
-    pub fn from_profile(p: &crate::profile::Document, layout: u32) -> Self {
+    /// The engine settings of a profile.
+    pub fn from_profile(p: &crate::profile::Document) -> Self {
         Self {
             model: p.model_id(),
-            layout,
             ranking: p.ranking(None),
             key_scheme: (p.get("profile", "interaction", "windows") == "windows") as u32,
             learning: p.flag("input", "learning", true),
@@ -153,14 +142,12 @@ impl Config {
             meme: p.flag("engine", "meme_pack", true),
             rerank: p.flag("engine", "rerank", true),
             rerank_level: crate::profile::RERANK_LEVELS.iter().position(|l| *l == p.get("engine", "rerank_level", "standard")).unwrap_or(1) as u32,
-            fuzzy: if p.number("input", "keyboard", 0) < 3 { p.fuzzy() } else { p.fuzzy() & 31 },
+            fuzzy: p.fuzzy(),
             abbreviation: p.abbreviation(),
             tone3: p.flag("engine", "tone3_sandhi", true),
             quotes: p.flag("engine", "quote_pack", true),
             medical: p.flag("engine", "medical_pack", true),
             legal: p.flag("engine", "legal_pack", true),
-            shuangpin_scheme: p.number("input", "shuangpin_scheme", 0).min(2),
-            shuangpin_revision: p.get("input", "shuangpin_revision", "0").parse().unwrap_or(0),
             english_writings: p.get("input", "english_writings", "").to_owned(),
         }
     }
@@ -234,9 +221,9 @@ mod pack_tests {
     fn added_packs_default_on_and_keep_personal_opt_outs() {
         for (key, bit) in [("beauty_pack", PACK_BEAUTY), ("meme_pack", PACK_MEME)] {
             let mut profile = crate::profile::Document::parse("[profile]\nschema=9\n").unwrap();
-            assert_ne!(Config::from_profile(&profile, 0).packs() & bit, 0);
+            assert_ne!(Config::from_profile(&profile).packs() & bit, 0);
             profile.set("engine", key, 0);
-            let config = Config::from_profile(&profile, 0);
+            let config = Config::from_profile(&profile);
             assert_eq!(config.packs() & bit, 0);
             assert_eq!(config.packs() & PACK_IT, PACK_IT);
             assert!(crate::profile::REBUILD.contains(&("engine", key)));
@@ -254,9 +241,9 @@ mod pack_tests {
     #[test]
     fn tone3_config_defaults_on_and_preserves_opt_out() {
         let mut profile = crate::profile::Document::parse("[profile]\nschema=9\n").unwrap();
-        assert!(Config::from_profile(&profile, 0).tone3);
+        assert!(Config::from_profile(&profile).tone3);
         profile.set("engine", "tone3_sandhi", 0);
-        let config = Config::from_profile(&profile, 0);
+        let config = Config::from_profile(&profile);
         assert!(!config.tone3);
         let json = serde_json::to_string(&config).unwrap();
         assert!(!serde_json::from_str::<Config>(&json).unwrap().tone3);
@@ -269,26 +256,21 @@ mod pack_tests {
         let mut profile = crate::profile::Document::parse(
             "[profile]\nschema=9\n[engine]\nprediction=0\n[input]\nmixed_input=1\nupstream_english=1\n"
         ).unwrap();
-        assert!(!Config::from_profile(&profile, 0).abbreviation);
+        assert!(!Config::from_profile(&profile).abbreviation);
         assert!(profile.raw_key_mixing());
         profile.set("engine", "abbreviation", 1);
-        let active = Config::from_profile(&profile, 0);
+        let active = Config::from_profile(&profile);
         assert!(active.abbreviation && active.prediction);
         assert!(!profile.raw_key_mixing());
         assert!(profile.flag("input", "mixed_input", false));
-        for keyboard in [3, 4] {
-            profile.set("input", "keyboard", keyboard);
-            assert!(!Config::from_profile(&profile, 0).abbreviation);
-        }
-        profile.set("input", "keyboard", 0);
         profile.set("input", "zhuyin_only", 1);
-        assert!(!Config::from_profile(&profile, 0).abbreviation);
+        assert!(!Config::from_profile(&profile).abbreviation);
         profile.set("input", "zhuyin_only", 0);
         let exported = crate::profile::export_preset(&profile.content(), "縮寫", "").unwrap();
         let imported = crate::profile::import_preset("[profile]\nschema=9\n", &exported).unwrap();
         assert!(crate::profile::Document::parse(&imported).unwrap().abbreviation());
         profile.set("engine", "abbreviation", 0);
-        let inactive = Config::from_profile(&profile, 0);
+        let inactive = Config::from_profile(&profile);
         assert!(!inactive.abbreviation && !inactive.prediction && profile.raw_key_mixing());
         let mut legacy = serde_json::to_value(active).unwrap();
         legacy.as_object_mut().unwrap().remove("abbreviation");

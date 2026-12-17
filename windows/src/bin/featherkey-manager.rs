@@ -87,7 +87,7 @@ fn announce(text: &str, dialog: bool) {
             MessageBoxW(
                 None,
                 PCWSTR(wide(text).as_ptr()),
-                w!("輕羽輸入法"),
+                w!("輕羽注音"),
                 MB_OK | MB_ICONINFORMATION,
             );
         }
@@ -111,16 +111,6 @@ fn run() -> Result<()> {
         if let Err(error)=featherkey_windows::profile::upgrade_file(&profile) {eprintln!("設定檔未改寫成新格式：{error}");}
         if let Err(error)=featherkey_windows::model_store::retire_unsupported(&profile) {eprintln!("未能檢查所選模型：{error}");}
     }
-    let explicit = if let Some(at) = args.iter().position(|value| value == "--keyboard") {
-        Some(match args.get(at + 1).map(String::as_str) {
-            Some("standard") => 1,
-            Some("eten") => 2,
-            Some("both") => 3,
-            _ => return Err("--keyboard 請填 standard、eten 或 both。".into()),
-        })
-    } else {
-        None
-    };
     // Where the setup window downloaded the built-in models the package leaves out, by SHA-256.
     let downloads = match args.iter().position(|value| value == "--models") {
         Some(at) => Some(std::path::PathBuf::from(
@@ -147,15 +137,7 @@ fn run() -> Result<()> {
         .map_or(" --dialog".to_owned(), |name| format!(" --progress {name}"));
     if args.first().is_some_and(|s| s == "--elevate") {
         if args.get(1).is_some_and(|action| action == "install") {
-            let mask = installer::resolve_listed_keyboard(&installer::install_root(), explicit)?;
-            let keyboard = match mask {
-                2 => "eten",
-                3 => "both",
-                _ => "standard",
-            };
-            elevate(&format!(
-                "install --keyboard {keyboard}{forward_downloads}{report}"
-            ))?;
+            elevate(&format!("install{forward_downloads}{report}"))?;
             after_update();
             return Ok(());
         }
@@ -189,7 +171,7 @@ fn run() -> Result<()> {
             .first()
             .is_some_and(|s| s == "install" || s == "uninstall")
     {
-        return Err("請使用 64 位元輕羽輸入法安裝工具。".into());
+        return Err("請使用 64 位元輕羽注音安裝工具。".into());
     }
     match args.first().map(String::as_str) {
         Some("verify-package") => {
@@ -225,20 +207,20 @@ fn run() -> Result<()> {
         Some("profiles") => installer::profiles(args.iter().any(|s|s=="--remove"))?,
         Some("install") => {
             let package=std::env::current_exe()?.parent().unwrap().parent().unwrap().to_owned();
-            let pending = installer::install(&package, &target, explicit, downloads.as_deref())?;
-            announce(&format!("已更新輕羽輸入法，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。"),dialog);
+            let pending = installer::install(&package, &target, downloads.as_deref())?;
+            announce(&format!("已更新輕羽注音，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。"),dialog);
         }
         Some("uninstall") => {
             let delete=args.iter().any(|s|s=="--delete-user-data");let keep=args.iter().any(|s|s=="--keep-user-data");
             if delete&&keep{return Err("請只選一種個人資料處理方式。".into());}
             let policy=if delete{UserData::Delete}else if keep{UserData::Keep}else{UserData::Ask};
             match installer::uninstall(&target,policy)? {
-                Some(0)=>announce("已移除輕羽輸入法、系統註冊與登入自動啟動設定，程式檔案已全部刪除。",dialog),
-                Some(pending)=>announce(&format!("已移除輕羽輸入法、系統註冊與登入自動啟動設定。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後自動刪除。"),dialog),
+                Some(0)=>announce("已移除輕羽注音、系統註冊與登入自動啟動設定，程式檔案已全部刪除。",dialog),
+                Some(pending)=>announce(&format!("已移除輕羽注音、系統註冊與登入自動啟動設定。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後自動刪除。"),dialog),
                 None=>announce("已取消解除安裝，沒有修改任何資料。",dialog),
             }
         }
-        _=>return Err("用法：featherkey-manager [--elevate] install [--keyboard standard|eten|both] [--models 下載資料夾]；models-needed；model-add 下載資料夾；model-remove 模型識別；uninstall [--keep-user-data|--delete-user-data]；可加 --progress 管道；另支援 install-status、verify-package、apply-profile、profiles、refresh-runtime。".into()),
+        _=>return Err("用法：featherkey-manager [--elevate] install [--models 下載資料夾]；models-needed；model-add 下載資料夾；model-remove 模型識別；uninstall [--keep-user-data|--delete-user-data]；可加 --progress 管道；另支援 install-status、verify-package、apply-profile、profiles、refresh-runtime。".into()),
     }
     Ok(())
 }
@@ -266,7 +248,7 @@ fn main() {
                 MessageBoxW(
                     None,
                     PCWSTR(wide(&message).as_ptr()),
-                    w!("輕羽輸入法操作未完成"),
+                    w!("輕羽注音操作未完成"),
                     MB_OK | MB_ICONERROR,
                 );
             }

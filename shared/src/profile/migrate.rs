@@ -232,8 +232,16 @@ impl Document {
         ] {
             self.remove("candidates", key);
         }
-        self.remove("input", "escape_clears");
-        self.remove("input", "smart_zhuyin");
+        for key in [
+            "escape_clears",
+            "smart_zhuyin",
+            "keyboard",
+            "shuangpin_scheme",
+            "shuangpin_revision",
+            "pinyin_space_converts",
+        ] {
+            self.remove("input", key);
+        }
     }
 }
 /// Switches of schema 10 and earlier that upstream's key schemes replaced.
@@ -277,3 +285,37 @@ const PLAIN_KEYS: [(char, &str); 6] = [
     ('=', "equal"),
     ('`', "backquote"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::Document;
+    #[test]
+    fn migration_drops_retired_layout_settings_without_disturbing_other_settings() {
+        let old = "[profile]\nschema=13\ninteraction=windows\n[input]\nkeyboard=5\nshuangpin_scheme=2\nshuangpin_revision=7\npinyin_space_converts=1\nlearning=0\ndictionary=custom.tsv\n[appearance]\nfont_size=20\n";
+        let mut doc = Document::parse(old).unwrap();
+        doc.migrate();
+        for key in [
+            "keyboard",
+            "shuangpin_scheme",
+            "shuangpin_revision",
+            "pinyin_space_converts",
+        ] {
+            assert!(
+                !doc.0["input"].contains_key(key),
+                "retired input.{key} should be removed"
+            );
+        }
+        assert!(!doc.flag("input", "learning", true));
+        assert_eq!(doc.get("input", "dictionary", ""), "custom.tsv");
+        assert_eq!(doc.number("appearance", "font_size", 0), 20);
+        let serialized = doc.content();
+        for key in [
+            "\nkeyboard=",
+            "\nshuangpin_scheme=",
+            "\nshuangpin_revision=",
+            "\npinyin_space_converts=",
+        ] {
+            assert!(!serialized.contains(key), "{key}");
+        }
+    }
+}

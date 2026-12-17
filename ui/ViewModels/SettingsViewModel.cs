@@ -33,7 +33,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool InitialChinese { get; set; }
     [ObservableProperty] public partial bool InitialFullWidth { get; set; }
     [ObservableProperty] public partial bool CapsLockEnglish { get; set; }
-    [ObservableProperty] public partial bool PinyinSpaceConverts { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadingItemShown)), NotifyPropertyChangedFor(nameof(CanChooseReadingItem))] public partial bool SpaceInputsZhuyin { get; set; }
     /// Literal space output always offers the reading (`make_candidates_with`); the stored choice survives for when it is turned back on.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadingItemShown))] public partial bool ReadingItem { get; set; }
@@ -43,14 +42,12 @@ public partial class SettingsViewModel : ObservableObject
     private TextOutput textOutput;
     public int OutputMode
     {
-        get => (int)(!IsZhuyin && ZhuyinOnly ? TextOutput.Default : textOutput);
+        get => (int)textOutput;
         set
         {
-            // The binding also reports the default displayed while a saved Zhuyin mode is unavailable.
             if (value != OutputMode) SetTextOutput((TextOutput)value);
         }
     }
-    public int DisabledOutputMode => IsZhuyin ? -1 : (int)TextOutput.Zhuyin;
     public bool ZhuyinOnly => textOutput == TextOutput.Zhuyin;
 
     private void SetTextOutput(TextOutput value)
@@ -105,8 +102,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool FuzzyAdjacent { get; set; }
     [ObservableProperty] public partial bool FuzzyOneSym { get; set; }
     [ObservableProperty] public partial bool Abbreviation { get; set; }
-    public bool AbbreviationEnabled => IsZhuyin && !ZhuyinOnly && Abbreviation;
-    public bool CanUseEnglishMixing => (IsZhuyin || IsShuangpin) && !AbbreviationEnabled;
+    public bool AbbreviationEnabled => !ZhuyinOnly && Abbreviation;
+    public bool CanUseEnglishMixing => !AbbreviationEnabled;
     partial void OnAbbreviationChanged(bool value) => NotifyAbbreviation();
     private void NotifyAbbreviation()
     {
@@ -119,8 +116,6 @@ public partial class SettingsViewModel : ObservableObject
         NotifyReadingPanel();
     }
     [ObservableProperty] public partial bool Tone3Sandhi { get; set; }
-    /// Adjacent keys only exist for the standard layout (upstream fuzzy-input section 2.2).
-    public bool SupportsFuzzyAdjacent => Keyboard is 0 or 1;
     [ObservableProperty] public partial bool EnglishKeyOrder { get; set; }
     [ObservableProperty] public partial bool PunctuationKeepsReading { get; set; }
     [ObservableProperty] public partial int PunctuationLayout { get; set; }
@@ -141,52 +136,19 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool EnglishOverwrite { get; set; }
     [ObservableProperty] public partial bool EnglishReversalGuard { get; set; }
     [ObservableProperty] public partial bool RawPreedit { get; set; }
-    [ObservableProperty] public partial int ShuangpinScheme { get; set; }
-    [ObservableProperty] public partial string ShuangpinRevision { get; set; } = "0";
-    private bool pendingDeleteCustomShuangpin;
-    public bool IsShuangpin => Keyboard == 5;
-    public bool HasCustomShuangpin => !pendingDeleteCustomShuangpin && CustomShuangpinExists;
-    internal static bool CustomShuangpinExists => File.Exists(CustomShuangpinPath);
-    public static string CustomShuangpinPath => Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, "shuangpin-custom.bin");
-    public void ImportShuangpin(byte[] bytes)
-    {
-        if (bytes.Length == 0 || bytes.Length > 65536) throw new InvalidDataException("雙拼方案檔須在 1 至 65,536 位元組以內。");
-        if (Interop.Native.sj_validate_shuangpin(bytes, (nuint)bytes.Length) != 0) throw new InvalidDataException("雙拼方案格式不符，請使用唯音、Fcitx5、Rime 或善解 JSON 檔。");
-        Directory.CreateDirectory(Path.GetDirectoryName(CustomShuangpinPath)!);
-        File.WriteAllBytes(CustomShuangpinPath, bytes);
-        pendingDeleteCustomShuangpin = false;
-        ShuangpinScheme = 2;
-        ShuangpinRevision = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
-        OnPropertyChanged(nameof(HasCustomShuangpin));
-        HasChanges = true;
-        Status = "已匯入自訂雙拼方案，按儲存後套用。";
-    }
-    public void ClearCustomShuangpin()
-    {
-        if (!HasCustomShuangpin) return;
-        pendingDeleteCustomShuangpin = true;
-        if (ShuangpinScheme == 2) ShuangpinScheme = 0;
-        ShuangpinRevision = "0";
-        OnPropertyChanged(nameof(HasCustomShuangpin));
-        HasChanges = true;
-        Status = "已標記移除自訂雙拼方案，按儲存後刪除檔案並套用。";
-    }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial bool EnterToCursor { get; set; }
-    /// Mirrors `Document::upstream_english` in shared/src/profile.rs: Standard Zhuyin and Double Pinyin.
-    public bool SupportsUpstreamEnglish => (Keyboard < 2 && !AbbreviationEnabled) || IsShuangpin;
-    /// Raw-key mixing is a Zhuyin mode; on Double Pinyin a stored raw-key choice runs as upstream English.
-    public bool SupportsRawKeyMixing => IsZhuyin;
-    /// The judgement switches and the raw preedit apply to Standard Zhuyin only, as upstream scopes them.
-    public bool UsesZhuyinUpstreamEnglish => Keyboard < 2 && !AbbreviationEnabled && MixedMode == 2;
+    /// Mirrors `Document::upstream_english` in shared/src/profile.rs.
+    public bool SupportsUpstreamEnglish => !AbbreviationEnabled;
+    public bool UsesZhuyinUpstreamEnglish => !AbbreviationEnabled && MixedMode == 2;
     partial void OnMixedModeChanged(int value) { OnPropertyChanged(nameof(UsesZhuyinUpstreamEnglish)); NotifyReadingPanel(); }
     /// Display name of the mode stored as `[input] mixed_input`; change it here and every settings text follows.
     public const string RawKeyMixingName = "原鍵混打";
     public string RawKeyMixingLabel => RawKeyMixingName;
-    public string MixedModeNote => $"{RawKeyMixingName}：按鍵排不成合法注音就當英文，組字區先顯示英文按鍵並提示注音，輸入聲調後轉成中文，Enter 保留英文；一定會開啟組字面板。自動判斷：注音不可能是想打的字時（重複打同一個位置、按空白或聲調後音節不存在）整段變回原本的按鍵當英文，馬上按 Esc 可變回注音；ai、up 這類也是注音的字，按 ↓ 從候選最後兩項選英文。自動判斷下 Shift＋字母可開始英文組字段；自動判斷支援標準注音與雙拼，雙拼另可直接打 cpvi 得到 CP值，選{RawKeyMixingName}時也改用自動判斷。倚天可使用{RawKeyMixingName}；跟隨配置時依實際鍵盤生效。使用自動判斷時，數字列的鍵也會打出數字（例如 2026年、3.14），由前文判斷是數字還是注音。";
+    public string MixedModeNote => $"{RawKeyMixingName}：按鍵排不成合法注音就當英文，組字區先顯示英文按鍵並提示注音，輸入聲調後轉成中文，Enter 保留英文；一定會開啟組字面板。自動判斷：注音不可能是想打的字時（重複打同一個位置、按空白或聲調後音節不存在）整段變回原本的按鍵當英文，馬上按 Esc 可變回注音；ai、up 這類也是注音的字，按 ↓ 從候選最後兩項選英文。自動判斷下 Shift＋字母可開始英文組字段，數字列的鍵也會打出數字（例如 2026年、3.14），由前文判斷是數字還是注音。";
     public string MixedToleranceHelp => $"只修正{RawKeyMixingName}的相鄰重複鍵；自動判斷的英文段保持原樣。預設關閉，原始按鍵可由候選選回。";
     public string MixedEnglishWritingHelp => $"只在{RawKeyMixingName}生效：套用英文正式拼寫表（如 ChatGPT、macOS、Claude Code），保留{RawKeyMixingName}判斷、容錯與刻意輸入的大小寫。預設開啟。";
     /// The mode needs the panel for its Zhuyin hint (`Document::reading_panel`). The stored choice survives, so leaving the mode restores it.
-    public bool UsesRawKeyMixing => IsZhuyin && !AbbreviationEnabled && MixedMode == 1;
+    public bool UsesRawKeyMixing => !AbbreviationEnabled && MixedMode == 1;
     public bool CanChooseReadingPanel => !UsesRawKeyMixing;
     public bool ReadingPanelShown { get => ReadingPanel || UsesRawKeyMixing; set { if (!UsesRawKeyMixing) ReadingPanel = value; } }
     public string ReadingPanelHelp => (UsesRawKeyMixing ? $"「{RawKeyMixingName}」要靠這個面板顯示注音提示，選用時固定開啟。" : "預設關閉，組字只顯示在 App 內，沒有候選時不顯示面板；可依需要開啟。")
@@ -197,32 +159,16 @@ public partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ReadingPanelShown)); OnPropertyChanged(nameof(ReadingPanelHelp));
     }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadingPanelShown))] public partial bool ReadingPanel { get; set; }
-    partial void OnKeyboardChanged(int value)
-    {
-        NotifyAbbreviation();
-        RefreshHalfPunctKeys();
-    }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsZhuyin)), NotifyPropertyChangedFor(nameof(IsShuangpin)), NotifyPropertyChangedFor(nameof(DisabledOutputMode)), NotifyPropertyChangedFor(nameof(OutputMode)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(SupportsUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsRawKeyMixing)), NotifyPropertyChangedFor(nameof(UsesZhuyinUpstreamEnglish)), NotifyPropertyChangedFor(nameof(SupportsFuzzyAdjacent)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor)), NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial int Keyboard { get; set; }
-    public bool IsZhuyin => Keyboard < 3;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool StandardInstalled { get; set; } = true;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEtenKeyboard))] public partial bool EtenInstalled { get; set; } = true;
-    public bool IsEtenKeyboard => Keyboard == 2 || (Keyboard == 0 && !StandardInstalled && EtenInstalled);
-    [ObservableProperty] public partial string InstalledKeyboardHelp { get; set; } = "";
     [ObservableProperty] public partial bool SymbolKeyboard { get; set; }
     internal const int HalfPunctDefaultMask = 0x006099FF;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct))] public partial bool HalfPunct { get; set; }
-    public bool CanUseHalfPunct => IsZhuyin && UpstreamKeys;
+    public bool CanUseHalfPunct => UpstreamKeys;
     public bool CanCustomizeHalfPunct => CanUseHalfPunct && HalfPunct;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor))]
     public partial bool WindowsCustomPunct { get; set; }
     [ObservableProperty] public partial int WindowsFullPunctMask { get; set; }
-    public bool ShowWindowsSymbolWidthEditor => MicrosoftKeys && IsZhuyin && WindowsCustomPunct;
+    public bool ShowWindowsSymbolWidthEditor => MicrosoftKeys && WindowsCustomPunct;
     public Models.PunctuationKey[] HalfPunctKeys { get; } = Models.PunctuationKey.HalfWidthRow();
-    private void RefreshHalfPunctKeys()
-    {
-        foreach (int bit in new[] { 22, 26 })
-            HalfPunctKeys[bit].Available = Models.PunctuationKey.AvailableForLayout(bit, IsEtenKeyboard);
-    }
     [ObservableProperty] public partial bool StandaloneTones { get; set; }
     [ObservableProperty] public partial bool CtrlBackslash { get; set; }
     [ObservableProperty] public partial bool ForgetCandidate { get; set; }

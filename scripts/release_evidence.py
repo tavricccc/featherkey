@@ -102,7 +102,7 @@ def environment():
         'ImageOS', 'ImageVersion', 'PROCESSOR_IDENTIFIER', 'NUMBER_OF_PROCESSORS',
         'RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'RUST_TEST_THREADS', 'TZ', 'LANG')}
     test_env=('SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS','SHANJIE_CORE_LOCAL','SHANJIE_TEST_FAULT',
-              'SHANJIE_TEST_FAULT_OP','SHANJIE_TEST_FAULT_SEQUENCE','SHANJIE_TEST_PINYIN','SHANJIE_TEST_ETEN')
+              'SHANJIE_TEST_FAULT_OP','SHANJIE_TEST_FAULT_SEQUENCE')
     identity.update(os=platform.version(), machine=platform.machine(), workspace=str(pathlib.Path.cwd().resolve()),
                     logical_processors=os.cpu_count(), test_environment={k:os.environ.get(k) for k in test_env})
     identity['python_sha256']=sha256(pathlib.Path(sys.executable).read_bytes())

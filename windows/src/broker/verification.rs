@@ -145,12 +145,12 @@ pub fn prediction_worker(data: &Path, route: &str) {
     };
     let mut cases = 0;
     let mut drop_ms = Vec::new();
-    for layout in [Layout::Standard, Layout::Eten] {
-        for ranking in 0..2 {
-            for raw in [false, true] {
-                for right in [false, true] {
-                    let cfg = Config { layout: if layout == Layout::Eten { 1 } else { 0 }, ranking,
-                        prediction: true, rerank: false, key_scheme: right as u32, learning: false, fuzzy: if raw { 32 } else { 0 }, ..Config::default() };
+    let layout = Layout::Standard;
+    for ranking in 0..2 {
+        for raw in [false, true] {
+            for right in [false, true] {
+                let cfg = Config { ranking,
+                    prediction: true, rerank: false, key_scheme: right as u32, learning: false, fuzzy: if raw { 32 } else { 0 }, ..Config::default() };
                     let mut sync = Engine::open(data, &cfg).unwrap();
                     let mut background = Engine::open(data, &cfg).unwrap();
                     background.perform(Op::PredictionAsync(true)).unwrap();
@@ -205,10 +205,10 @@ pub fn prediction_worker(data: &Path, route: &str) {
                         };
                         last = background.perform(adjusted).unwrap();
                         assert_eq!(normalized(last.clone()), normalized(reference[index].clone()),
-                            "composition mismatch {route} layout={} ranking={ranking} raw={raw} right={right} step={index}", cfg.layout);
+                            "composition mismatch {route} ranking={ranking} raw={raw} right={right} step={index}");
                         if !last.prediction_pending && !matches!(op, Op::Options(_) | Op::English(_) | Op::Mixed(_) | Op::Privacy(_)) {
                             assert_eq!(serde_json::to_value(&last).unwrap(), serde_json::to_value(&reference[index]).unwrap(),
-                                "completed row mismatch {route} layout={} ranking={ranking} raw={raw} right={right} step={index}", cfg.layout);
+                                "completed row mismatch {route} ranking={ranking} raw={raw} right={right} step={index}");
                         }
                     }
                     let done = drain(&mut background, last);
@@ -228,7 +228,6 @@ pub fn prediction_worker(data: &Path, route: &str) {
                 }
             }
         }
-    }
     let drain_rerank = |e: &mut Engine, mut state: Snapshot| {
         let deadline = Instant::now() + Duration::from_secs(15);
         while state.rerank {

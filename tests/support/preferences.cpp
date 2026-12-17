@@ -8,7 +8,7 @@ Preferences loadPreferences() {
     auto flag=[&read](const char* s,const char* k,bool v){return read(s,k,v?"1":"0")=="1";};
     out.windowsKeys=read("profile","interaction","windows")=="windows";
     out.ranking=read("engine","ranking","chat")=="formal"?1:0;
-    out.shiftSide=number("shortcuts","shift_side",0);out.keyboard=number("input","keyboard",0);
+    out.shiftSide=number("shortcuts","shift_side",0);
     out.theme=number("appearance","theme",0);out.fontSize=number("appearance","font_size",18);
     out.dictionary=shanjie::wide(read("input","dictionary","dictionary.tsv").c_str());
     out.verticalCandidates=read("candidates","layout","vertical")=="vertical";
@@ -17,7 +17,6 @@ Preferences loadPreferences() {
     FLAG(widthToggle,"shortcuts","shift_space_toggle");FLAG(ctrlPunctuation,"shortcuts","ctrl_punctuation");
     FLAG(prediction,"engine","prediction");FLAG(demote,"engine","demote");FLAG(useContext,"input","context");
     FLAG(initialChinese,"input","chinese");FLAG(initialFullWidth,"input","full_width");FLAG(capsLockEnglish,"input","caps_lock_english");
-    FLAG(pinyinSpaceConverts,"input","pinyin_space_converts");
     FLAG(backquoteSymbols,"shortcuts","backquote_symbols");FLAG(codeInput,"shortcuts","code_input");
     FLAG(learning,"input","learning");FLAG(associations,"input","associations");FLAG(alphanumeric,"input","alphanumeric");
     FLAG(symbolKeyboard,"shortcuts","symbol_keyboard");

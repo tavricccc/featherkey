@@ -6,19 +6,8 @@ use shanjie_shell::profile::{Document, MixingChoice, TextOutput, CHAT_APPS};
 const ID_STATUS_LEARNING_PAUSED: u32 = 201;
 const ID_STATUS_CANNOT_SAVE: u32 = 203;
 const ID_OUTPUT_BASE: u32 = 120;
-const ID_KEYBOARD_BASE: u32 = 130;
 const ID_MIXING_BASE: u32 = 140;
 
-/// `[input] keyboard` values in the settings page's order, with its labels.
-pub const KEYBOARD_MENU: [&str; 7] = [
-    "跟隨已安裝的 Windows 配置",
-    "標準注音",
-    "倚天注音",
-    "漢語拼音",
-    "臺灣拼音（通用拼音）",
-    "雙拼",
-    "漢語拼音（無聲調連打）",
-];
 const OUTPUTS: [(TextOutput, &str); 3] = [
     (TextOutput::Default, "預設"),
     (TextOutput::Zhuyin, "純注音輸出"),
@@ -45,7 +34,6 @@ pub enum MenuCmd {
     ToggleRootForward,
     ToggleRootReverse,
     Output(TextOutput),
-    Keyboard(u32),
     Mixing(MixingChoice),
 }
 
@@ -66,7 +54,6 @@ impl MenuCmd {
             Self::Output(output) => {
                 ID_OUTPUT_BASE + OUTPUTS.iter().position(|(o, _)| *o == output).unwrap_or(0) as u32
             }
-            Self::Keyboard(keyboard) => ID_KEYBOARD_BASE + keyboard,
             Self::Mixing(choice) => {
                 ID_MIXING_BASE + MIXINGS.iter().position(|(c, _)| *c == choice).unwrap_or(0) as u32
             }
@@ -89,11 +76,6 @@ impl MenuCmd {
             _ if (ID_OUTPUT_BASE..ID_OUTPUT_BASE + 3).contains(&id) => {
                 Self::Output(OUTPUTS[(id - ID_OUTPUT_BASE) as usize].0)
             }
-            _ if (ID_KEYBOARD_BASE..ID_KEYBOARD_BASE + KEYBOARD_MENU.len() as u32)
-                .contains(&id) =>
-            {
-                Self::Keyboard(id - ID_KEYBOARD_BASE)
-            }
             _ if (ID_MIXING_BASE..ID_MIXING_BASE + 3).contains(&id) => {
                 Self::Mixing(MIXINGS[(id - ID_MIXING_BASE) as usize].0)
             }
@@ -109,7 +91,6 @@ impl MenuCmd {
                 | Self::ToggleRootForward
                 | Self::ToggleRootReverse
                 | Self::Output(_)
-                | Self::Keyboard(_)
                 | Self::Mixing(_)
         )
     }
@@ -133,8 +114,6 @@ pub struct MenuInputs {
     pub learning_unavailable: bool,
     pub can_edit_profile: bool,
     pub can_open_settings: bool,
-    /// `installation::available()`: bit 0 Standard, bit 1 Eten.
-    pub installed_keyboards: u32,
 }
 
 /// One entry in the taskbar mode icon shortcut menu.
@@ -211,11 +190,6 @@ fn push_mode_items(items: &mut Vec<MenuEntry>, inp: &MenuInputs) {
     items.push(MenuEntry::Separator);
 }
 
-/// A keyboard the settings page would accept: Standard and Eten need their TSF profile installed.
-fn keyboard_installed(keyboard: u32, installed: u32) -> bool {
-    crate::installation::keyboard(keyboard, installed) == keyboard
-}
-
 fn push_choice_submenus(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
     let edit = inp.can_edit_profile;
     let output = doc.text_output();
@@ -224,32 +198,7 @@ fn push_choice_submenus(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuIn
         enabled: edit,
         items: OUTPUTS
             .iter()
-            .map(|&(o, label)| {
-                item(
-                    MenuCmd::Output(o).id(),
-                    label,
-                    o == output,
-                    true,
-                    doc.text_output_available(o),
-                )
-            })
-            .collect(),
-    });
-    let keyboard = doc.number("input", "keyboard", 0);
-    items.push(MenuEntry::Submenu {
-        label: "鍵盤配置",
-        enabled: edit,
-        items: (0..KEYBOARD_MENU.len() as u32)
-            .map(|k| {
-                let label = KEYBOARD_MENU[k as usize];
-                item(
-                    MenuCmd::Keyboard(k).id(),
-                    label,
-                    k == keyboard,
-                    true,
-                    keyboard_installed(k, inp.installed_keyboards),
-                )
-            })
+            .map(|&(o, label)| item(MenuCmd::Output(o).id(), label, o == output, true, true))
             .collect(),
     });
     let mixing = doc.mixing_choice();
@@ -329,7 +278,7 @@ fn push_actions(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
     ));
     items.push(item(
         MenuCmd::OpenSettings.id(),
-        "輕羽輸入法設定…",
+        "輕羽注音設定…",
         false,
         false,
         inp.can_open_settings,
@@ -404,12 +353,7 @@ fn toggle(doc: &mut Document, section: &str, key: &str) -> bool {
 
 /// Applies a persistent profile-editing menu command to `doc`.
 /// Enforces the same preconditions as `build_menu_spec`; returns `true` iff `doc` was modified.
-pub fn apply_profile_cmd(
-    doc: &mut Document,
-    cmd: MenuCmd,
-    app_name: Option<&str>,
-    installed: u32,
-) -> bool {
+pub fn apply_profile_cmd(doc: &mut Document, cmd: MenuCmd, app_name: Option<&str>) -> bool {
     match cmd {
         MenuCmd::ToggleThisAppChat => {
             if doc.get("engine", "ranking", "auto") != "auto" {
@@ -420,19 +364,10 @@ pub fn apply_profile_cmd(
         MenuCmd::ToggleRootForward => toggle(doc, "input", "root_lookup_forward"),
         MenuCmd::ToggleRootReverse => toggle(doc, "input", "root_lookup_reverse"),
         MenuCmd::Output(output) => {
-            if !doc.text_output_available(output) || doc.text_output() == output {
+            if doc.text_output() == output {
                 return false;
             }
             doc.set_text_output(output);
-            true
-        }
-        MenuCmd::Keyboard(keyboard) => {
-            if !keyboard_installed(keyboard, installed)
-                || doc.number("input", "keyboard", 0) == keyboard
-            {
-                return false;
-            }
-            doc.set("input", "keyboard", keyboard);
             true
         }
         MenuCmd::Mixing(choice) => {

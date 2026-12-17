@@ -1,6 +1,6 @@
 //! Process-local warm core. No TSF/COM objects cross threads.
 use super::service::{option_operations, Data};
-use crate::{broker::Op, engine::{BuildSource, Engine}, input::Pinyin, profile::Document};
+use crate::{broker::Op, engine::{BuildSource, Engine}, profile::Document};
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
@@ -23,40 +23,30 @@ use windows::{
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Config {
     data: PathBuf,
-    keyboard: u32,
     // A replaced package under the same id must not reuse the spare engine.
     model_revision: String,
     engine: crate::broker::Config,
 }
 impl Config {
-    pub fn new(data: &Path, p: &Document, profile_layout: u32) -> Self {
-        let available = crate::installation::available();
-        let keyboard = crate::installation::keyboard(p.number("input", "keyboard", 0), available);
-        let layout = crate::installation::layout(keyboard, profile_layout, available);
+    pub fn new(data: &Path, p: &Document) -> Self {
         Self {
             data: data.to_owned(),
-            keyboard,
             model_revision: p.get("engine", "model_revision", "").into(),
-            engine: crate::broker::Config { ranking: p.ranking(program().as_deref()), ..crate::broker::Config::from_profile(p, layout) },
+            engine: crate::broker::Config { ranking: p.ranking(program().as_deref()), ..crate::broker::Config::from_profile(p) },
         }
     }
-    fn load(&self, source: Option<BuildSource>) -> Option<(Engine, Pinyin)> {
+    fn load(&self, source: Option<BuildSource>) -> Option<Engine> {
         let mut engine = Engine::open_reusing(&self.data, &self.engine, source)?;
         if std::env::var("SHANJIE_TEST_PROFILE").as_deref() == Ok("1")
             && std::env::var("SHANJIE_TEST_PRED_ASYNC").as_deref() == Ok("1")
         { engine.perform(Op::PredictionAsync(true))?; }
-        let pinyin = if matches!(self.keyboard, 3 | 4) {
-            Pinyin::load(&self.data, self.keyboard == 4).ok()?
-        } else {
-            Pinyin::default()
-        };
-        Some((engine, pinyin))
+        Some(engine)
     }
 }
 
 enum Load {
-    Loading(mpsc::Receiver<Option<(Engine, Pinyin)>>),
-    Ready(Engine, Pinyin),
+    Loading(mpsc::Receiver<Option<Engine>>),
+    Ready(Box<Engine>),
 }
 pub(super) struct Pending {
     config: Config,
@@ -106,7 +96,7 @@ pub(super) fn prepare(config: Config) -> Result<Pending> {
     }
     spawn(config, |input| input.load(None))
 }
-fn spawn(config: Config, load: impl FnOnce(Config) -> Option<(Engine, Pinyin)> + Send + 'static) -> Result<Pending> {
+fn spawn(config: Config, load: impl FnOnce(Config) -> Option<Engine> + Send + 'static) -> Result<Pending> {
     let (sender, receiver) = mpsc::channel();
     let input = config.clone();
     LOADS.fetch_add(1, Ordering::Release);
@@ -127,9 +117,9 @@ impl Pending {
     pub fn matches(&self, config: &Config) -> bool {
         &self.config == config
     }
-    pub fn take(self) -> Option<(Engine, Pinyin)> {
+    pub fn take(self) -> Option<Engine> {
         let result = match self.load {
-            Load::Ready(engine, pinyin) => Some((engine, pinyin)),
+            Load::Ready(engine) => Some(*engine),
             Load::Loading(receiver) => receiver.recv().ok().flatten(),
         };
         if result.is_none() {
@@ -142,13 +132,12 @@ impl Pending {
         if let Some(previous) = previous { retire(previous); }
     }
 }
-pub(super) fn park(config: Config, mut engine: Engine, mut pinyin: Pinyin) {
+pub(super) fn park(config: Config, mut engine: Engine) {
     // A new TSF service must not inherit uncommitted text or prediction state.
     engine.reset(true);
-    pinyin.clear();
     Pending {
         config,
-        load: Load::Ready(engine, pinyin),
+        load: Load::Ready(Box::new(engine)),
     }
     .park();
 }
@@ -183,7 +172,7 @@ pub(super) struct Rebuild {
     generation: u64,
     desired: Option<Document>,
     building: Option<(u64, Pending)>,
-    ready: Option<(Engine, Pinyin)>,
+    ready: Option<Engine>,
 }
 impl Rebuild {
     pub fn desired(&self) -> Option<&Document> {
@@ -195,7 +184,7 @@ impl Rebuild {
         }
         self.generation += 1;
         self.desired = desired;
-        if let Some((engine, _)) = self.ready.take() { retire(engine); }
+        if let Some(engine) = self.ready.take() { retire(engine); }
     }
 
     pub fn reset(&mut self) {
@@ -229,7 +218,7 @@ impl Data {
                         slot.desired = None;
                         crate::bridge::failure("無法套用輸入法設定，已保留目前的引擎。");
                     }
-                } else if let Some((engine, _)) = result {
+                } else if let Some(engine) = result {
                     retire(engine);
                 }
             }
@@ -239,17 +228,17 @@ impl Data {
                 let (config, source) = {
                     let state = self.state.borrow();
                     let old = state.core_config();
-                    let config = Config::new(&state.data, &prefs, state.profile_layout);
+                    let config = Config::new(&state.data, &prefs);
                     // A changed package under the same ID must load from disk.
                     let source = (old.engine.model == config.engine.model && old.model_revision == config.model_revision)
                         .then(|| state.engine.build_source()).flatten();
                     (config, source)
                 };
                 match spawn(config, move |input| {
-                    let (mut engine, pinyin) = input.load(source)?;
+                    let mut engine = input.load(source)?;
                     for op in option_operations(&prefs) { engine.perform(op)?; }
                     engine.perform(Op::Demote(prefs.flag("engine", "demote", true)))?;
-                    Some((engine, pinyin))
+                    Some(engine)
                 }) {
                     Ok(build) => slot.building = Some((slot.generation, build)),
                     Err(error) => {
@@ -267,8 +256,7 @@ impl Data {
         let can_swap = slot.ready.is_some() && input_ready
             && self.profile_update.borrow().is_none() && {
                 let s = self.state.borrow();
-                s.composition.is_none() && s.snapshot.preedit.is_empty()
-                    && s.pinyin.pending.is_empty() && s.special.mode == 0
+                s.composition.is_none() && s.snapshot.preedit.is_empty() && s.special.mode == 0
             };
         let swap = if can_swap { slot.desired.take().zip(slot.ready.take()) } else { None };
         if let Some(watcher) = self.state.borrow().watcher.as_ref() {

@@ -9,7 +9,7 @@ struct WinFrame {
 };
 extern "C" {
 void sj_frame_free(WinFrame*);
-void* sj_engine_new(const char*,unsigned,unsigned,unsigned,const char*); void sj_engine_free(void*);
+void* sj_engine_new(const char*,unsigned,unsigned,const char*); void sj_engine_free(void*);
 WinFrame* sj_engine_action(void*,unsigned,ShanjieKey,unsigned,const char*);
 void sj_engine_context(void*,const char*); bool sj_engine_options(void*,unsigned);
 bool sj_translate(size_t,intptr_t,ShanjieKey*);
@@ -22,10 +22,6 @@ void* sj_associated_new(); void sj_associated_free(void*); bool sj_associated_ac
 void sj_associated_clear(void*); void sj_associated_open(void*,const WinFrame*,const WinFrame*);
 WinFrame* sj_associated_view(const void*); bool sj_associated_handles(const void*,ShanjieKey);
 WinFrame* sj_associated_key(void*,ShanjieKey); WinFrame* sj_associated_pick(void*,unsigned);
-void* sj_pinyin_new(); void sj_pinyin_free(void*); bool sj_pinyin_load(void*,const char*,bool);
-bool sj_pinyin_enabled(const void*); bool sj_pinyin_active(const void*);
-bool sj_pinyin_handles(const void*,ShanjieKey); void sj_pinyin_clear(void*);
-WinFrame* sj_pinyin_key(void*,ShanjieKey,void*,const WinFrame*,bool,bool);
 void* sj_host_new(intptr_t); void sj_host_free(void*);
 void sj_host_publish(void*,const WinFrame*,unsigned,unsigned,bool,RECT,bool);void sj_host_hide(void*);
 bool sj_host_shown(const void*); intptr_t sj_host_window(const void*); int sj_host_sequence(const void*);

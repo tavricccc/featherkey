@@ -15,12 +15,10 @@ struct Preferences {
     bool initialFullWidth = false;
     unsigned shiftSide = 0; // 0: both, 1: left, 2: right.
     bool capsLockEnglish = false;
-    bool pinyinSpaceConverts = false;
     bool backquoteSymbols = false;
     bool codeInput = true;
     bool learning = true;
     bool associations = false;
-    unsigned keyboard = 0; // Profile / Standard / Eten / Hanyu / Taiwan.
     bool alphanumeric = true;
     bool symbolKeyboard = true;
     bool standaloneTones = false;

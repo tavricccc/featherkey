@@ -12,7 +12,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             source, output = root / 'source tree', root / 'restored tree'
-            paths = ['dist/setup/安裝輕羽輸入法.exe', 'dist/ui/語系 file.dll',
+            paths = ['dist/setup/安裝輕羽注音.exe', 'dist/ui/語系 file.dll',
                      'dist/data/models/builtin/model', 'native/x64/featherkey_windows.lib',
                      'build/parallel/build-x64.json']
             expected = {}
@@ -424,16 +424,17 @@ class ReleaseTests(unittest.TestCase):
         before_sha, head_sha = 'c' * 40, 'e' * 40
         repo = self.folder / 'same-version-product-change'
         self._write_repo_version_tree(repo, '0.16.1-beta.1')
-        self.api.release = dict(draft=False, id=150, tag_name='v0.16.1-beta.1', body='published')
         self.api.set_commit_files(before_sha, '0.16.1-beta.1', extra_cargo='old-feature = []\n')
-        def no_ci_or_tree_lookup(path):
-            if path.startswith(('/actions/', '/git/trees/', '/commits/')):
-                return AssertionError(f'unexpected post-merge verification lookup: {path}')
-            return None
-        self.api.fail_get = no_ci_or_tree_lookup
-        outputs, _ = self._run_plan_cli(repo, head_sha, ['--event-name', 'push', '--before', before_sha])
-        self.assertEqual((outputs['run_release'], outputs['run_full_tests'], outputs['publish'], outputs['reason']),
-                         ('false', 'false', 'false', 'existing_published_tag_no_release_needed'))
+        self.api.fail_get = lambda path: (AssertionError(f'unexpected post-merge verification lookup: {path}')
+                                          if path.startswith(('/actions/', '/git/trees/', '/commits/')) else None)
+        published = dict(draft=False, id=150, tag_name='v0.16.1-beta.1', body='published')
+        draft = dict(published, id=151, draft=True, target_commitish=head_sha, body=r.marker({'sha': head_sha}))
+        # Without a Release, or with a draft of this commit, the merge must not publish the version either.
+        for self.api.release, reason in ((published, 'existing_published_tag_no_release_needed'),
+                                         (None, 'unpublished_version_unchanged'), (draft, 'unpublished_version_unchanged')):
+            outputs, _ = self._run_plan_cli(repo, head_sha, ['--event-name', 'push', '--before', before_sha])
+            self.assertEqual((outputs['run_release'], outputs['run_full_tests'], outputs['publish'], outputs['reason']),
+                             ('false', 'false', 'false', reason))
         self.assertEqual(self.api.writes, [])
     def test_ci_skips_documentation_only_pull_requests(self):
         workflow = (r.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
@@ -576,17 +577,14 @@ class ReleaseTests(unittest.TestCase):
         self.api.set_commit_files(before,'0.16.0-beta.1')
         decision=r.plan_release(self.api,self.config,event_name='push',before=before)
         self.assertEqual((decision['run_release'],decision['run_full_tests'],decision['publish']),(True,True,False))
-    def test_new_version_with_unreadable_before_keeps_full_release_without_reuse(self):
-        head='6'*40
-        config=dict(self.config,sha=head)
-        self.api.set_merged_pr(head,'7'*40,base_sha='e'*40)
-        for label,before in [('missing_404','d'*40),('zero_sha','0'*40)]:
-            with self.subTest(case=label):
-                decision=r.plan_release(self.api,config,event_name='push',before=before)
-                self.assertEqual((decision['run_release'],decision['run_full_tests'],decision['publish'],decision['reason']),
-                                 (True,True,True,'new_release_required'))
-                self.assertNotIn('reuse_source_commit',decision)
-                self.assertIn('before_commit_unavailable',decision['reuse_detail'])
+    def test_push_with_unreadable_before_never_publishes(self):
+        self.api.set_merged_pr(self.config['sha'],'7'*40,base_sha='e'*40)
+        draft=dict(id=7,draft=True,tag_name=self.config['tag'],target_commitish=self.config['sha'],body=r.marker(self.config))
+        for before,self.api.release in [('d'*40,None),('0'*40,None),('d'*40,draft)]:
+            with self.subTest(before=before,release=self.api.release):
+                decision=r.plan_release(self.api,self.config,event_name='push',before=before)
+                self.assertEqual((decision['run_full_tests'],decision['publish'],decision['reason']),(True,False,'version_change_unverified'))
+                self.assertIn('before_commit_unavailable',decision['detail'])
     def test_push_with_foreign_draft_verifies_without_touching_it(self):
         self.api.release=dict(id=7,draft=True,tag_name=self.config['tag'],target_commitish='9'*40,
                               body='notes\n\n'+r.marker(dict(self.config,sha='9'*40)))
@@ -643,6 +641,7 @@ class ReleaseTests(unittest.TestCase):
             target_commitish=self.config['sha'],
             body='Public release notes\n\n' + r.marker(self.config),
         )
+        self.api.set_commit_files('b' * 40, '0.16.0-beta.1')
         for event_name, before in [('push', 'b' * 40), ('workflow_dispatch', '')]:
             with self.subTest(event_name=event_name):
                 decision = r.plan_release(self.api, self.config, verify=False, event_name=event_name, before=before)

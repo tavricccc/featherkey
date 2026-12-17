@@ -16,8 +16,6 @@ public sealed partial class PunctuationKey(string key, string label) : Observabl
         ("`", "`"), ("=", "="), ("[", "["), ("]", "]"), ("\\", "\\"), ("'", "'"),
     ];
 
-    internal static bool AvailableForLayout(int bit, bool eten) => !eten || bit is not (22 or 26);
-
     public static PunctuationKey[] HalfWidthRow() => Bindings.Select((key, bit) =>
         new PunctuationKey($"half_{bit}", bit < ShiftKeyCount ? $"{key.Half}  Shift＋{key.Keycap}" : key.Half)
     ).ToArray();

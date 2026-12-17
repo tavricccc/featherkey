@@ -48,9 +48,8 @@ fn pages(s: &State) -> bool {
     if !s.prefs.flag("input", "caps_lock_english", false) {
         modifiers &= !16;
     }
-    s.pinyin.pending.is_empty()
-        && if s.special.mode != 0 { s.special.grid() && modifiers == 0 }
-        else { input::pages_candidates(&if s.associated.active() { s.associated.view() } else { s.snapshot.clone() }, modifiers) }
+    if s.special.mode != 0 { s.special.grid() && modifiers == 0 }
+    else { input::pages_candidates(&if s.associated.active() { s.associated.view() } else { s.snapshot.clone() }, modifiers) }
 }
 pub(super) enum KeyAction {
     Pass,
@@ -113,7 +112,7 @@ fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
     if s.special.mode != 0 {
         return true;
     }
-    if key.modifiers & !1 != 0 || s.associated.active() || !s.pinyin.pending.is_empty() {
+    if key.modifiers & !1 != 0 || s.associated.active() {
         return false;
     }
     // Upstream scheme 1 (the Windows template) keeps Tab and Shift+Tab in a composition (rules 8m and 21m).
@@ -328,7 +327,6 @@ impl Data {
                     && (!s.snapshot.preedit.is_empty() || tab_can_defer(&s, key))));
             }
             if s.associated.handles(key)
-                || s.pinyin.handles(key)
                 || s.special.mode != 0
                 || !s.snapshot.preedit.is_empty()
                 || ((2..=13).contains(&key.kind) && !self.recovery.borrow().is_empty())
@@ -336,8 +334,7 @@ impl Data {
                 return Ok(KeyAction::Ime);
             }
             // Full width types a key the core passes on itself, so it keeps them.
-            let eten = crate::installation::layout(p.number("input", "keyboard", 0), s.profile_layout, crate::installation::available()) == 1;
-            if !s.full_width && shanjie_shell::input::IdleKeys::from_profile(p, eten).passes(key) {
+            if !s.full_width && shanjie_shell::input::IdleKeys::from_profile(p).passes(key) {
                 return Ok(KeyAction::Pass);
             }
             Ok(KeyAction::ime(key.kind == 1
@@ -518,40 +515,17 @@ impl Data {
             let mark = if numpad { char::from_u32(key.ch).unwrap().to_string() } else { input::punctuation(key).into() };
             let out = {
                 let mut s = self.state.borrow_mut();
-                let mut converted = Snapshot::default();
-                let unfinished = numpad && s.pinyin.pending.is_empty() && input::pending(&s.snapshot);
-                if !s.pinyin.pending.is_empty() {
-                    let state = s.snapshot.clone();
-                    let super::service::State { pinyin, engine, .. } = &mut *s;
-                    converted = output(pinyin.key(
-                        ShanjieKey {
-                            kind: 2,
-                            ch: 0,
-                            modifiers: 0,
-                        },
-                        engine,
-                        state,
-                        p.flag("input", "alphanumeric", true),
-                        true,
-                    ))?;
-                    if !pinyin.pending.is_empty() {
-                        drop(s);
-                        self.apply(context, cookie, converted, false)?;
-                        return Ok(true);
-                    }
-                }
+                let unfinished = numpad && input::pending(&s.snapshot);
                 s.raw_reading.clear();
                 s.associated.clear();
                 // A keypad character must not drop an unfinished reading: commit it, then the character.
-                let mut out = if unfinished {
+                if unfinished {
                     let mut out = output(s.engine.reset(false))?;
                     out.commit.push_str(&mark);
                     out
                 } else {
                     output(s.engine.perform(crate::broker::Op::Punctuation(mark)))?
-                };
-                out.commit = converted.commit + &out.commit;
-                out
+                }
             };
             self.apply(context, cookie, out, false)?;
             return Ok(true);
@@ -578,29 +552,11 @@ impl Data {
                 c.data.close();
             }
         }
-        if self.state.borrow().special.mode == 0 && !Special::starts(key, &p) && self.state.borrow().pinyin.handles(key) {
-            let out = {
-                let mut s = self.state.borrow_mut();
-                let state = s.snapshot.clone();
-                let super::service::State { pinyin, engine, .. } = &mut *s;
-                output(pinyin.key(
-                    key,
-                    engine,
-                    state,
-                    p.flag("input", "alphanumeric", true),
-                    p.flag("input", "pinyin_space_converts", false),
-                ))?
-            };
-            self.apply(context, cookie, out, false)?;
-            return Ok(true);
-        }
         if self.state.borrow().special.mode != 0 || Special::starts(key, &p) {
             let out = {
                 let mut s = self.state.borrow_mut();
                 let pending = if s.special.mode == 0 {
-                    let mut pending = output(s.engine.reset(false))?;
-                    if !s.pinyin.pending.is_empty() { pending.commit = s.snapshot.preedit.clone(); }
-                    s.pinyin.clear();
+                    let pending = output(s.engine.reset(false))?;
                     s.raw_reading.clear();
                     pending
                 } else {
@@ -640,8 +596,7 @@ impl Data {
             && key.modifiers & 16 != 0
             && key.modifiers & 14 == 0
             && [1, 2].contains(&key.kind);
-        let mixed_letter = (p.flag("input", "mixed_input", false) || (p.flag("input","upstream_english",false) && crate::installation::layout(p.number("input","keyboard",0),self.state.borrow().profile_layout,crate::installation::available())==0))
-            && p.number("input", "keyboard", 0) < 3
+        let mixed_letter = (p.flag("input", "mixed_input", false) || p.flag("input", "upstream_english", false))
             && key.kind == 1
             && (key.ch as u8).is_ascii_alphabetic()
             && key.modifiers & 14 == 0

@@ -47,11 +47,10 @@ internal enum MixChoice { Automatic, RawKeys, Off }
 internal sealed partial class QuickSetupDraft
 {
     /// Carried into a template: what a template never decides and what would hurt to lose — the chosen language
-    /// model, the word packs, the chat-app list, the personal dictionary file and the keyboard layout (a person on
-    /// 倚天 could not type on the standard one). A subset of `PERSONAL` in shared/src/profile.rs.
+    /// model, the word packs, the chat-app list and the personal dictionary file. A subset of `PERSONAL` in shared/src/profile.rs.
     internal static readonly (string Section, string Key)[] Carried = [
         ("engine", "model_id"), ("engine", "model_revision"), ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"), ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"),
-        ("engine", "chat_apps"), ("input", "dictionary"), ("input", "english_writings"), ("input", "keyboard"), ("input", "shuangpin_scheme"), ("input", "shuangpin_revision"), ("input", "raw_preedit")];
+        ("engine", "chat_apps"), ("input", "dictionary"), ("input", "english_writings"), ("input", "raw_preedit")];
     internal static string BackupPath => ProfileStore.Path + ".before-quick-setup.bak";
     readonly string baseline;
     readonly ProfileDocument saved;
@@ -70,7 +69,7 @@ internal sealed partial class QuickSetupDraft
     internal QuickTemplate Template { get; private set; }
     /// Asked the same way under every template, so another template leaves them alone.
     // A property: the lists it joins are static fields of the other file, whose order of initialisation is not defined.
-    static string[] Independent => ["learning", "keyboard", "shuangpin_scheme", "pinyin_space_converts", "shift_side", "cjk_spacing", "zhuyin_only", "simplified_output",
+    static string[] Independent => ["learning", "shift_side", "cjk_spacing", "zhuyin_only", "simplified_output",
         .. SoundPairs, .. Packs, "theme", "accent", "accent_color", "font_size", "glass_tint"];
     /// Another template means other starting values, so the other earlier choices go.
     internal void Choose(QuickTemplate template)
@@ -112,8 +111,6 @@ internal sealed partial class QuickSetupDraft
         ProfileStore.Save(Writable());
         trial.Keep();
         wrote = true;
-        int keyboard = Current.Number("input", "keyboard", 0);
-        if (keyboard is 1 or 2) Native.sj_set_listed_keyboard((uint)keyboard);
         return changed;
     }
     /// The try box types with the answers so far; <see cref="Abandon"/> takes that back.
@@ -122,9 +119,6 @@ internal sealed partial class QuickSetupDraft
     string Writable()
     {
         var document = Current;
-        // The settings page makes the same correction when it loads a keyboard that is no longer installed.
-        int keyboard = document.Number("input", "keyboard", 0);
-        if ((keyboard == 1 && (Installed & 1) == 0) || (keyboard == 2 && (Installed & 2) == 0)) document.Set("input", "keyboard", 0);
         // A word added while the setup is open moved this pointer; the starting point would lose the word. A first install names none yet.
         if (SetupTrial.Dictionary() is { Length: > 0 } words) document.Set("input", "dictionary", words);
         return document.ToString();
@@ -132,20 +126,6 @@ internal sealed partial class QuickSetupDraft
     void Set(string section, string key, object value) => choices[(section, key)] = value;
 
     internal bool WindowsInteraction => Current.Read("profile", "interaction", "windows") == "windows";
-    /// Bit 1: the standard Zhuyin layout is registered; bit 2: 倚天.
-    static uint Installed => Native.sj_installed_keyboards();
-    /// Bit 1: Standard is in the user's Windows input list; bit 2: 倚天.
-    static uint Listed => Native.sj_listed_keyboards();
-    internal static bool BothZhuyinInstalled => (Installed & 3) == 3;
-    internal static bool BothZhuyinListed => BothZhuyinInstalled && (Listed & 3) == 3;
-    internal int Keyboard { get => Current.Number("input", "keyboard", 0); set => Set("input", "keyboard", value); }
-    internal int ShuangpinScheme { get => Current.Number("input", "shuangpin_scheme", 0); set => Set("input", "shuangpin_scheme", value); }
-    internal bool PinyinSpaceConverts { get => Current.Flag("input", "pinyin_space_converts", false); set => Set("input", "pinyin_space_converts", value); }
-    /// The Zhuyin layout keys go by; 跟隨清單 follows what is listed (or installed if only one is).
-    internal bool IsEten => Keyboard == 2 || (Keyboard == 0 && (BothZhuyinInstalled ? (Listed & 3) == 2 : (Installed & 3) == 2));
-    internal bool IsZhuyin => Keyboard < 3;
-    /// The upstream judgement works on the standard layout and Double Pinyin (`Document::mixing_choice_available`); 跟隨配置 follows what is active.
-    internal bool SupportsAutomatic => IsShuangpin || Keyboard == 1 || (Keyboard == 0 && !IsEten);
 
     internal MixChoice Mix
     {
@@ -153,8 +133,7 @@ internal sealed partial class QuickSetupDraft
         {
             // One choice; raw-key mixing wins over upstream English, as Document::migrate stores it.
             var d = Current;
-            // Double Pinyin has no raw-key mixing and runs the judgement for either (`Document::upstream_english`).
-            return d.Flag("input", "mixed_input", false) ? IsShuangpin ? MixChoice.Automatic : MixChoice.RawKeys : d.Flag("input", "upstream_english", false) ? MixChoice.Automatic : MixChoice.Off;
+            return d.Flag("input", "mixed_input", false) ? MixChoice.RawKeys : d.Flag("input", "upstream_english", false) ? MixChoice.Automatic : MixChoice.Off;
         }
         set
         {
@@ -163,7 +142,7 @@ internal sealed partial class QuickSetupDraft
         }
     }
     /// `Document::reading_panel`: raw-key mixing forces the panel at read time and leaves the stored choice alone.
-    internal bool PanelForced => IsZhuyin && Current.Flag("input", "mixed_input", false);
+    internal bool PanelForced => Current.Flag("input", "mixed_input", false);
     internal bool PanelChoice { get => Current.Flag("candidates", "reading_panel", false); set => Set("candidates", "reading_panel", value); }
     internal bool PanelShown => PanelForced || PanelChoice;
     internal bool ShiftToggle { get => Current.Flag("shortcuts", "shift_toggle", true); set => Set("shortcuts", "shift_toggle", value); }

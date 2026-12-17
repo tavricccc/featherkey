@@ -1,12 +1,9 @@
 #[test]
 fn zhuyin_only_keeps_every_symbol_and_tone_in_typed_order() {
-    for (layout, keys) in [
-        (
-            Layout::Standard,
-            "1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/-6347",
-        ),
-        (Layout::Eten, "bpmfdtnlvkhg7c,./j;'sexuaorwiqzy890-=2341"),
-    ] {
+    for (layout, keys) in [(
+        Layout::Standard,
+        "1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/-6347",
+    )] {
         let lex = Arc::new(Lexicon::parse("ㄋㄧˇ 你 -0.1\nㄏㄠˇ 好 -0.1\n").unwrap());
         let mut e = Engine::with_lexicon(lex, layout);
         e.set_learning(true);
@@ -279,26 +276,6 @@ fn unshifted_reordered_first_tones_beat_english_words_and_keep_literal_candidate
         }
 
         check_shifted_literals(&mut e, right_anchor);
-    }
-
-    // Eten layout reordered first-tone words also convert and keep English literal candidates.
-    let eten_lex = Arc::new(Lexicon::parse("ㄐㄧㄚ 家 -0.1\nㄊㄨㄛ 脫 -0.1\n").unwrap());
-    for right_anchor in [false, true] {
-        let mut e = Engine::with_lexicon(eten_lex.clone(), Layout::Eten);
-        e.set_mixed_input(true);
-        e.set_key_scheme(right_anchor as u32).unwrap();
-        for (keys, want) in [("age ", "家"), ("tox ", "脫")] {
-            let out = press_latin(&mut e, keys, false, false, false);
-            assert_eq!(out.preedit, want, "eten right={right_anchor} {keys}");
-            let down = e.key(Key::new(KeyKind::Down)).unwrap();
-            let idx = down
-                .candidates
-                .iter()
-                .position(|c| c == keys)
-                .expect("eten literal candidate");
-            assert_eq!(e.pick(idx).unwrap().unwrap().preedit, keys);
-            e.reset(ResetMode::Discard);
-        }
     }
 }
 

@@ -73,7 +73,7 @@ impl Host {
         let created = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             wc.lpszClassName,
-            w!("輕羽輸入法候選"),
+            w!("輕羽注音候選"),
             WS_POPUP,
             0,
             0,

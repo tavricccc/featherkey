@@ -13,8 +13,7 @@ pub const FUZZY_KEYS: [&str; 6] = ["fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "
 /// replaces the list.
 pub const CHAT_APPS: &str = "discord.exe;line.exe;slack.exe;telegram.exe;whatsapp.exe;whatsapp.root.exe;messenger.exe";
 /// Settings that change how the core is built: a change to any of them opens a new engine.
-pub const REBUILD: [(&str, &str); 36] = [
-    ("input", "keyboard"), ("input", "shuangpin_scheme"), ("input", "shuangpin_revision"),
+pub const REBUILD: [(&str, &str); 33] = [
     ("engine", "ranking"), ("engine", "chat_apps"),
     ("engine", "model_id"), ("engine", "model_revision"),
     ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"),
@@ -35,7 +34,7 @@ mod migrate;
 #[cfg(test)]
 use migrate::REMOVED_KEYS;
 mod modes;
-pub use modes::{MixingChoice, TextOutput, SHUANGPIN_KEYBOARD};
+pub use modes::{MixingChoice, TextOutput};
 
 #[derive(Clone, Default)]
 pub struct Document(pub BTreeMap<String, BTreeMap<String, String>>);
@@ -56,12 +55,10 @@ impl Document {
         }
     }
     pub fn abbreviation(&self) -> bool {
-        self.number("input", "keyboard", 0) < 3
-            && !self.zhuyin_only() && self.flag("engine", "abbreviation", false)
+        !self.zhuyin_only() && self.flag("engine", "abbreviation", false)
     }
-    /// Pure Zhuyin is a Windows typing mode; Pinyin keeps its usual converter.
     pub fn zhuyin_only(&self) -> bool {
-        self.number("input", "keyboard", 0) < 3 && self.flag("input", "zhuyin_only", false)
+        self.flag("input", "zhuyin_only", false)
     }
     /// Whether the reading panel shows. Raw-key mixing keeps keys in the composition and its Zhuyin hint in the panel, so it
     /// forces the panel on at read time; the stored `[candidates] reading_panel` is left alone for when the mode is off.
@@ -143,7 +140,7 @@ pub const HALF_PUNCT_ALL_MASK: u32 = (1 << 27) - 1;
 pub const HALF_PUNCT_DEFAULT_MASK: u32 = 0x0060_99FF;
 impl Document {
     pub fn half_punct_mask(&self) -> u32 {
-        if self.number("input", "keyboard", 0) >= 3 || !self.flag("punctuation", "half_punct", false) {
+        if !self.flag("punctuation", "half_punct", false) {
             return 0;
         }
         let mask = self.number("punctuation", "half_punct_mask", HALF_PUNCT_DEFAULT_MASK);
@@ -151,7 +148,6 @@ impl Document {
     }
     pub fn windows_full_punct_mask(&self) -> u32 {
         if self.get("profile", "interaction", "windows") != "windows"
-            || self.number("input", "keyboard", 0) >= 3
             || !self.flag("punctuation", "windows_custom_punct", false)
         {
             return 0;
@@ -270,10 +266,7 @@ mod tests {
             doc.set("engine", "fuzzy_one_sym", 1);
             doc.migrate();
             assert_eq!(Document::parse(&doc.content()).unwrap().fuzzy(), 63);
-            doc.set("input", "keyboard", 3);
-            assert_eq!(crate::protocol::Config::from_profile(&doc, 0).fuzzy, 31);
-            assert_eq!(doc.fuzzy(), 63);
-            doc.set("input", "keyboard", 0);
+            assert_eq!(crate::protocol::Config::from_profile(&doc).fuzzy, 63);
             for windows in [false, true] {
                 let changed = Document::parse(&preset(&doc.content(), windows).unwrap()).unwrap();
                 assert_eq!(changed.fuzzy(), 63);
@@ -355,7 +348,7 @@ mod tests {
             let saved = format!("[profile]\nschema=12\ninteraction={interaction}\n[engine]\nacg_pack=0\nquote_pack=0\nmedical_pack=0\nlegal_pack=0\n");
             let mut doc = Document::parse(&saved).unwrap();
             doc.migrate();
-            assert_eq!(crate::protocol::Config::from_profile(&doc, 0).packs(), all & !shanjie_core::engine::PACK_ACG, "{interaction}: the old defaults turn on, a pack switched off by hand stays off");
+            assert_eq!(crate::protocol::Config::from_profile(&doc).packs(), all & !shanjie_core::engine::PACK_ACG, "{interaction}: the old defaults turn on, a pack switched off by hand stays off");
             doc.set("engine", "medical_pack", 0);
             doc.migrate();
             assert!(!doc.flag("engine", "medical_pack", true), "{interaction}: an opt-out after the migration stays");
@@ -467,21 +460,19 @@ mod tests {
     }
     #[test]
     fn raw_key_mixing_forces_the_reading_panel_without_rewriting_it() {
-        let doc = |keyboard, mixed, upstream, panel| {
-            let mut doc = Document::parse(&format!("[profile]\nschema=9\ninteraction=windows\n[input]\nkeyboard={keyboard}\nmixed_input={mixed}\nupstream_english={upstream}\n[candidates]\nreading_panel={panel}\n")).unwrap();
+        let doc = |mixed, upstream, panel| {
+            let mut doc = Document::parse(&format!("[profile]\nschema=9\ninteraction=windows\n[input]\nmixed_input={mixed}\nupstream_english={upstream}\n[candidates]\nreading_panel={panel}\n")).unwrap();
             doc.migrate();
             doc
         };
         // Off, upstream only, then the user's own choice.
-        assert!(!doc(0, 0, 0, 0).reading_panel() && !doc(0, 0, 1, 0).reading_panel());
-        assert!(doc(0, 0, 1, 1).reading_panel());
-        // Raw-key mixing on every Zhuyin layout, also from a profile that had upstream's on beside it; the stored value stays 0.
-        for (keyboard, upstream) in [(0, 0), (0, 1), (1, 0), (2, 0)] {
-            let forced = doc(keyboard, 1, upstream, 0);
+        assert!(!doc(0, 0, 0).reading_panel() && !doc(0, 1, 0).reading_panel());
+        assert!(doc(0, 1, 1).reading_panel());
+        // Raw-key mixing, also from a profile that had upstream's on beside it; the stored value stays 0.
+        for upstream in [0, 1] {
+            let forced = doc(1, upstream, 0);
             assert!(forced.reading_panel() && !forced.flag("candidates", "reading_panel", true));
         }
-        // Pinyin keyboards never run the mode, so nothing forces the panel.
-        assert!(!doc(3, 1, 0, 0).raw_key_mixing() && !doc(3, 1, 0, 0).reading_panel());
     }
     #[test]
     fn migration_keeps_the_new_panel_key_and_explicit_values() {
@@ -575,7 +566,7 @@ mod tests {
         assert!(!shared.contains("dictionary") && !shared.contains("\nkeyboard=") && !shared.contains("[appearance]"));
         let merged = Document::parse(&import_preset(mine, &shared).unwrap()).unwrap();
         assert_eq!(merged.get("input", "dictionary", ""), "mine.tsv");
-        assert_eq!(merged.number("input", "keyboard", 0), 2);
+        assert!(!merged.0["input"].contains_key("keyboard"));
         assert_eq!(merged.number("appearance", "font_size", 0), 24);
         assert_eq!(merged.get("appearance", "font_family", ""), "Segoe UI");
         assert_ne!(merged.input_options() & (1 << 26), 0);
@@ -600,10 +591,8 @@ mod tests {
         let custom_mask = (1 << 2) | (1 << 24);
         p.set("punctuation", "half_punct_mask", custom_mask);
         let preset = export_preset(&p.content(), "半形符號", "").unwrap();
-        let mut shared = Document::parse(&import_preset("", &preset).unwrap()).unwrap();
+        let shared = Document::parse(&import_preset("", &preset).unwrap()).unwrap();
         assert_eq!(shared.half_punct_mask(), custom_mask);
-        shared.set("input", "keyboard", 3);
-        assert_eq!(shared.half_punct_mask(), 0);
         assert!(import_preset("", "[punctuation]\nhalf_punct_mask=134217728\n").is_err());
     }
 
@@ -627,13 +616,10 @@ mod tests {
             doc.set("input", "zhuyin_only", 1);
             let exported = export_preset(&doc.content(), "純注音", "").unwrap();
             let imported = import_preset("[profile]\nschema=9\n", &exported).unwrap();
-            let mut doc = Document::parse(&imported).unwrap();
-            for keyboard in 0..=4 {
-                doc.set("input", "keyboard", keyboard);
-                assert_eq!(doc.zhuyin_only(), keyboard < 3);
-                assert_eq!(doc.input_options() & (1 << 25) != 0, keyboard < 3);
-                assert!(doc.flag("input", "zhuyin_only", false));
-            }
+            let doc = Document::parse(&imported).unwrap();
+            assert!(doc.zhuyin_only());
+            assert_ne!(doc.input_options() & (1 << 25), 0);
+            assert!(doc.flag("input", "zhuyin_only", false));
             assert!(import_preset(preset, "[input]\nzhuyin_only=2\n").is_err());
         }
         let mut old = Document::parse("[profile]\nschema=8\n").unwrap();

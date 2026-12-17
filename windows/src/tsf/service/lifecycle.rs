@@ -37,7 +37,7 @@ impl Data {
             s.text_sink = TF_INVALID_COOKIE;
             let final_text = if s.snapshot.preedit.is_empty() {
                 String::new()
-            } else if !s.pinyin.pending.is_empty() || [1, 2, 3].contains(&s.special.mode) {
+            } else if [1, 2, 3].contains(&s.special.mode) {
                 let final_text = s.snapshot.preedit.clone();
                 let _ = s.engine.reset(true);
                 final_text
@@ -84,7 +84,6 @@ impl Data {
         s.shift_used = false;
         s.shift_ascii = false;
         s.special.clear();
-        s.pinyin.clear();
         s.associated.clear();
         s.association_caret = None;
         s.raw_reading.clear();

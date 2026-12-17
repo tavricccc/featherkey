@@ -10,14 +10,17 @@ fn custom_writing_engines() -> Vec<(&'static str, Engine)> {
     mixed.set_windows_input_options(0);
     mixed.set_mixed_input(true);
     mixed.set_mixed_english_writing(true);
-    vec![
-        ("upstream", upstream),
-        ("mixed", mixed),
-        ("shuangpin", shuangpin_engine(true)),
-    ]
+    vec![("upstream", upstream), ("mixed", mixed)]
 }
 fn commit_word(engine: &mut Engine, word: &str) -> String {
-    shuangpin_keys(engine, word);
+    for ch in word.chars() {
+        let key = match ch {
+            ' ' => Key::new(KeyKind::Space),
+            c if c.is_ascii_uppercase() => Key::ch(c.to_ascii_lowercase(), MOD_SHIFT),
+            c => Key::ch(c, 0),
+        };
+        engine.key(key).unwrap();
+    }
     engine.key(Key::new(KeyKind::Enter)).unwrap().commit
 }
 #[test]

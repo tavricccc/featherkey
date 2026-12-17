@@ -202,30 +202,29 @@ function Select-VerificationPlan([string[]]$Paths) {
 
 function Get-EnglishKeyCases {
     # Mode bits: 1 raw-key mixing, 2 upstream English; these are mutually exclusive choices.
-    $cases=@();foreach($mode in 1,2){foreach($scenario in 'caps','caps-zh','english-symbol-order','digit-navigation'){$cases+=,@($mode,$scenario,1,1)}}
-    foreach($mode in 1,2){$cases+=,@($mode,'shift-caps-zh',1,1)}
-    foreach($mode in 1,2){$cases+=,@($mode,'shift',1,1)}
-    $cases+=,@(1,'shift',1,1,0);$cases+=,@(1,'shift-caps-zh',1,1,0)
-    $cases+=,@(2,'shift-caps',1,1);$cases+=,@(2,'shift-unit',1,1)
-    $cases+=,@(2,'mixed-words',1,1);$cases+=,@(2,'mixed-words-shanjie',1,0)
-    $cases+=,@(1,'eten',2,1);$cases+=,@(0,'partial',1,1);$cases+=,@(0,'whole',1,0);$cases+=,@(0,'candidate',1,1)
-    foreach($keyboard in 1,3,4){$cases+=,@(0,'backquote',$keyboard,1)}
-    $cases+=,@(0,'backquote-disabled',1,1)
-    foreach($mode in 0,1,2){$cases+=,@($mode,'numpad',1,1)}
-    $cases+=,@(0,'numpad',2,1)
-    foreach($mode in 0,1,2){$cases+=,@($mode,'standalone-tones',1,1)}
-    $cases+=,@(2,'standalone-tones-off',1,1);$cases+=,@(2,'standalone-tones-shanjie',1,1)
-    $cases+=,@(0,'fullwidth',1,1);$cases+=,@(0,'fullwidth-english',1,1);$cases+=,@(0,'fullwidth-disabled',1,1)
+    $cases=@();foreach($mode in 1,2){foreach($scenario in 'caps','caps-zh','english-symbol-order','digit-navigation'){$cases+=,@($mode,$scenario,1)}}
+    foreach($mode in 1,2){$cases+=,@($mode,'shift-caps-zh',1)}
+    foreach($mode in 1,2){$cases+=,@($mode,'shift',1)}
+    $cases+=,@(1,'shift',1,0);$cases+=,@(1,'shift-caps-zh',1,0)
+    $cases+=,@(2,'shift-caps',1);$cases+=,@(2,'shift-unit',1)
+    $cases+=,@(2,'mixed-words',1);$cases+=,@(2,'mixed-words-shanjie',0)
+    $cases+=,@(0,'partial',1);$cases+=,@(0,'whole',0);$cases+=,@(0,'candidate',1)
+    $cases+=,@(0,'backquote',1)
+    $cases+=,@(0,'backquote-disabled',1)
+    foreach($mode in 0,1,2){$cases+=,@($mode,'numpad',1)}
+    foreach($mode in 0,1,2){$cases+=,@($mode,'standalone-tones',1)}
+    $cases+=,@(2,'standalone-tones-off',1);$cases+=,@(2,'standalone-tones-shanjie',1)
+    $cases+=,@(0,'fullwidth',1);$cases+=,@(0,'fullwidth-english',1);$cases+=,@(0,'fullwidth-disabled',1)
     return ,$cases
 }
 
-function Get-SubmissionCases([int]$Keyboard) {
-    $prefix=if($Keyboard -eq 1){'SU3'}else{'NE3'}
+function Get-SubmissionCases {
+    $prefix='SU3'
     $cases=@(@('commit','ADB','adb'),@('commit','XYZ','xyz'),@('commit',$prefix,'你'),@('commit',($prefix+'ADB'),'你adb'),@('shift-commit',$prefix,'你'),@('commit',('A'*96),('a'*96)),@('cancel','ADB',''),@('focus','ADB','adb'),@('toggle','ADB','adb'),@('refresh','ADB','adb'),@('return','ADB','adb'),@('cancel-generation','ADB',''),@('deactivate','ADB','adb'),@('refresh-twice','ADB','adb'),@('busy','A','adb'),@('busy-epoch','A','adb'),@('busy-cancel','A',''),@('busy-focus','A','a'),@('busy-expire','A','adb'),@('busy-pick',$prefix,'妳'),@('busy-mouse',$prefix,'妳'),@('retire-write-fail','ADB','adb'),@('retire-request-fail','ADB','adb'),@('retire-escape','ADB','adb'),@('retire-deactivate','ADB','adb'),@('retire-stale','ADB','adb'))
     $cases += @(@('async-keys',$prefix,'你'),@('async-keys',$prefix,'你',0,'shanjie'),@('rebuild-pipe',$prefix,'波尼'),@('segment',$prefix,('你'*8)))
     foreach($mix in 1,2) {
         foreach($interaction in 'windows','shanjie') {
-            $cases+=,@('candidate-options-pipe',$(if($Keyboard -eq 1){'XU4'}else{'LE4'}),'9',$mix,$interaction)
+            $cases+=,@('candidate-options-pipe','XU4','9',$mix,$interaction)
         }
     }
     foreach($mix in 1,2) {
@@ -236,30 +235,28 @@ function Get-SubmissionCases([int]$Keyboard) {
     foreach($mix in 1,2) {
         foreach($interaction in 'windows','shanjie') {
             foreach($ranking in 'chat','formal') {
-                $cases+=,@('abbreviation-pipe',$(if($Keyboard -eq 1){'AW'}else{'MT'}),'明天',$mix,$interaction,$ranking)
+                $cases+=,@('abbreviation-pipe','AW','明天',$mix,$interaction,$ranking)
             }
         }
     }
-    if($Keyboard -eq 1) {
-        foreach($mix in 0,1,2) {
-            $cases+=,@('input-digits','9 U. ','哎呦',$mix)
-            $cases+=,@('input-digits','GK42U/4','設定',$mix)
-            $cases+=,@('input-digits','9 ⎋GK42U/4','設定',$mix)
-            if(!($mix -band 2)) { $cases+=,@('input-digits','0D4','看',$mix) }
-            if($mix) { $cases+=,@('input-digits','13 ','13 ',$mix) }
-            if($mix -band 1) {
-                foreach($digits in '13','14','16','17','13467','R3','R4','R6','R7','R3467') { $cases+=,@('input-digits',$digits,$digits.ToLowerInvariant(),$mix) }
-                $cases+=,@('input-digits','GK42U⌫U/4','設定',$mix)
-            }
-            if($mix -band 2) {
-                foreach($digits in '3.14','0.5','2026/10/15','2026','17680') { $cases+=,@('input-digits',$digits,$digits,$mix) }
-                foreach($conversion in @(@('8EK4','8個'),@('02J4','0度'),@('SU38EK4','你8個'),@('SU39Y4','你在'),@('SU320U4','你電'),@('1U0 ','編'),@('1U 0 ','逼安'))) {
-                    $cases+=,@('input-digits',$conversion[0],$conversion[1],$mix)
-                }
+    foreach($mix in 0,1,2) {
+        $cases+=,@('input-digits','9 U. ','哎呦',$mix)
+        $cases+=,@('input-digits','GK42U/4','設定',$mix)
+        $cases+=,@('input-digits','9 ⎋GK42U/4','設定',$mix)
+        if(!($mix -band 2)) { $cases+=,@('input-digits','0D4','看',$mix) }
+        if($mix) { $cases+=,@('input-digits','13 ','13 ',$mix) }
+        if($mix -band 1) {
+            foreach($digits in '13','14','16','17','13467','R3','R4','R6','R7','R3467') { $cases+=,@('input-digits',$digits,$digits.ToLowerInvariant(),$mix) }
+            $cases+=,@('input-digits','GK42U⌫U/4','設定',$mix)
+        }
+        if($mix -band 2) {
+            foreach($digits in '3.14','0.5','2026/10/15','2026','17680') { $cases+=,@('input-digits',$digits,$digits,$mix) }
+            foreach($conversion in @(@('8EK4','8個'),@('02J4','0度'),@('SU38EK4','你8個'),@('SU39Y4','你在'),@('SU320U4','你電'),@('1U0 ','編'),@('1U 0 ','逼安'))) {
+                $cases+=,@('input-digits',$conversion[0],$conversion[1],$mix)
             }
         }
     }
-    if($Keyboard -eq 1) { $cases+=,@('candidate-mouse','XU4','9',0,'windows') }
+    $cases+=,@('candidate-mouse','XU4','9',0,'windows')
     return ,$cases
 }
 
@@ -269,12 +266,12 @@ function Get-HarnessCasePlan([object[]]$Rows) {
             $scenario=$Matches[1];$architecture=$Matches[2]
             foreach($case in (Get-EnglishKeyCases)) {
                 if($case[1] -ne $scenario){continue}
-                $mixedWriting=if($case.Count -gt 4){$case[4]}else{1}
-                $suffix=if($case.Count -gt 4){if($mixedWriting){'-official-writing'}else{'-verbatim-writing'}}else{''}
+                $mixedWriting=if($case.Count -gt 3){$case[3]}else{1}
+                $suffix=if($case.Count -gt 3){if($mixedWriting){'-official-writing'}else{'-verbatim-writing'}}else{''}
                 [pscustomobject]@{
-                    name="$($row.name)/mode$($case[0])-keyboard$($case[2])-enter$($case[3])$suffix"
+                    name="$($row.name)/mode$($case[0])-enter$($case[2])$suffix"
                     parent=$row.name; preset=$row.preset; category='english.keys'
-                    parameters=@{architecture=$architecture;scenario=$scenario;mode=$case[0];keyboard=$case[2];enter_to_cursor=$case[3];mixed_english_writing=$mixedWriting}
+                    parameters=@{architecture=$architecture;scenario=$scenario;mode=$case[0];enter_to_cursor=$case[2];mixed_english_writing=$mixedWriting}
                     selected=$row.selected; reason=$row.reason; status='not-run'; attempts=@(); flaky=$false
                 }
             }
@@ -285,32 +282,29 @@ function Get-HarnessCasePlan([object[]]$Rows) {
                 parameters=@{architecture='x64';phase=$phase}
                 selected=$row.selected;reason=$row.reason;status='not-run';attempts=@();flaky=$false
             }
-        } elseif($row.name -match '^release\.ui\.disabled\.keyboard([123])$') {
-            $keyboard=[int]$Matches[1]
+        } elseif($row.name -eq 'release.ui.disabled') {
             foreach($phase in 'initial','reopen'){
                 [pscustomobject]@{
                     name="$($row.name)/$phase";parent=$row.name;preset=$row.preset;category='ui.disabled'
-                    parameters=@{architecture='x64';keyboard=$keyboard;phase=$phase}
+                    parameters=@{architecture='x64';phase=$phase}
                     selected=$row.selected;reason=$row.reason;status='not-run';attempts=@();flaky=$false
                 }
             }
         } elseif($row.name -match '\.submission\.(.+)\.(x64|x86)$') {
             $mode=$Matches[1];$architecture=$Matches[2]
-            foreach($keyboard in 1,2) {
-                $index=0
-                foreach($case in (Get-SubmissionCases $keyboard)) {
-                    $index++
-                    if($case[0] -ne $mode){continue}
-                    $parameters=@{architecture=$architecture;keyboard=$keyboard;mode=$mode;mix=if($case.Count -gt 3){$case[3]}else{1};keys=$case[1];expected=$case[2]}
-                    if($mode -eq 'async-keys' -or $mode -like 'candidate-options-*'){$parameters.interaction=if($case.Count -gt 4){$case[4]}else{'windows'}}
-                    if($mode -like 'abbreviation-*' -or $mode -like 'prediction-*'){$parameters.interaction=$case[4];$parameters.ranking=$case[5]}
-                    if($mode -like 'prediction-*'){$parameters.learning=$true}
-                    [pscustomobject]@{
-                        name="$($row.name)/keyboard$keyboard-case$index"
-                        parent=$row.name; preset=$row.preset; category='submission.case'
-                        parameters=$parameters
-                        selected=$row.selected; reason=$row.reason; status='not-run'; attempts=@(); flaky=$false
-                    }
+            $index=0
+            foreach($case in (Get-SubmissionCases)) {
+                $index++
+                if($case[0] -ne $mode){continue}
+                $parameters=@{architecture=$architecture;mode=$mode;mix=if($case.Count -gt 3){$case[3]}else{1};keys=$case[1];expected=$case[2]}
+                if($mode -eq 'async-keys' -or $mode -like 'candidate-options-*'){$parameters.interaction=if($case.Count -gt 4){$case[4]}else{'windows'}}
+                if($mode -like 'abbreviation-*' -or $mode -like 'prediction-*'){$parameters.interaction=$case[4];$parameters.ranking=$case[5]}
+                if($mode -like 'prediction-*'){$parameters.learning=$true}
+                [pscustomobject]@{
+                    name="$($row.name)/case$index"
+                    parent=$row.name; preset=$row.preset; category='submission.case'
+                    parameters=$parameters
+                    selected=$row.selected; reason=$row.reason; status='not-run'; attempts=@(); flaky=$false
                 }
             }
         }

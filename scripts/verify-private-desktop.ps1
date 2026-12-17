@@ -1,9 +1,9 @@
 #Requires -Version 7
-param([Parameter(Mandatory)][string]$Payload,[Parameter(Mandatory)][string]$Harness,[Parameter(Mandatory)][string]$Output,[string[]]$Cases=@('root-lookup-normal','root-lookup-prediction','shift-right','shift-left','shift-unknown','shift-proxy-enter','shift-enter','shift-retain-windows','shift-retain-shanjie','shift-finish-eten',
+param([Parameter(Mandatory)][string]$Payload,[Parameter(Mandatory)][string]$Harness,[Parameter(Mandatory)][string]$Output,[string[]]$Cases=@('root-lookup-normal','root-lookup-prediction','shift-right','shift-left','shift-unknown','shift-proxy-enter','shift-enter','shift-retain-windows','shift-retain-shanjie',
  'handoff-same','handoff-timeout','handoff-generation','handoff-context','handoff-different','cmd-commit',
  'status-writable-disjoint','status-writable-regions','status-readonly','status-readonly-disjoint',
  'word-deferred','word-natural','word-disjoint','word-stale','word-readonly','word-password','word-invalid','word-empty',
- 'modifiers-empty','modifiers-composing','modifiers-candidates','modifiers-english','spacing-english','spacing-english-off','punctuation-mcbopomofo','half-punctuation-local','half-punctuation-eten','symbol-width-default','symbol-width-custom','symbol-width-idle','range-refresh','privacy-normal','privacy-private','privacy-password','privacy-pin','privacy-native-password','privacy-disabled','privacy-transition',
+ 'modifiers-empty','modifiers-composing','modifiers-candidates','modifiers-english','spacing-english','spacing-english-off','punctuation-mcbopomofo','half-punctuation-local','symbol-width-default','symbol-width-custom','symbol-width-idle','range-refresh','privacy-normal','privacy-private','privacy-password','privacy-pin','privacy-native-password','privacy-disabled','privacy-transition',
  'privacy-no-scope','privacy-property-unavailable','privacy-pin-set-pipe','privacy-query-failed-pipe','privacy-richedit-unlabelled'))
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
@@ -23,33 +23,27 @@ try {
   try {
   $fixture=[IO.Path]::GetFullPath((Join-Path $Output $scenario))
   New-Item -ItemType Directory -Path "$fixture/Featherkey" -Force|Out-Null
-  $shiftCase=$scenario -in 'shift-retain-windows','shift-retain-shanjie','shift-finish-eten'
+  $shiftCase=$scenario -in 'shift-retain-windows','shift-retain-shanjie'
   # The existing half-width styles use scheme 0. The symbol-width cases use the Windows preset.
   $preset=if($scenario -eq 'shift-retain-shanjie' -or $scenario -eq 'punctuation-mcbopomofo' -or $scenario -like 'half-punctuation-*'){'shanjie'}else{'windows'}
   $profile=Get-Content -LiteralPath "$root/profiles/$(if($preset -eq 'shanjie'){'upstream'}else{$preset}).ini" -Raw -Encoding utf8
   $profile=$profile -replace '(?m)^learning=1','learning=0' -replace '(?m)^mixed_input=.*',"mixed_input=$([int](!$shiftCase))" -replace '(?m)^upstream_english=.*','upstream_english=0'
-  if($shiftCase){
-   $keyboard=if($scenario -eq 'shift-finish-eten'){2}else{1}
-   $profile=$profile -replace '(?m)^keyboard=.*',"keyboard=$keyboard"
-  }
   if($scenario -eq 'shift-retain-shanjie'){$profile=$profile -replace '(?m)^cjk_spacing=0','cjk_spacing=1'}
   if($scenario -eq 'punctuation-mcbopomofo'){
-   $profile=$profile -replace '(?m)^style=apple','style=mcbopomofo' -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^(shift_1|shift_quote|plain_quote|plain_backslash)=0','${1}=1'
+   $profile=$profile -replace '(?m)^style=apple','style=mcbopomofo' -replace '(?m)^(shift_1|shift_quote|plain_quote|plain_backslash)=0','${1}=1'
   }
   if($scenario -like 'half-punctuation-*'){
-   $keyboard=if($scenario -eq 'half-punctuation-eten'){2}else{1}
-   $profile=$profile -replace '(?m)^half_punct=0','half_punct=1' -replace '(?m)^keyboard=.*',"keyboard=$keyboard" -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^(shift_1|shift_9|plain_equal)=0','${1}=1'
-    if($scenario -eq 'half-punctuation-eten'){$profile=$profile -replace '(?m)^half_punct_mask=.*','half_punct_mask=134217727'}
+   $profile=$profile -replace '(?m)^half_punct=0','half_punct=1' -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^(shift_1|shift_9|plain_equal)=0','${1}=1'
   }
   if($scenario -like 'symbol-width-*'){
-    $profile=$profile -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^rerank=.*','rerank=0'
+    $profile=$profile -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^rerank=.*','rerank=0'
     $profile=$profile -replace '(?m)^windows_full_punct_mask=.*','windows_full_punct_mask=8388610'
     if($scenario -ne 'symbol-width-default'){$profile=$profile -replace '(?m)^windows_custom_punct=0','windows_custom_punct=1'}
     if($scenario -eq 'symbol-width-idle'){$profile=$profile -replace '(?m)^symbols_in_composition=1','symbols_in_composition=0'}
   }
   $rootLookup=$scenario -like 'root-lookup-*'
   if($rootLookup) {
-    $profile=$profile -replace '(?m)^keyboard=.*','keyboard=1' -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^rerank=.*','rerank=0' -replace '(?m)^context=.*','context=0' -replace '(?m)^reading_panel=.*','reading_panel=0'
+    $profile=$profile -replace '(?m)^mixed_input=.*','mixed_input=0' -replace '(?m)^rerank=.*','rerank=0' -replace '(?m)^context=.*','context=0' -replace '(?m)^reading_panel=.*','reading_panel=0'
     $profile=$profile -replace '(?m)^prediction=.*',"prediction=$([int]($scenario -eq 'root-lookup-prediction'))"
     $rootOptions = "[input]", "root_lookup_forward=1", "root_lookup_reverse=1" -join [Environment]::NewLine
     $profile=$profile -replace '(?m)^\[input\]\r?$',$rootOptions

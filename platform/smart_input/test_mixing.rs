@@ -33,12 +33,6 @@ fn upstream_english_preserves_windows_caps_and_shift_display() {
     }
     e.key(Key::ch('3', 0)).unwrap();
     assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "你");
-    e.layout = Layout::Eten;
-    e.set_upstream_english(true, true, true, true).unwrap();
-    assert!(
-        !e.english,
-        "upstream English never turns on for Eten, which it does not support"
-    );
 }
 #[test]
 fn symbols_kept_behind_a_reading_stay_before_an_english_run() {
@@ -136,54 +130,52 @@ fn optional_duplicate_key_tolerance_keeps_original_selectable() {
     let lex = Arc::new(
         Lexicon::parse("ㄏㄨㄟˊ 回 -0.1\nㄐㄧㄚ 家 -0.1\nㄏㄨㄟˊ-ㄐㄧㄚ 回家 -0.01\n").unwrap(),
     );
-    for layout in [Layout::Standard, Layout::Eten] {
-        let word_keys: String = "ㄏㄨㄟ"
-            .chars()
-            .map(|s| layout.key_of_symbol(s).unwrap())
-            .collect();
-        let tone = layout.key_of_tone('ˊ').unwrap();
-        let home_keys: String = "ㄐㄧㄚ"
-            .chars()
-            .map(|s| layout.key_of_symbol(s).unwrap())
-            .collect();
-        let correct = format!("{word_keys}{tone}{home_keys} ");
-        let extra = format!(
-            "{}{word_keys}{tone}{home_keys} ",
-            word_keys.chars().next().unwrap()
-        );
-        for enabled in [false, true] {
-            let mut e = Engine::with_lexicon(lex.clone(), layout);
-            e.set_mixed_input(true);
-            e.set_mixed_tolerance(enabled);
-            assert_eq!(type_keys(&mut e, &correct).preedit, "回家");
-            e.reset(ResetMode::Discard);
-            let out = type_keys(&mut e, &extra);
-            assert_eq!(
-                out.preedit,
-                if enabled {
-                    "回家".into()
-                } else {
-                    format!("{}回家", word_keys.chars().next().unwrap())
-                }
-            );
-            if enabled {
-                let shown = e.key(Key::new(KeyKind::Down)).unwrap();
-                let index = shown.candidates.iter().position(|s| s == &extra).unwrap();
-                assert_eq!(e.pick(index).unwrap().unwrap().preedit, extra);
-                assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, extra);
-            }
-        }
-        let mut e = Engine::with_lexicon(lex.clone(), layout);
+    let word_keys: String = "ㄏㄨㄟ"
+        .chars()
+        .map(|s| Layout::Standard.key_of_symbol(s).unwrap())
+        .collect();
+    let tone = Layout::Standard.key_of_tone('ˊ').unwrap();
+    let home_keys: String = "ㄐㄧㄚ"
+        .chars()
+        .map(|s| Layout::Standard.key_of_symbol(s).unwrap())
+        .collect();
+    let correct = format!("{word_keys}{tone}{home_keys} ");
+    let extra = format!(
+        "{}{word_keys}{tone}{home_keys} ",
+        word_keys.chars().next().unwrap()
+    );
+    for enabled in [false, true] {
+        let mut e = Engine::with_lexicon(lex.clone(), Layout::Standard);
         e.set_mixed_input(true);
-        e.set_mixed_tolerance(true);
-        for english in ["call", "hello", "ABC", "SSD123"] {
-            for ch in english.chars() {
-                e.key_with_latin(Key::ch(ch.to_ascii_lowercase(), 0), Some(ch))
-                    .unwrap();
+        e.set_mixed_tolerance(enabled);
+        assert_eq!(type_keys(&mut e, &correct).preedit, "回家");
+        e.reset(ResetMode::Discard);
+        let out = type_keys(&mut e, &extra);
+        assert_eq!(
+            out.preedit,
+            if enabled {
+                "回家".into()
+            } else {
+                format!("{}回家", word_keys.chars().next().unwrap())
             }
-            assert_eq!(e.view(true, String::new()).preedit, english);
-            e.reset(ResetMode::Discard);
+        );
+        if enabled {
+            let shown = e.key(Key::new(KeyKind::Down)).unwrap();
+            let index = shown.candidates.iter().position(|s| s == &extra).unwrap();
+            assert_eq!(e.pick(index).unwrap().unwrap().preedit, extra);
+            assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, extra);
         }
+    }
+    let mut e = Engine::with_lexicon(lex.clone(), Layout::Standard);
+    e.set_mixed_input(true);
+    e.set_mixed_tolerance(true);
+    for english in ["call", "hello", "ABC", "SSD123"] {
+        for ch in english.chars() {
+            e.key_with_latin(Key::ch(ch.to_ascii_lowercase(), 0), Some(ch))
+                .unwrap();
+        }
+        assert_eq!(e.view(true, String::new()).preedit, english);
+        e.reset(ResetMode::Discard);
     }
 }
 #[test]

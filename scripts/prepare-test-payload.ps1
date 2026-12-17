@@ -38,8 +38,8 @@ Invoke-Timed -Name "Prepare isolated CTest runtime payload ($Architecture)" -Cat
         } else { New-Item -ItemType Junction -Path $link -Target $target | Out-Null }
     }
     $installed=Join-Path $payload 'installed.json'
-    if (!(Test-Path -LiteralPath $installed) -or (Get-Content -LiteralPath $installed -Raw).Trim() -ne '{"version":"test","keyboards":3}') {
-        Set-Content -LiteralPath $installed '{"version":"test","keyboards":3}' -Encoding utf8NoBOM
+    if (!(Test-Path -LiteralPath $installed) -or (Get-Content -LiteralPath $installed -Raw).Trim() -ne '{"version":"test"}') {
+        Set-Content -LiteralPath $installed '{"version":"test"}' -Encoding utf8NoBOM
         $cacheHit=$false
     }
     Write-Host "Runtime payload DLL cache $(if($cacheHit){'hit'}else{'miss'}): $payload/$Architecture."

@@ -102,7 +102,7 @@ int wmain(int argc,wchar_t** argv) {
  ComPtr<ITfKeyEventSink> keys; require(SUCCEEDED(service.As(&keys)),18);
  ComPtr<ITfCompartmentMgr> compartments; ComPtr<ITfCompartment> chinese; VARIANT mode; VariantInit(&mode);
  require(SUCCEEDED(thread.As(&compartments)),19); require(SUCCEEDED(compartments->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,&chinese)),20); require(SUCCEEDED(chinese->GetValue(&mode))&&mode.vt==VT_I4&&mode.lVal!=0,21); VariantClear(&mode);
- const wchar_t* prefixKeys=std::getenv("SHANJIE_TEST_ETEN")?L"NE3":L"SU3";
+ const wchar_t* prefixKeys=L"SU3";
  double firstKeyMs=-1;
  auto press=[&](WPARAM vk) { auto begin=std::chrono::steady_clock::now(); BOOL tested=FALSE,eaten=FALSE; LPARAM flags=(LPARAM(MapVirtualKeyW((UINT)vk,MAPVK_VK_TO_VSC))<<16)|1; require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),vk,flags,&tested))&&tested,22); require(SUCCEEDED(keys->OnKeyDown(context.Get(),vk,flags,&eaten))&&eaten,23); if(firstKeyMs<0) firstKeyMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count(); };
  if(argc==8 && std::wstring(argv[7])==L"fields") {

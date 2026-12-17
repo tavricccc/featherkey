@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Hosting;
 namespace Shanjie_UI.Controls;
 
 /// <summary>What the keys of the small keyboard say.</summary>
-internal enum KeyFace { Standard, Eten, Latin }
+internal enum KeyFace { Standard, Latin }
 
 /// <summary>
 /// A small keyboard under a typing demo. <see cref="Light"/> takes what is being pressed — Zhuyin symbols and tones, or
@@ -17,8 +17,8 @@ internal sealed partial class MiniKeyboard : UserControl
 {
     const double Key = 24, Gap = 3;
     const string Symbols = "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˊˇˋ˙";
-    // The physical key of each symbol above: upstream's KEYS_STANDARD and KEYS_ETEN with the tone keys after them.
-    const string StandardKeys = "1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/-6347", EtenKeys = "bpmfdtnlvkhg7c,./j;'sexuaorwiqzy890-=2341";
+    // The physical key of each symbol above: upstream's KEYS_STANDARD with the tone keys after them.
+    const string StandardKeys = "1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/-6347";
     static readonly string[] Rows = ["1234567890-=", "qwertyuiop", "asdfghjkl;'", "zxcvbnm,./"];
     static readonly double[] Offsets = [0, 0.5, 0.75, 1.25];
     readonly Dictionary<char, (Border Cap, TextBlock Text)> keys = [];
@@ -28,7 +28,7 @@ internal sealed partial class MiniKeyboard : UserControl
     internal MiniKeyboard(KeyFace face)
     {
         IsTabStop = false; HorizontalAlignment = HorizontalAlignment.Center;
-        map = face switch { KeyFace.Standard => StandardKeys, KeyFace.Eten => EtenKeys, _ => "" };
+        map = face == KeyFace.Standard ? StandardKeys : "";
         var column = new StackPanel { Spacing = Gap };
         for (int i = 0; i < Rows.Length; i++)
         {

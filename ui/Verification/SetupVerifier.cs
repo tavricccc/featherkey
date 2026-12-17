@@ -205,11 +205,10 @@ internal static class SetupVerifier
         }
         finally { File.Delete(invalidNotes); }
 
-        var upgrade = SetupStatus.Parse("""{"installed_version":"0.11.0","keyboards":2,"listed":2,"package_version":"0.12.0","registered32":2,"registered64":2,"target":"C:\\Program Files\\Featherkey"}""");
-        Check(upgrade.Installed && upgrade.SuggestedKeyboard == 2 && upgrade.Target == @"C:\Program Files\Featherkey", "Install status parsing failed");
-        var fresh = SetupStatus.Parse("""{"installed_version":null,"keyboards":null,"listed":0,"package_version":"0.12.0","registered32":0,"registered64":0,"target":"C:\\Program Files\\Featherkey"}""");
-        Check(!fresh.Installed && fresh.SuggestedKeyboard == 1, "Fresh install status parsing failed");
-        Check(SetupStatus.Parse("""{"package_version":"0.12.0","listed":1,"registered64":1,"registered32":0}""").KeyboardSummary.Contains("不一致"), "Inconsistent registration was not reported");
+        var upgrade = SetupStatus.Parse("""{"installed_version":"0.11.0","listed":true,"package_version":"0.12.0","registered32":true,"registered64":true,"target":"C:\\Program Files\\Featherkey"}""");
+        Check(upgrade.Installed && upgrade.Listed && upgrade.Registered64 && upgrade.Registered32 && upgrade.Target == @"C:\Program Files\Featherkey", "Install status parsing failed");
+        var fresh = SetupStatus.Parse("""{"installed_version":null,"listed":false,"package_version":"0.12.0","registered32":false,"registered64":false,"target":"C:\\Program Files\\Featherkey"}""");
+        Check(!fresh.Installed && !fresh.Listed, "Fresh install status parsing failed");
         Check(SetupEvent.Parse("""{"stage":"Copy","status":"running","done":25,"total":600}""") is { Done: 25, Total: 600 }, "Progress line parsing failed");
         Check(SetupEvent.Parse("not json") is null && SetupEvent.Parse("""{"status":"started"}""") is null, "Malformed progress lines were accepted");
         // The online installer downloads exactly what the manager lists, by name and digest.
@@ -278,13 +277,13 @@ internal static class SetupVerifier
 
             var done = Open(false, theme);
             done.ShowStatus(fresh);
-            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽輸入法，並設定登入後啟動常駐核心。"));
+            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音，並設定登入後啟動常駐核心。"));
             Check(done.PrimaryForVerification == "開啟設定" && done.StepsForVerification.All(s => s.State == StepState.Pending), "Completed install page failed");
             done.CaptureElement.UpdateLayout();
             var hint = (TextBlock)done.FindName("DoneHint");
             Check(hint.Text.Length == 0, "Fresh install shows an upgrade restart hint");
             done.ShowStatus(upgrade);
-            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽輸入法。"));
+            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音。"));
             Check(hint.Text.Contains("重開一次") && hint.Text.Contains("自動切換"), "Update completion is missing the handoff hint");
             done.Finish(new(SetupOutcome.Cancelled, "已取消。"));
             Check(hint.Text.Length == 0, "Cancelled update shows a restart hint");

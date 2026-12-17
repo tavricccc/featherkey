@@ -28,11 +28,7 @@ pub unsafe extern "C" fn sj_profile_load_text() -> *mut c_char {
 #[no_mangle]
 pub unsafe extern "C" fn sj_profile_save(content: *const c_char) -> bool {
     let result = (|| -> profile::Result<()> {
-        let document = Document::parse(text(content))?;
-        let keyboard = document.number("input", "keyboard", 0);
-        if crate::installation::keyboard(keyboard, crate::installation::available()) != keyboard {
-            return Err("此鍵盤配置尚未安裝，請選擇可用配置。".into());
-        }
+        Document::parse(text(content))?;
         profile::save(&profile::path(), text(content))
     })();
     match result {

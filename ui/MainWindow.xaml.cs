@@ -9,7 +9,7 @@ public sealed partial class MainWindow : UserControl
     public MainWindow()
     {
         InitializeComponent(); Bindings.Initialize();
-        Host = new Glass.GlassWindow(this, "輕羽輸入法設定", 840, 680, resizable: true);
+        Host = new Glass.GlassWindow(this, "輕羽注音設定", 840, 680, resizable: true);
         ContributorsList.GlassHost = Host;
         Host.SystemAppearanceChanged += ContributorsList.RefreshGlass;
         appearance = new(this, Host, Vm); Host.Closed += (_, _) => { QuickSetup?.Abandon(); appearance.Dispose(); };
@@ -105,10 +105,8 @@ public sealed partial class MainWindow : UserControl
     internal void ShowDictionary() { ShowSection(Pages.Dictionary); Root.UpdateLayout(); PersonalDictionaryEditor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void SetDictionaryForVerification(string text) => PersonalDictionaryEditor.Text = text;
     internal string DictionaryForVerification => PersonalDictionaryEditor.Text;
-    internal (bool standard, bool eten) InstalledOptionsForVerification => (StandardKeyboardOption.IsEnabled, EtenKeyboardOption.IsEnabled);
     internal InfoBarSeverity FeedbackForVerification => StatusBar.Severity;
     internal void ShowFeedbackForVerification(InfoBarSeverity severity, string text) { Vm.Status = text; StatusBar.Severity = severity; StatusBar.IsOpen = true; }
-    internal void SetInstalledForVerification(uint mask) { Vm.ApplyInstalledKeyboards(mask); ShowLoadFeedback(); }
     private void ShowLoadFeedback() { StatusBar.Severity = InfoBarSeverity.Informational; StatusBar.IsOpen = !string.IsNullOrWhiteSpace(Vm.Status); }
     private void ResetHalfPunctuation(object sender, RoutedEventArgs args) => Vm.ResetHalfPunctuation();
     private List<(string Name, string File)> savedPresets = [];
@@ -149,27 +147,10 @@ public sealed partial class MainWindow : UserControl
         ShowResult(() => Vm.ImportPreset(text, Path.GetFileNameWithoutExtension(file.Path)), InfoBarSeverity.Informational);
         RefreshPresets();
     }
-    private async void ImportShuangpin(object sender, RoutedEventArgs args)
-    {
-        var picker = new Windows.Storage.Pickers.FileOpenPicker();
-        foreach (var ext in new[] { ".json", ".ini", ".yaml", ".yml" }) picker.FileTypeFilter.Add(ext);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, Handle);
-        var file = await picker.PickSingleFileAsync(); if (file is null) return;
-        byte[] bytes;
-        try
-        {
-            var info = new FileInfo(file.Path);
-            if (info.Length == 0 || info.Length > 65536) { Vm.Status = "雙拼方案檔須在 1 至 65,536 位元組以內。"; StatusBar.Severity = InfoBarSeverity.Error; StatusBar.IsOpen = true; return; }
-            bytes = await File.ReadAllBytesAsync(file.Path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Vm.Status = "無法讀取雙拼方案：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; StatusBar.IsOpen = true; return; }
-        ShowResult(() => Vm.ImportShuangpin(bytes), InfoBarSeverity.Informational);
-    }
-    private void ClearCustomShuangpin(object sender, RoutedEventArgs args) => ShowResult(Vm.ClearCustomShuangpin, InfoBarSeverity.Informational);
     private async void ExportPreset(object sender, RoutedEventArgs args)
     {
-        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "我的輕羽輸入法操作" };
-        picker.FileTypeChoices.Add("輕羽輸入法操作預設", [".ini"]);
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "我的輕羽注音操作" };
+        picker.FileTypeChoices.Add("輕羽注音操作預設", [".ini"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, Handle);
         var file = await picker.PickSaveFileAsync(); if (file is null) return;
         string? text = null;
@@ -251,7 +232,7 @@ public sealed partial class MainWindow : UserControl
     internal void RestartInput()
     {
         if (Vm.HasChanges && !SaveDraft()) return;
-        try { Vm.Load(); Models.ProfileStore.Restart(); Vm.Status = "已通知輕羽輸入法重新啟動並讀取已儲存設定。正在輸入的組字會先提交。"; StatusBar.Severity = InfoBarSeverity.Success; }
+        try { Vm.Load(); Models.ProfileStore.Restart(); Vm.Status = "已通知輕羽注音重新啟動並讀取已儲存設定。正在輸入的組字會先提交。"; StatusBar.Severity = InfoBarSeverity.Success; }
         catch (InvalidDataException error) { Vm.Status = "無法重新啟動輸入法：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; }
         catch (IOException error) { Vm.Status = "無法讀取已儲存設定：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; }
         catch (UnauthorizedAccessException error) { Vm.Status = "無法讀取個人設定：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; }

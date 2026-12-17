@@ -386,7 +386,8 @@ pub fn windows_test_remove(path: impl AsRef<std::path::Path>) -> std::io::Result
         'junction_and_symlink_defenses'        # CreateSymbolicLinkW needs Developer Mode or an elevated token
     )
     $skipArguments = foreach ($skip in $skips) { '--skip'; $skip }
-    $selected = if ($Tests -or $DiagnosticPrepare) { $Tests } else { Get-ChildItem -LiteralPath "$tree/tests" -Filter *.rs | ForEach-Object BaseName }
+    Import-Module "$PSScriptRoot/core-shards.psm1" -ErrorAction Stop
+    $selected = if ($Tests -or $DiagnosticPrepare) { $Tests } else { Get-CoreIntegrationTests "$tree/tests" }
     $arguments = @(foreach ($test in $selected) { '--test'; $test }) + @(if (!$NoUnitTests) { '--lib' })
     # Build every test binary once. Budget libtest threads across the binaries
     # instead of letting each binary create a full set of runner threads.
@@ -406,7 +407,6 @@ pub fn windows_test_remove(path: impl AsRef<std::path::Path>) -> std::io::Result
     if(!@($binaries).Count){throw 'Cargo returned no upstream core test executables.'}
     if($PrepareOnly){
         Import-Module "$PSScriptRoot/release-support.psm1" -ErrorAction Stop
-        Import-Module "$PSScriptRoot/core-shards.psm1" -ErrorAction Stop
         $diagnosticNames=if($DiagnosticPrepare){@($Tests | Where-Object {$_})+@(if(!$NoUnitTests){'core'})}
         New-CoreTestBundle $root $BundleRoot @($binaries) $resources $modelFixture $testKey @($skipArguments) -DiagnosticNames $diagnosticNames
         return

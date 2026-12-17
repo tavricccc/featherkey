@@ -53,65 +53,45 @@ mod windows_composition_tests {
         }
     }
     #[test]
-    fn raw_decimal_policy_keeps_eten_numeric_candidate_selection() {
-        let lex = Lexicon::parse("ㄋㄧˇ 你 -0.1\nㄋㄧˇ 妳 -0.2\nㄋㄧˇ 擬 -0.3\nㄋㄧˇ 旎 -0.4\nㄋㄧˇ 禰 -0.5\nㄋㄧˇ 苨 -0.6\n").unwrap();
-        let mut e = Engine::with_lexicon(Arc::new(lex), Layout::Eten);
-        e.set_mixed_input(true);
-        e.set_windows_input_options(1 << 20);
-        for symbol in "ㄋㄧˇ".chars() {
-            let key = e.layout.key_of_tone(symbol).or_else(|| e.layout.key_of_symbol(symbol)).unwrap();
-            e.key(Key::ch(key, 0)).unwrap();
-        }
-        let opened = e.key(Key::new(KeyKind::Down)).unwrap();
-        let expected = opened.candidates[5].clone();
-        assert_eq!(e.key(Key::ch('6', 0)).unwrap().preedit, expected);
-        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, expected);
-    }
-    #[test]
     fn shifted_english_stays_before_later_literals_and_spaces() {
-        for layout in [Layout::Standard, Layout::Eten] {
-            for (mixed, english) in [(false, true), (true, false)] {
-                // Upstream English is Standard-only; Eten uses Windows mixing.
-                if layout == Layout::Eten && !mixed { continue; }
-                for prefix in ["", "你"] {
-                    for mark in ["+", "＋", "%", "［", "，", " "] {
-                        let mut e = engine(mixed, false);
-                        e.layout = layout;
-                        e.set_upstream_english(english, true, true, true).unwrap();
-                        if !prefix.is_empty() {
-                            for ch in "ㄋㄧˇ".chars() {
-                                let key = layout.key_of_symbol(ch).or_else(|| layout.key_of_tone(ch)).unwrap();
-                                e.key(Key::ch(key, 0)).unwrap();
-                            }
+        for (mixed, english) in [(false, true), (true, false)] {
+            for prefix in ["", "你"] {
+                for mark in ["+", "＋", "%", "［", "，", " "] {
+                    let mut e = engine(mixed, false);
+                    e.set_upstream_english(english, true, true, true).unwrap();
+                    if !prefix.is_empty() {
+                        for ch in "ㄋㄧˇ".chars() {
+                            let key = Layout::Standard.key_of_symbol(ch).or_else(|| Layout::Standard.key_of_tone(ch)).unwrap();
+                            e.key(Key::ch(key, 0)).unwrap();
                         }
-                        for ch in "ABC".chars() { e.key(Key::ch(ch, MOD_SHIFT)).unwrap(); }
-                        assert_eq!(e.view(true, String::new()).preedit, format!("{prefix}ABC"));
-                        let out = if mark == " " { e.insert_literal_space() } else { e.insert_windows_literal(mark) }.unwrap();
-                        assert_eq!(out.preedit, format!("{prefix}ABC{mark}"), "mixed={mixed} english={english} mark={mark}");
-                        assert!(out.commit.is_empty());
-                        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, out.preedit);
-                        assert!(e.reset(ResetMode::Commit).commit.is_empty());
                     }
+                    for ch in "ABC".chars() { e.key(Key::ch(ch, MOD_SHIFT)).unwrap(); }
+                    assert_eq!(e.view(true, String::new()).preedit, format!("{prefix}ABC"));
+                    let out = if mark == " " { e.insert_literal_space() } else { e.insert_windows_literal(mark) }.unwrap();
+                    assert_eq!(out.preedit, format!("{prefix}ABC{mark}"), "mixed={mixed} english={english} mark={mark}");
+                    assert!(out.commit.is_empty());
+                    assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, out.preedit);
+                    assert!(e.reset(ResetMode::Commit).commit.is_empty());
                 }
             }
         }
     }
     #[test]
-    fn windows_punctuation_contract_across_layouts_and_mixed_modes() {
-        for layout in [Layout::Standard,Layout::Eten] { for mixed in [false,true] {
+    fn windows_punctuation_contract_across_mixed_modes() {
+        for mixed in [false,true] {
             for key in [Key::ch(',',MOD_SHIFT)] {
-                let mut e=engine(mixed,true); e.layout=layout; e.set_windows_input_options(((1<<20)-1) | 1<<22);
-                let keys:String="ㄋㄧ".chars().map(|s|layout.key_of_symbol(s).unwrap()).collect();
+                let mut e=engine(mixed,true); e.set_windows_input_options(((1<<20)-1) | 1<<22);
+                let keys:String="ㄋㄧ".chars().map(|s|Layout::Standard.key_of_symbol(s).unwrap()).collect();
                 type_keys(&mut e,&keys);
                 let out=e.key(key).unwrap();
-                assert!(out.handled && out.commit.is_empty() && e.windows_phonetic_pending(),"eten={} mixed={} key={} modifiers={} preedit={}",layout==Layout::Eten,mixed,key.ch,key.modifiers,out.preedit);
+                assert!(out.handled && out.commit.is_empty() && e.windows_phonetic_pending(),"mixed={} key={} modifiers={} preedit={}",mixed,key.ch,key.modifiers,out.preedit);
                 let before=e.key(Key::new(KeyKind::Backspace)).unwrap();
                 assert!(before.commit.is_empty() && e.windows_phonetic_pending());
-                let out=type_keys(&mut e,&layout.key_of_tone('ˇ').unwrap().to_string());
+                let out=type_keys(&mut e,&Layout::Standard.key_of_tone('ˇ').unwrap().to_string());
                 assert_eq!(out.preedit,"你");
                 e.reset(ResetMode::Discard);
             }
-        } }
+        }
     }
     #[test]
     fn literal_digits_are_handled_without_committing() {
@@ -194,12 +174,7 @@ mod windows_composition_tests {
         assert_eq!(out.preedit,"ㄋㄧˇㄏㄠˇ ");
     }
     #[test]
-    fn eten_reordering_and_raw_space_and_reading_only() {
-        let mut e = engine(true,false);
-        e.layout = Layout::Eten;
-        assert_eq!(type_keys(&mut e,"ox3").preedit,"我");
-        e.reset(ResetMode::Discard);
-        assert_eq!(type_keys(&mut e,"b ").preedit,"b ");
+    fn reading_only_item_for_supplementary_plane_word() {
         let lex = Lexicon::parse("ㄐㄧˊ 𠮷 -0.1\n").unwrap();
         let mut e = Engine::with_lexicon(Arc::new(lex),Layout::Standard);
         e.set_windows_input_options(1 << 20);

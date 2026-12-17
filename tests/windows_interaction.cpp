@@ -1,7 +1,6 @@
 #include "engine.h"
 #include "key_policy.h"
 #include "special_input.h"
-#include "pinyin_input.h"
 #include "associated_candidates.h"
 #include "rust_bridge.h"
 #include <cassert>
@@ -39,7 +38,7 @@ int wmain(int argc,wchar_t** argv) {
     key.modifiers = 3; assert(shanjie::windowsPunctuationText(key) == L"『");
     key.ch = '1'; key.modifiers = 2; assert(!shanjie::windowsPunctuation(key));
     shanjie::Engine first,second;
-    assert(first.open(argv[1],0,0,true,true)); assert(second.open(argv[1],0,0,true,true));
+    assert(first.open(argv[1],0,true,true)); assert(second.open(argv[1],0,true,true));
     // Current upstream deliberately ignores single-character learns under a
     // one-character context. Use two-character keys to test persisted learning.
     first.context(L"我們"); second.context(L"他們");
@@ -84,27 +83,14 @@ int wmain(int argc,wchar_t** argv) {
     key.kind = 6; assert(associated.key(key).preedit == L"你"); assert(!associated.active());
     auto dictionary = std::filesystem::path(local) / L"Featherkey" / L"dictionary.tsv";
     std::ofstream(dictionary) << "ㄋㄧˇ-ㄏㄠˇ\t妳郝\t-0.01\n";
-    shanjie::Engine personal; assert(personal.open(argv[1],0,0,true));
+    shanjie::Engine personal; assert(personal.open(argv[1],0,true));
     shanjie::Snapshot out; key.kind = 1; key.modifiers = 0;
     for (auto ch : std::string("su3cl3")) { key.ch = ch; assert(personal.key(key,out)); }
     key.kind = 11; assert(personal.key(key,out)); key.kind = 10; assert(personal.key(key,out));
     assert(std::find(out.candidates.begin(),out.candidates.end(),L"妳郝") != out.candidates.end());
     assert(personal.commitReading(out)); assert(out.commit == L"ㄋㄧˇㄏㄠˇ");
-    auto pinyinCheck = [&](bool taiwan,const std::string& typing) {
-        shanjie::Engine engine; assert(engine.open(argv[1],0)); PinyinInput pinyin; assert(pinyin.load(argv[1],taiwan));
-        shanjie::Snapshot current, next; ShanjieKey k{}; k.kind = 1;
-        for (auto ch : typing) { k.ch = ch; assert(pinyin.key(k,engine,current,next,true)); current = next; }
-        k.kind = 3; assert(pinyin.key(k,engine,current,next,true)); assert(next.commit == L"注音");
-    };
-    pinyinCheck(false,"zhu4yin1"); pinyinCheck(false,"zhuyin"); pinyinCheck(true,"jhu4yin1");
     {
-        shanjie::Engine engine; assert(engine.open(argv[1],0)); PinyinInput pinyin; assert(pinyin.load(argv[1],false));
-        key.kind = 1; key.modifiers = 0;
-        for (auto ch : std::string("zhuyin")) { key.ch = ch; assert(pinyin.key(key,engine,{},out,true,true)); }
-        key.kind = 2; assert(pinyin.key(key,engine,{},out,true,true)); assert(out.preedit == L"注音");
-    }
-    {
-        shanjie::Engine engine; assert(engine.open(argv[1],0,0,true));
+        shanjie::Engine engine; assert(engine.open(argv[1],0,true));
         assert(engine.inputOptions(false,false,false)); key.kind = 1; key.modifiers = 0; key.ch = '3';
         assert(engine.key(key,out)); assert(out.handled && out.preedit == L"3" && out.commit.empty()); // IME inserts the original digit reliably.
         assert(engine.reset(true,out));
@@ -137,7 +123,7 @@ int wmain(int argc,wchar_t** argv) {
     }
     auto modelRoot = std::filesystem::path(argv[1]) / L"models";
     {
-        shanjie::Engine engine; assert(engine.open(argv[1],0));
+        shanjie::Engine engine; assert(engine.open(argv[1]));
         assert(engine.smartInput(1,out));
         auto type = [&](const char* keys) {
             ShanjieKey k{}; k.kind = 1;
@@ -164,22 +150,22 @@ int wmain(int argc,wchar_t** argv) {
     auto wrongModel = wrongData / L"models/builtin"; std::filesystem::create_directories(wrongModel);
     std::filesystem::create_hard_link(modelRoot / L"builtin/bigram.sjlm",wrongModel / L"bigram.sjlm");
     {
-    shanjie::Engine wrong; assert(!wrong.open(wrongData,0,0,true));
+    shanjie::Engine wrong; assert(!wrong.open(wrongData,0,true));
     std::ofstream(wrongModel / L"classes.sjc") << "wrong class pairing";
-    assert(!wrong.open(wrongData,0,0,true));
+    assert(!wrong.open(wrongData,0,true));
     std::filesystem::copy_file(modelRoot / L"builtin/classes.sjc",wrongModel / L"classes.sjc",std::filesystem::copy_options::overwrite_existing);
     // The release snapshot is read-only and copy_file keeps that attribute; the next rewrite must land.
     std::filesystem::permissions(wrongModel / L"classes.sjc",std::filesystem::perms::owner_write,std::filesystem::perm_options::add);
-    assert(wrong.open(wrongData,0,0,true));
+    assert(wrong.open(wrongData,0,true));
     }
     // The warmed engine maps classes.sjc. Release that map before replacing the file.
     {
         std::ofstream replaced(wrongModel / L"classes.sjc",std::ios::binary | std::ios::trunc);
         assert(replaced << "changed after cache warmup");
     }
-    shanjie::Engine invalidCached; assert(!invalidCached.open(wrongData,0,0,true));
+    shanjie::Engine invalidCached; assert(!invalidCached.open(wrongData,0,true));
     std::filesystem::copy_file(modelRoot / L"builtin/classes.sjc",wrongModel / L"classes.sjc",std::filesystem::copy_options::overwrite_existing);
-    assert(invalidCached.open(wrongData,0,0,true));
+    assert(invalidCached.open(wrongData,0,true));
     std::cout << "PASS: latest model, required class pairing, passive/entered prediction, live off, key options and composed punctuation\n";
-    std::cout << "PASS: candidate policy, Unicode/symbols, interleaved learning, personal dictionary, associations, pinyin\n";
+    std::cout << "PASS: candidate policy, Unicode/symbols, interleaved learning, personal dictionary, associations\n";
 }

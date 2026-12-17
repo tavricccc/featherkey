@@ -36,7 +36,6 @@ struct Panel {
     word: String,
     data: PathBuf,
     reading: String,
-    layout: Layout,
     replace: bool,
     saving: bool,
     headless: bool,
@@ -58,6 +57,7 @@ const LAYOUT: u32=WM_APP+205;
 static NEXT_ID:AtomicUsize=AtomicUsize::new(1);
 #[derive(Clone,Copy)]
 struct Paint {font:HFONT,background:HBRUSH,border:HBRUSH,colors:Colors}
+struct Content {word:String,data:PathBuf,theme:u32,appearance:crate::appearance::Appearance}
 struct Control {
     window:Cell<HWND>, closing:Cell<bool>, window_reference:Cell<bool>, id:usize, notify:HWND,
     anchor:Cell<RECT>,
@@ -102,18 +102,19 @@ impl Popup {
     pub fn set_appearance(&self,theme:u32,appearance:crate::appearance::Appearance)->Result<()> {
         self.control.appearance.set(appearance);self.set_theme(theme)
     }
-    pub unsafe fn open(owner:HWND,anchor:RECT,word:String,data:PathBuf,layout:Layout,theme:u32,notify:HWND,appearance:crate::appearance::Appearance)->Result<Box<Self>> {
-        Self::open_with(owner,None,anchor,word,data,layout,theme,notify,appearance,std::env::var_os("SHANJIE_HEADLESS").is_some())
+    pub unsafe fn open(owner:HWND,anchor:RECT,word:String,data:PathBuf,theme:u32,notify:HWND,appearance:crate::appearance::Appearance)->Result<Box<Self>> {
+        Self::open_with(owner,None,anchor,Content{word,data,theme,appearance},notify,std::env::var_os("SHANJIE_HEADLESS").is_some())
     }
-    pub unsafe fn open_helper(helper:HWND,source:HWND,anchor:RECT,word:String,data:PathBuf,layout:Layout,theme:u32,appearance:crate::appearance::Appearance)->Result<Box<Self>>{
-        Self::open_with(helper,Some(source),anchor,word,data,layout,theme,HWND::default(),appearance,std::env::var_os("SHANJIE_HEADLESS").is_some())
+    pub unsafe fn open_helper(helper:HWND,source:HWND,anchor:RECT,word:String,data:PathBuf,theme:u32,appearance:crate::appearance::Appearance)->Result<Box<Self>>{
+        Self::open_with(helper,Some(source),anchor,Content{word,data,theme,appearance},HWND::default(),std::env::var_os("SHANJIE_HEADLESS").is_some())
     }
-    unsafe fn open_with(owner:HWND,source:Option<HWND>,anchor:RECT,word:String,data:PathBuf,layout:Layout,theme:u32,notify:HWND,appearance:crate::appearance::Appearance,headless:bool)->Result<Box<Self>> {
+    unsafe fn open_with(owner:HWND,source:Option<HWND>,anchor:RECT,content:Content,notify:HWND,headless:bool)->Result<Box<Self>> {
+        let Content{word,data,theme,appearance}=content;
         let (sender,receiver)=mpsc::channel(); let colors=Colors::read(theme,appearance)?;
         let control=Rc::new(Control{window:Cell::new(HWND::default()),closing:Cell::new(false),window_reference:Cell::new(true),id:NEXT_ID.fetch_add(1,Ordering::Relaxed),notify,anchor:Cell::new(anchor),appearance:Cell::new(appearance)});
         let background=CreateSolidBrush(colors.background);let border=CreateSolidBrush(colors.border);
         let paint=Rc::new(Cell::new(Paint{font:HFONT::default(),background,border,colors}));
-        let panel=Panel{window:HWND::default(),control:control.clone(),paint:paint.clone(),owner:source.unwrap_or(owner),standalone:source.is_some(),dpi:0,reading_control:HWND::default(),status:HWND::default(),inspection_control:HWND::default(),font:HFONT::default(),theme,appearance,colors,background,border,word,data,reading:String::new(),layout,replace:true,saving:false,headless,revision:0,checked_revision:None,check_due:None,checking:false,save_after_check:false,receiver,sender};
+        let panel=Panel{window:HWND::default(),control:control.clone(),paint:paint.clone(),owner:source.unwrap_or(owner),standalone:source.is_some(),dpi:0,reading_control:HWND::default(),status:HWND::default(),inspection_control:HWND::default(),font:HFONT::default(),theme,appearance,colors,background,border,word,data,reading:String::new(),replace:true,saving:false,headless,revision:0,checked_revision:None,check_due:None,checking:false,save_after_check:false,receiver,sender};
         if panel.background.is_invalid()||panel.border.is_invalid(){return Err(Error::from_thread());}
         let state=Rc::new(WindowState{panel:RefCell::new(panel),control:control.clone(),paint,_count:crate::tsf::Count::new()});
         let module=HINSTANCE(crate::tsf::module().0);
@@ -134,7 +135,7 @@ impl Popup {
         };
         let raw=Rc::into_raw(state.clone());
         let style=WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW;
-        let created=CreateWindowExW(style,class.lpszClassName,w!("輕羽輸入法：新增詞條"),WS_POPUP|WS_BORDER,x,y,width,height,Some(owner),None,Some(module),Some(raw.cast()));
+        let created=CreateWindowExW(style,class.lpszClassName,w!("輕羽注音：新增詞條"),WS_POPUP|WS_BORDER,x,y,width,height,Some(owner),None,Some(module),Some(raw.cast()));
         let window=match created {Ok(w)=>w,Err(e)=>{if control.window_reference.replace(false){drop(Rc::from_raw(raw));}return Err(e);}};
         let handle=Box::new(Self{control});
         {let mut panel=state.panel.borrow_mut();panel.init_controls(window)?;panel.relayout()?;panel.inspect(true);}
@@ -259,14 +260,14 @@ impl Panel {
             if !self.reading.is_empty() && !self.reading.ends_with('-') { self.reading.push('-'); }
         } else if let Some(ch) = ch {
             if self.replace { self.reading.clear(); self.replace = false; }
-            if let Some(mark) = ['ˊ','ˇ','ˋ','˙'].into_iter().find(|&mark| self.layout.key_of_tone(mark) == Some(ch)) {
+            if let Some(mark) = ['ˊ','ˇ','ˋ','˙'].into_iter().find(|&mark| Layout::Standard.key_of_tone(mark) == Some(ch)) {
                 if !self.reading.is_empty() && !self.reading.ends_with('-') { self.reading.push(mark); }
-            } else if let Some((column,symbol)) = self.layout.symbol_of(ch) {
+            } else if let Some((column,symbol)) = Layout::Standard.symbol_of(ch) {
                 if self.reading.ends_with(['ˊ','ˇ','ˋ','˙']) { self.reading.push('-'); }
                 let at = self.reading.rfind('-').map_or(0,|i|i+1);
                 let mut columns = [None;3];
                 for c in self.reading[at..].chars() {
-                    if let Some((i,_)) = self.layout.key_of_symbol(c).and_then(|k|self.layout.symbol_of(k)) { columns[i]=Some(c); }
+                    if let Some((i,_)) = Layout::Standard.key_of_symbol(c).and_then(|k|Layout::Standard.symbol_of(k)) { columns[i]=Some(c); }
                 }
                 columns[column] = Some(symbol); self.reading.truncate(at);
                 self.reading.extend(columns.into_iter().flatten());
@@ -439,7 +440,7 @@ unsafe extern "system" fn procedure(window:HWND,message:u32,wp:WPARAM,lp:LPARAM)
             let source=CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW,w!("STATIC"),w!(""),WS_POPUP|WS_VISIBLE,-12000,-12000,100,100,None,None,None,None).unwrap();
             SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let foreground=GetForegroundWindow();
-            let p=Popup::open_with(helper,Some(source),RECT{left:0,top:0,right:100,bottom:30},"你好".into(),PathBuf::from("missing-fixture"),Layout::Standard,0,HWND::default(),Default::default(),true).unwrap();
+            let p=Popup::open_with(helper,Some(source),RECT{left:0,top:0,right:100,bottom:30},Content{word:"你好".into(),data:PathBuf::from("missing-fixture"),theme:0,appearance:Default::default()},HWND::default(),true).unwrap();
             let window=p.window();let dpi=GetDpiForWindow(window) as i32;
             let mut rect=RECT::default();GetWindowRect(window,&mut rect).unwrap();
             assert_eq!((rect.right-rect.left,rect.bottom-rect.top),(440*dpi/96,294*dpi/96));
@@ -467,8 +468,8 @@ unsafe extern "system" fn procedure(window:HWND,message:u32,wp:WPARAM,lp:LPARAM)
         let helper=CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW,w!("STATIC"),w!("owned helper"),WS_POPUP,-12000,-12000,300,100,None,None,Some(module),None).unwrap();
         let source=CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW,w!("STATIC"),w!("回家"),WS_POPUP,-12000,-12000,300,100,None,None,Some(module),None).unwrap();
         for (i,theme) in [1,2,0,1,2,0].into_iter().enumerate(){
-            let p=Popup::open_with(helper,Some(source),RECT{left:0,top:0,right:100,bottom:30},"回家".into(),
-                PathBuf::from("owned-missing-test-data"),Layout::Standard,theme,HWND::default(),Default::default(),true).unwrap();
+            let p=Popup::open_with(helper,Some(source),RECT{left:0,top:0,right:100,bottom:30},
+                Content{word:"回家".into(),data:PathBuf::from("owned-missing-test-data"),theme,appearance:Default::default()},HWND::default(),true).unwrap();
             let window=p.control.window.get();assert!(p.active());
             if i%2==0{
                 let button=GetDlgItem(Some(window),11).unwrap();

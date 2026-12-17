@@ -1,4 +1,3 @@
-mod shuangpin;
 mod writings;
 use shanjie_core::ffi::*;
 use std::{
@@ -379,7 +378,7 @@ impl Engine {
         let personal = (personal.exists() && personal.metadata().ok()?.len() != 0).then_some(personal);
         unsafe {
             if let Some(source) = source.filter(|s| s.model == model && model.path.extension().is_some_and(|ext| ext == "sjlm")) {
-                e.handle = windows_engine_new_shared(&*source.handle, &model.path, personal.as_deref(), config.layout, config.packs())?;
+                e.handle = windows_engine_new_shared(&*source.handle, &model.path, personal.as_deref(), config.packs())?;
             } else {
                 let dictionary = match personal.as_deref() {
                     Some(path) => Some(CString::new(path.to_str()?).ok()?),
@@ -388,7 +387,6 @@ impl Engine {
                 if shanjie_windows_engine_new(
                     CString::new(data.to_str()?).ok()?.as_ptr(),
                     dictionary.as_ref().map_or(ptr::null(), |d| d.as_ptr()),
-                    config.layout,
                     config.packs(),
                     &mut e.handle,
                 ) != 0 {
@@ -416,7 +414,6 @@ impl Engine {
             // The Windows interaction is upstream's Microsoft key scheme with the 3-column vertical expand.
             e.operation(|h, o| shanjie_engine_set_key_scheme(h, config.key_scheme, o))?;
             e.operation(|h, o| shanjie_engine_set_vertical_expand(h, (config.key_scheme == 1) as i32, o))?;
-            if config.layout == 2 { e.apply_shuangpin(config.shuangpin_scheme); }
             e.apply_english_writings(&folder, &config.english_writings);
             if config.learning {
                 let owner = folder.to_str()?.to_uppercase().replace('\\', "_");
@@ -1086,9 +1083,12 @@ impl Engine {
                 self.operation(|h, o| unsafe { shanjie_engine_set_candidate_vertical(h, (flags & OPTION_VERTICAL != 0) as u32, o) })
                     .map(|_| Snapshot::default())
             }
-            Op::HalfPunct(mask) => self.set_half_punct_mask(mask),
-            Op::WindowsFullPunct(mask) => self.set_windows_full_punct_mask(mask),
-            Op::RawPreedit(on) => self.set_raw_preedit(on),
+            // SAFETY: `self.handle` is a live engine handle owned by `self`.
+            Op::HalfPunct(mask) => self.operation(|h, o| unsafe { shanjie_engine_set_half_punct(h, mask, o) }).map(|_| Snapshot::default()),
+            // SAFETY: `self.handle` is a live engine handle owned by `self`.
+            Op::WindowsFullPunct(mask) => { windows_set_full_punct(unsafe { self.handle.as_mut() }?, mask); Some(Snapshot::default()) }
+            // SAFETY: `self.handle` is a live engine handle owned by `self`.
+            Op::RawPreedit(on) => self.operation(|h, o| unsafe { shanjie_engine_set_english_raw_preedit(h, on as u32, o) }).map(|_| Snapshot::default()),
             Op::Mixed(on) => (unsafe { shanjie_windows_set_mixed_input(self.handle, on as u32) }
                 == 0)
                 .then(Snapshot::default),

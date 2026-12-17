@@ -3,53 +3,49 @@ fn keys_the_tip_leaves_to_the_app_are_the_ones_the_core_passes() {
     use shanjie_core::ffi::ShanjieKey;
     use shanjie_shell::input::IdleKeys;
     let lex = Arc::new(Lexicon::parse("ㄋㄧˇ 你 -1\n").unwrap());
-    for (eten, layout) in [(false, Layout::Standard), (true, Layout::Eten)] {
-        for scheme1 in [false, true] {
-            for (mixed, english) in [(false, false), (true, false), (false, true)] {
-                for idle_symbols in [false, true] {
-                    for (half_mask, mcbopomofo) in [
-                        (0, false),
-                        (0, true),
-                        (0x0060_99FF, false),
-                        ((1 << 27) - 1, true),
-                    ] {
-                        for zhuyin_only in [false, true] {
-                            let mut e = Engine::with_lexicon(Arc::clone(&lex), layout);
-                            e.set_windows_input_options(
-                                (1 << 21)
-                                    | (1 << 23)
-                                    | (idle_symbols as u32) << 28
-                                    | (scheme1 as u32) << 24
-                                    | (scheme1 as u32) << 30
-                                    | (zhuyin_only as u32) << 25,
-                            );
-                            e.set_key_scheme(scheme1 as u32).unwrap();
-                            e.set_punct_layout(mcbopomofo as u32).unwrap();
-                            e.set_half_punct(half_mask).unwrap();
-                            e.set_mixed_input(mixed);
-                            e.set_upstream_english(english, false, true, true).unwrap();
-                            let idle = IdleKeys {
-                                scheme1,
-                                eten,
-                                idle_symbols,
-                                letters: mixed || (english && !eten),
-                                half_mask,
-                                windows_full_punct_mask: 0,
-                                mcbopomofo,
-                            };
-                            for modifiers in [0, MOD_SHIFT] {
-                                for c in "abcdefghijklmnopqrstuvwxyz0123456789`-=[]\\;',./".chars()
-                                {
-                                    e.reset(ResetMode::Discard);
-                                    let out = e.key(Key::ch(c, modifiers)).unwrap();
-                                    let key = ShanjieKey {
-                                        kind: 1,
-                                        ch: c as u32,
-                                        modifiers,
-                                    };
-                                    assert_eq!(idle.passes(key), !out.handled,
-                                        "{c:?} shift={} {idle:?} mixed={mixed} english={english} zhuyin_only={zhuyin_only}", modifiers != 0);
-                                }
+    for scheme1 in [false, true] {
+        for (mixed, english) in [(false, false), (true, false), (false, true)] {
+            for idle_symbols in [false, true] {
+                for (half_mask, mcbopomofo) in [
+                    (0, false),
+                    (0, true),
+                    (0x0060_99FF, false),
+                    ((1 << 27) - 1, true),
+                ] {
+                    for zhuyin_only in [false, true] {
+                        let mut e = Engine::with_lexicon(Arc::clone(&lex), Layout::Standard);
+                        e.set_windows_input_options(
+                            (1 << 21)
+                                | (1 << 23)
+                                | (idle_symbols as u32) << 28
+                                | (scheme1 as u32) << 24
+                                | (scheme1 as u32) << 30
+                                | (zhuyin_only as u32) << 25,
+                        );
+                        e.set_key_scheme(scheme1 as u32).unwrap();
+                        e.set_punct_layout(mcbopomofo as u32).unwrap();
+                        e.set_half_punct(half_mask).unwrap();
+                        e.set_mixed_input(mixed);
+                        e.set_upstream_english(english, false, true, true).unwrap();
+                        let idle = IdleKeys {
+                            scheme1,
+                            idle_symbols,
+                            letters: mixed || english,
+                            half_mask,
+                            windows_full_punct_mask: 0,
+                            mcbopomofo,
+                        };
+                        for modifiers in [0, MOD_SHIFT] {
+                            for c in "abcdefghijklmnopqrstuvwxyz0123456789`-=[]\\;',./".chars() {
+                                e.reset(ResetMode::Discard);
+                                let out = e.key(Key::ch(c, modifiers)).unwrap();
+                                let key = ShanjieKey {
+                                    kind: 1,
+                                    ch: c as u32,
+                                    modifiers,
+                                };
+                                assert_eq!(idle.passes(key), !out.handled,
+                                    "{c:?} shift={} {idle:?} mixed={mixed} english={english} zhuyin_only={zhuyin_only}", modifiers != 0);
                             }
                         }
                     }
@@ -174,7 +170,7 @@ fn windows_symbol_width_uses_only_the_enabled_keys() {
         );
         if enabled {
             engine.set_windows_input_options(0);
-            let idle = IdleKeys::from_profile(&profile, false);
+            let idle = IdleKeys::from_profile(&profile);
             assert!(!idle.passes(ShanjieKey {
                 kind: 1,
                 ch: '1' as u32,
@@ -188,13 +184,5 @@ fn windows_symbol_width_uses_only_the_enabled_keys() {
             assert_eq!(engine.key(Key::ch('1', MOD_SHIFT)).unwrap().commit, "！");
             assert!(!engine.key(Key::ch('9', MOD_SHIFT)).unwrap().handled);
         }
-    }
-    let mut eten = Engine::with_lexicon(lexicon, Layout::Eten);
-    eten.set_key_scheme(1).unwrap();
-    eten.set_windows_input_options(1 << 28);
-    eten.set_windows_full_punct((1 << 22) | (1 << 26));
-    for (key, reading) in [('=', "ㄦ"), ('\'', "ㄘ")] {
-        eten.reset(ResetMode::Discard);
-        assert_eq!(eten.key(Key::ch(key, 0)).unwrap().preedit, reading);
     }
 }

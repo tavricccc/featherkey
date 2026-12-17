@@ -20,7 +20,7 @@ foreach($path in 'UPSTREAM.json','README.md','Changelog.md','profiles/test.ini',
 }
 # One synthetic built-in model: the full package carries it, the online one leaves it out.
 [IO.File]::WriteAllText("$fixture/MODEL-SOURCES.json",'{"format":2,"builtin":{"id":"builtin","assets":[{"role":"bigram","release":"synthetic","filename":"synthetic.sjlm","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}}')
-foreach($name in 'install.ps1','uninstall.ps1','install.cmd','uninstall.cmd','profiles.ps1','apply-profile.ps1','apply-windows.cmd','apply-upstream.cmd','settings.cmd','重新選擇鍵盤.cmd'){
+foreach($name in 'install.ps1','uninstall.ps1','install.cmd','uninstall.cmd','profiles.ps1','apply-profile.ps1','apply-windows.cmd','apply-upstream.cmd','settings.cmd'){
     $null=New-Item -ItemType Directory -Path "$fixture/scripts" -Force
     [IO.File]::WriteAllText("$fixture/scripts/$name","synthetic script: $name")
 }
@@ -32,7 +32,7 @@ if($LASTEXITCODE){throw 'Could not initialize the isolated guard fixture.'}
 $identity=Get-ReleaseIdentity $fixture
 $candidateId=[guid]::NewGuid().ToString('N')
 $candidateRoot=Join-Path $fixture "build/release-candidates/$candidateId"
-foreach($path in 'dist/x64/Featherkey.dll','dist/x86/Featherkey.dll','dist/tools/featherkey-core.exe','dist/tools/featherkey-word-helper.exe','dist/ui/Featherkey.UI.exe','dist/data/model','dist/data/models/builtin/synthetic.sjlm','dist/LICENSES/license','dist/setup/安裝輕羽輸入法.exe','dist/setup/shanjie-pack.exe',
+foreach($path in 'dist/x64/Featherkey.dll','dist/x86/Featherkey.dll','dist/tools/featherkey-core.exe','dist/tools/featherkey-word-helper.exe','dist/ui/Featherkey.UI.exe','dist/data/model','dist/data/models/builtin/synthetic.sjlm','dist/LICENSES/license','dist/setup/安裝輕羽注音.exe','dist/setup/shanjie-pack.exe',
     'windows/target/x86_64-pc-windows-msvc/release/featherkey_windows.lib','windows/target/i686-pc-windows-msvc/release/featherkey_windows.lib'){
     $file=Join-Path $fixture $path
     $null=New-Item -ItemType Directory -Path (Split-Path $file -Parent) -Force
@@ -169,7 +169,7 @@ Assert-Rejected 'partitioned CI schema cannot authorize local RELEASE' {param($r
 Assert-Rejected 'local schema 4 cannot claim reused evidence' {param($r) $r.evidence_mode='mixed'}
 Assert-Rejected 'status without evidence' {param($r) $r.ctest=@();$r.results=@()}
 Assert-Rejected 'missing combination' {param($r) $r.subcases=@($r.subcases[0])}
-Assert-Rejected 'different combination parameters' {param($r) $r.subcases[0].parameters.keyboard=2}
+Assert-Rejected 'different combination parameters' {param($r) $r.subcases[0].parameters.mode='other'}
 Assert-Rejected 'combination without execution' {param($r) $r.subcases[0].attempts=@()}
 $junitOriginal=[IO.File]::ReadAllText($reports[0].junit)
 try {

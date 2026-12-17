@@ -2,7 +2,7 @@
 
 Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux 版已移除。輸入內容只在本機處理，不上網傳送。
 
-產品名為輕羽輸入法（Featherkey），0.18.0 以前叫輕羽注音；那次改名只換顯示名稱，檔名、資料夾與輸入法 GUID 都不變。程式內部識別字保留舊名，例如 `ShanjieCore`、`SHANJIE_*` 環境變數、`Shanjie.UI.csproj`、Named Pipe 與 mutex；使用者資料夾則已改為 `%LOCALAPPDATA%\Featherkey`，首次啟動時從舊資料夾搬過來。善解輸入法官方 Windows 版也使用 `%ProgramFiles%\Shanjie`、`%LOCALAPPDATA%\Shanjie` 與「已安裝的應用程式」項目 `Uninstall\Shanjie`，所以清理與搬移只處理舊名「善解注音」時期寫入的已知名稱，以及記有 `InstallLocation` 的該項目（`windows/src/installer/legacy.rs`、`windows/src/legacy_data.rs`），其餘一律保留。這些名稱牽涉既有安裝的遷移與測試隔離，所以不改。
+產品名為輕羽注音（Featherkey），檔名、資料夾與輸入法 GUID 維持不變。程式內部識別字保留舊名，例如 `ShanjieCore`、`SHANJIE_*` 環境變數、`Shanjie.UI.csproj`、Named Pipe 與 mutex；使用者資料夾則已改為 `%LOCALAPPDATA%\Featherkey`，首次啟動時從舊資料夾搬過來。善解輸入法官方 Windows 版也使用 `%ProgramFiles%\Shanjie`、`%LOCALAPPDATA%\Shanjie` 與「已安裝的應用程式」項目 `Uninstall\Shanjie`，所以清理與搬移只處理舊名「善解注音」時期寫入的已知名稱，以及記有 `InstallLocation` 的該項目（`windows/src/installer/legacy.rs`、`windows/src/legacy_data.rs`），其餘一律保留。這些名稱牽涉既有安裝的遷移與測試隔離，所以不改。
 
 ## 模組
 
@@ -12,7 +12,7 @@ Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux
 | `platform/`、`scripts/prepare-*.ps1` | Windows 對核心的擴充，原鍵混打、英文收尾與注音判讀在 `platform/smart_input/`。prepare 時套入 `build/core`（產生檔，不手改） |
 | `shared/` | 平台無關的共用程式：按鍵決策、設定檔解析與遷移、詞庫合併、模型驗證、核心通訊協定 |
 | `windows/src/tsf/` | COM factory、按鍵、候選 UI element、工作列模式按鈕。`service.rs` 負責啟用與組字提交，`service/` 分管編輯工作階段、生命週期、事件、候選、設定和模式切換 |
-| `windows/src/engine.rs`、`input.rs` | 核心 handle、學習 mutex／epoch、拼音、符號／字碼、聯想與按鍵政策 |
+| `windows/src/engine.rs`、`input.rs` | 核心 handle、學習 mutex／epoch、符號／字碼、聯想與按鍵政策 |
 | `windows/src/candidate.rs`、`candidate/` | 候選窗狀態、視窗事件、DPI 定位、DirectWrite 量測與排版。`raster/` 負責面板、字形快取和繪製回呼 |
 | `windows/src/native.rs` | 中英模式提示、設定通知 |
 | `windows/src/profile.rs`、`bridge.rs` | 設定範本、原子保存、個人詞庫、給 WinUI 的窄 C ABI |
@@ -26,7 +26,7 @@ Rust DLL 使用靜態 CRT，x64 與 x86 各一份（x86 供 32 位元 App 載入
 
 轉接器的程式碼停在 App 最先載入的版本，之後的更新無法替換它；`IFeatherkeyReloadV1`、`FeatherkeyCreateTipV1` 與 `tip-version.txt` 的格式（一個版本資料夾名稱）必須保持相容，要改只能新增 V2 並保留 V1。
 
-指定需重建的設定更新時，TSF 讓舊引擎照常組字；選字與預測等不需重建的選項可同時生效。每個服務最多一個背景建置，以遞增的請求世代淘汰過期結果；建置錯誤保留舊引擎。等組字、拼音／特殊輸入及待重試按鍵都清空，才在 TSF 所在執行緒交換引擎。舊引擎交給背景工作釋放。共享資源在原引擎的擁有執行緒取得，背景工作持有共享資源直到建置完畢；TSF 介面和現有組字不交給工作執行緒。冷啟動及核心重新連線仍走原本的建立與復原路徑。
+指定需重建的設定更新時，TSF 讓舊引擎照常組字；選字與預測等不需重建的選項可同時生效。每個服務最多一個背景建置，以遞增的請求世代淘汰過期結果；建置錯誤保留舊引擎。等組字、特殊輸入及待重試按鍵都清空，才在 TSF 所在執行緒交換引擎。舊引擎交給背景工作釋放。共享資源在原引擎的擁有執行緒取得，背景工作持有共享資源直到建置完畢；TSF 介面和現有組字不交給工作執行緒。冷啟動及核心重新連線仍走原本的建立與復原路徑。
 
 核心端點以使用者 SID、工作階段、核心檔案的 NT 路徑與內容、正式個人資料位置區分。NT 身分由已開啟的同一檔案取得，避免 AppContainer 無法解析 DOS 裝置路徑；啟動仍使用原 Windows 執行路徑。一般客戶端以伺服器的 NT image path 比對；受限宿主沿用僅能連至同使用者端點的既有隔離政策。
 
@@ -86,7 +86,7 @@ WinUI 3 unpackaged 程式（x64，.NET 10／Windows App SDK），以 NativeAOT �
 | --- | --- |
 | 歡迎 | 選「完整介紹與設定」或「只設定最常用的幾項」；後者跳過介紹，只問標為 `Quick` 的題目 |
 | 認識輕羽 | 整句選字、中文夾英文、記住選字、資料只留在本機 |
-| 鍵盤與打字 | 鍵盤配置（依選擇再問雙拼方案或拼音空白鍵）、打字方式（範本） |
+| 打字方式 | 打字方式（範本） |
 | 中英文與符號 | 中英混打、單按 Shift 與用哪一側、中英文間空格、標點、簡體輸出 |
 | 選字 | 選字學習、組字面板、候選排列、聯想詞、模糊音、詞包 |
 | 外觀 | 主題、強調色、候選字大小、視窗透明度；右側與視窗本身即時預覽 |
@@ -97,7 +97,7 @@ WinUI 3 unpackaged 程式（x64，.NET 10／Windows App SDK），以 NativeAOT �
 - **觸發**：只有無參數的設定程式啟動才判斷（`QuickSetupGate.Due`），所以裝完按「開啟設定」、更新後重開與手動開啟都算；`--setup`、`--uninstall`、`--check-update`、`--verify-*` 不經過這裡。已提升權限、測試 profile（`SHANJIE_TEST_PROFILE=1`）、`--no-quick-setup` 或 `SHANJIE_NO_QUICK_SETUP=1` 都不會顯示。`--quick-setup` 與「一般」頁的按鈕可重新開啟。
 - **每個修訂版只顯示一次**：標記是 `profile.ini` 旁的 `quick-setup.txt`，屬於目前的 Windows 使用者，不放進 profile，因為範本與 schema 遷移都會重寫 profile。開始顯示時就寫入，略過或關閉也算看過。檔案記著看過的 `QuickSetupGate.Revision`，比目前舊或沒有記錄時會再顯示一次，一般升級不會；解除安裝時連同設定刪除才重來。提升權限的程序不寫，因為它的資料夾不一定屬於那個人。
 - **保存**：流程用自己的 `QuickSetupDraft`，不動設定頁的草稿；到完成頁前按「套用」才經 `ProfileStore.Save` 寫入（暫存檔再整檔取代）並通知實例。
-  - 選了範本：寫一份全新的 profile，不合併舊檔。內容是出貨的範本檔（`profiles/windows.ini` 或 `upstream.ini`）、從舊檔帶過來的少數鍵（`QuickSetupDraft.Carried`：`engine` 的 `model_id`、`model_revision`、`acg_pack`、`it_pack`、`beauty_pack`、`meme_pack`、`quote_pack`、`medical_pack`、`legal_pack`、`chat_apps`，`input` 的 `dictionary`、`english_writings`、`keyboard`、`shuangpin_scheme`、`shuangpin_revision`、`raw_preedit`），再加上流程裡的選擇；其他舊值（外觀、字級、模糊音、詞句偏好等）回到範本預設。
+  - 選了範本：寫一份全新的 profile，不合併舊檔。內容是出貨的範本檔（`profiles/windows.ini` 或 `upstream.ini`）、從舊檔帶過來的少數鍵（`QuickSetupDraft.Carried`：`engine` 的 `model_id`、`model_revision`、`acg_pack`、`it_pack`、`beauty_pack`、`meme_pack`、`quote_pack`、`medical_pack`、`legal_pack`、`chat_apps`，`input` 的 `dictionary`、`english_writings`、`raw_preedit`），再加上流程裡的選擇；其他舊值（外觀、字級、模糊音、詞句偏好等）回到範本預設。
   - 保留我現在的設定：已存的 profile 加上實際改動的鍵；沒有差異就不寫。
   - 第一次寫入前把舊檔複製成 `profile.ini.before-quick-setup.bak`（只留一份，同一次流程再寫不覆蓋）；解除安裝時隨設定一起刪除。略過或關閉會回到原本的檔案；個人詞典與學習資料是另外的檔案，不受影響。
   - 升級者預設「保留我現在的設定」；重新開啟前若設定頁有未儲存的草稿，先問要不要儲存。
@@ -115,9 +115,9 @@ WinUI 3 unpackaged 程式（x64，.NET 10／Windows App SDK），以 NativeAOT �
 
 DLL、設定程式、工具與內建模型放在唯一的 `versions/<DLL hash>-<stamp>/`；`data\` 裡 SHA-256 與目前安裝的 `SHA256SUMS.txt` 相同的檔案改為硬連結，連結後再校驗一次，讓仍為舊 DLL 執行的舊版核心和新版共用映射頁。Rust 安裝管理程式 `featherkey-manager.exe` 驗證檔案、註冊、核對 COM 路徑與雜湊後才清除舊版。舊版任一架構的 `Featherkey.dll` 仍被 App 載入時，保留該版目錄中的核心、模型與其他配套，讓仍在執行的舊 DLL 可繼續使用自己的資源（`installer.rs::Leftover::retire_version`）；將舊版目錄交給一次性的 SYSTEM 排程 `FeatherkeyCleanup`（`installer/cleanup_task.rs`），待下次登入或開機清理，完成後排程自行移除。沒有使用中 DLL 的舊版則立即清除；安裝程式的清理是直接刪除，不另留回收副本。
 
-輸入法清單只經 Windows 的 `InstallLayoutOrTip` 加入或移除輕羽輸入法自己的 TIP（由 Windows 加在最後，缺少中文（台灣）時一併加入），不改寫其他語言與輸入法；之後從 `HKCU\Control Panel\International\User Profile` 讀回，只核對輕羽輸入法的配置。某個語言只剩輕羽輸入法時拒絕解除安裝，因為移除最後一個輸入法會讓 Windows 連語言一起拿掉。變更前保存註冊（含上述清單）、啟動檔案、登入啟動與更新檢查排程，失敗時嘗試完整回復。常駐核心由工作排程器根目錄的隱藏工作 `ShanjieCore` 在任一使用者登入時啟動；安裝時移除舊版的 `Run` 啟動值，解除安裝時一併移除這個排程與 `FeatherkeyUpdateCheck`。安裝紀錄格式見 [README](../README.md#疑難排解)。
+只註冊標準注音單一 TSF profile（沿用既有 GUID，名稱「輕羽注音」）。全新安裝會直接加入 Windows 輸入法清單；升級時先確認標準注音已加入清單再移除舊版倚天等退役項目（避免語言中途失去最後一個輸入法），並清除舊項目的 HKLM 註冊與 HKCU 啟用狀態；若升級前使用者已移除所有輕羽項目則不補回。輸入法清單只經 Windows 的 `InstallLayoutOrTip` 加入或移除輕羽注音自己的 TIP（由 Windows 加在最後，缺少中文（台灣）時一併加入），不改寫其他語言與輸入法；之後從 `HKCU\Control Panel\International\User Profile` 讀回，只核對輕羽注音的配置。某個語言只剩輕羽注音時拒絕解除安裝，因為移除最後一個輸入法會讓 Windows 連語言一起拿掉。變更前保存註冊（含上述清單）、啟動檔案、登入啟動與更新檢查排程，失敗時嘗試完整回復。常駐核心由工作排程器根目錄的隱藏工作 `ShanjieCore` 在任一使用者登入時啟動；安裝時移除舊版的 `Run` 啟動值，解除安裝時一併移除這個排程與 `FeatherkeyUpdateCheck`。安裝紀錄格式見 [README](../README.md#疑難排解)。
 
-安裝與解除安裝畫面是設定程式的 `--setup`／`--uninstall` 模式。安裝包根目錄的 `安裝輕羽輸入法.exe`（`featherkey-setup`）在解壓後的安裝包旁只負責開啟 `ui\Featherkey.UI.exe --setup`；Release 的 `Featherkey-Windows-Setup-Offline.exe` 是同一個 stub 在檔尾附上整個安裝包，`Featherkey-Windows-Setup.exe` 附上的是去掉內建模型檔的同一份安裝包（`setup_bundle.rs`：檔案依序寫成「路徑、大小、內容」串流，`ui\` 與 `tools\` 排在最前面，每 16 MiB 以系統 cabinet.dll 的 LZMS 壓縮，檔尾記錄長度、這兩個資料夾的大小與 SHA-256）。它先校驗整段內容，不顯示任何對話框，把 `ui\`、`tools\` 解開到 `%TEMP%\ShanjieSetup-<隨機>`，隨即從那裡開啟同一個安裝畫面；其餘檔案等使用者按下安裝（畫面寫出 `setup-extract-go`）才解開，進度寫在同資料夾的 `setup-extract.txt`（`running <已寫> <總量>`、`done` 或 `failed <訊息>`，整檔替換）。按下安裝後先顯示解開進度；接著執行 `featherkey-manager models-needed`，列出安裝包和目前安裝都沒有的內建模型（依 `MODEL-SOURCES.json` 的大小與 SHA-256 比對），下載到 `Models\Assets\<sha256>`，再以 `--models` 交給 manager。manager 依序從安裝包、目前安裝（硬連結）或下載資料夾取得每個檔，放進新版本後在安裝目錄裡重新校驗；安裝成功後畫面刪掉下載的副本。只帶部分內建模型的安裝包會被拒絕。設定程式下載的其他配套放在安裝目錄的 `models\<id>`（更新保留、解除安裝刪除），只由提權的 `featherkey-manager model-add <下載資料夾>` 寫入：它先把檔案複製到只有系統管理員能寫的 `models\.staging`，在那裡校驗後才發布，並依目前版本的 data 建好 `predidx-core.sjpi`；每次更新重建這些索引。`model-remove <id>` 刪除配套，核心仍映射的檔案在下次重新開機時刪除。選用的下載配套比內建配套舊時，設定程式開啟時先問要不要改用內建模型（改用就直接儲存），再問要不要刪掉舊配套；每組內建配套與下載配套只問一次，記在設定檔旁的 `model-offer.txt`。核心與設定先找 `models\`，再找舊版下載到使用者資料夾 `Models\` 的配套。畫面關閉後停止解開並刪除暫存；manager 安裝時仍會依 `SHA256SUMS.txt` 再校驗一次。打包由建置用的 `shanjie-pack` 完成，不放進安裝包。畫面不提權，只是 `featherkey-manager` 的外殼：它以一般權限呼叫 `--elevate install`／`uninstall`，由 manager 自己要求 UAC，安裝後也由 manager 的未提權那一半啟動使用者的核心。提權後的 manager 經 `--progress \.\pipe\ShanjieSetup-<隨機>` 把每個階段寫成一行 JSON，最後一行是結果；管道由畫面建立、只開一個實例，manager 以 SECURITY_IDENTIFICATION 連線，不讓管道端冒用提權身分。`install-status` 唯讀回報已安裝版本與鍵盤配置。「已安裝的應用程式」的解除安裝指向 `Featherkey.UI.exe --uninstall`，它先把 `ui` 與 manager 複製到 `%TEMP%\ShanjieUninstall-<隨機>` 再從那裡執行，結束後刪掉這份暫存。解除安裝直接刪除安裝目錄，剩下的使用中檔案交給 `FeatherkeyCleanup`，也清掉 0.12.1 以前留在 `.deleted_files\<時間戳>-<名稱>` 的副本；選擇移除時個人資料直接刪除；選擇保留時設定仍會清除，但詞庫與英文寫法的檔名是內容雜湊、只記在 `profile.ini`，所以有詞條時把它換成只多這兩個檔名的預設設定（`installer/personal_data.rs`），讀不懂的 `profile.ini` 則原樣留下。命令列腳本放在安裝包的 `scripts\`，`settings.cmd` 與 `uninstall.cmd` 安裝時複製到安裝目錄。
+安裝與解除安裝畫面是設定程式的 `--setup`／`--uninstall` 模式。安裝包根目錄的 `安裝輕羽注音.exe`（`featherkey-setup`）在解壓後的安裝包旁只負責開啟 `ui\Featherkey.UI.exe --setup`；Release 的 `Featherkey-Windows-Setup-Offline.exe` 是同一個 stub 在檔尾附上整個安裝包，`Featherkey-Windows-Setup.exe` 附上的是去掉內建模型檔的同一份安裝包（`setup_bundle.rs`：檔案依序寫成「路徑、大小、內容」串流，`ui\` 與 `tools\` 排在最前面，每 16 MiB 以系統 cabinet.dll 的 LZMS 壓縮，檔尾記錄長度、這兩個資料夾的大小與 SHA-256）。它先校驗整段內容，不顯示任何對話框，把 `ui\`、`tools\` 解開到 `%TEMP%\ShanjieSetup-<隨機>`，隨即從那裡開啟同一個安裝畫面；其餘檔案等使用者按下安裝（畫面寫出 `setup-extract-go`）才解開，進度寫在同資料夾的 `setup-extract.txt`（`running <已寫> <總量>`、`done` 或 `failed <訊息>`，整檔替換）。按下安裝後先顯示解開進度；接著執行 `featherkey-manager models-needed`，列出安裝包和目前安裝都沒有的內建模型（依 `MODEL-SOURCES.json` 的大小與 SHA-256 比對），下載到 `Models\Assets\<sha256>`，再以 `--models` 交給 manager。manager 依序從安裝包、目前安裝（硬連結）或下載資料夾取得每個檔，放進新版本後在安裝目錄裡重新校驗；安裝成功後畫面刪掉下載的副本。只帶部分內建模型的安裝包會被拒絕。設定程式下載的其他配套放在安裝目錄的 `models\<id>`（更新保留、解除安裝刪除），只由提權的 `featherkey-manager model-add <下載資料夾>` 寫入：它先把檔案複製到只有系統管理員能寫的 `models\.staging`，在那裡校驗後才發布，並依目前版本的 data 建好 `predidx-core.sjpi`；每次更新重建這些索引。`model-remove <id>` 刪除配套，核心仍映射的檔案在下次重新開機時刪除。選用的下載配套比內建配套舊時，設定程式開啟時先問要不要改用內建模型（改用就直接儲存），再問要不要刪掉舊配套；每組內建配套與下載配套只問一次，記在設定檔旁的 `model-offer.txt`。核心與設定先找 `models\`，再找舊版下載到使用者資料夾 `Models\` 的配套。畫面關閉後停止解開並刪除暫存；manager 安裝時仍會依 `SHA256SUMS.txt` 再校驗一次。打包由建置用的 `shanjie-pack` 完成，不放進安裝包。畫面不提權，只是 `featherkey-manager` 的外殼：它以一般權限呼叫 `--elevate install`／`uninstall`，由 manager 自己要求 UAC，安裝後也由 manager 的未提權那一半啟動使用者的核心。提權後的 manager 經 `--progress \.\pipe\ShanjieSetup-<隨機>` 把每個階段寫成一行 JSON，最後一行是結果；管道由畫面建立、只開一個實例，manager 以 SECURITY_IDENTIFICATION 連線，不讓管道端冒用提權身分。`install-status` 唯讀回報已安裝版本與註冊狀態。「已安裝的應用程式」的解除安裝指向 `Featherkey.UI.exe --uninstall`，它先把 `ui` 與 manager 複製到 `%TEMP%\ShanjieUninstall-<隨機>` 再從那裡執行，結束後刪掉這份暫存。解除安裝直接刪除安裝目錄，剩下的使用中檔案交給 `FeatherkeyCleanup`，也清掉 0.12.1 以前留在 `.deleted_files\<時間戳>-<名稱>` 的副本；選擇移除時個人資料直接刪除；選擇保留時設定仍會清除，但詞庫與英文寫法的檔名是內容雜湊、只記在 `profile.ini`，所以有詞條時把它換成只多這兩個檔名的預設設定（`installer/personal_data.rs`），讀不懂的 `profile.ini` 則原樣留下。命令列腳本放在安裝包的 `scripts\`，`settings.cmd` 與 `uninstall.cmd` 安裝時複製到安裝目錄。
 
 個人資料夾 `%LOCALAPPDATA%\Featherkey` 由使用者本人擁有，權限由新檔案繼承，所以提權的程序寫入後一般權限仍可使用。提權的安裝管理程式與以管理員執行的設定會先呼叫 `windows/src/data_access.rs` 修復失效的項目；它固定開啟中的資料夾、不跟隨連結，並略過有多個硬連結的檔案。
 

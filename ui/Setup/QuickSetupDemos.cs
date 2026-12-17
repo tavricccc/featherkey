@@ -40,7 +40,7 @@ internal sealed record DemoScript(IReadOnlyList<DemoFrame> Frames, int Keyframe)
 /// The demos. Every composition and candidate here was read from the real core on the standard layout (`s u 3 c l 3`
 /// composes 你好; `h e l l o` goes ㄘ, he, hel, hell, hello), and the
 /// keys follow `windows/src/tsf/keys.rs`, `tests/windows_interaction.cpp` and docs/MICROSOFT-IME-DIFFS.md. Lists are cut to
-/// fit. The keycaps show Zhuyin so they hold for both layouts; the mixing demos show letters because letters are the point.
+/// fit. The keycaps show Zhuyin; the mixing demos show letters because letters are the point.
 /// </summary>
 internal static partial class QuickSetupDemos
 {

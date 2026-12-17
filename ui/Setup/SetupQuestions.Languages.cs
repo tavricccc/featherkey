@@ -7,7 +7,7 @@ internal sealed partial class SetupQuestions
 {
     IEnumerable<SetupQuestion> Languages()
     {
-        if (draft.IsZhuyin) yield return MixZhuyin(); else if (draft.IsShuangpin) yield return MixShuangpin();
+        yield return MixZhuyin();
         yield return new SetupQuestion
         {
             Key = "shift",
@@ -46,19 +46,16 @@ internal sealed partial class SetupQuestions
             Describe = i => i == 0 ? "送出時幫你補上，例如「我在用 Notion 寫」。" : "照你打的送出，例如「我在用Notion寫」。",
             Read = () => draft.CjkSpacing ? 0 : 1,
             Write = index => draft.CjkSpacing = index == 0,
-            Script = () => QuickSetupDemos.Spacing(draft.CjkSpacing, draft.IsZhuyin && draft.Mix != MixChoice.Off && (draft.SupportsAutomatic || draft.Mix == MixChoice.RawKeys)),
+            Script = () => QuickSetupDemos.Spacing(draft.CjkSpacing, draft.Mix != MixChoice.Off),
         };
-        // The other keyboards have no symbol widths to choose.
-        if (draft.IsZhuyin) yield return Punctuation();
+        yield return Punctuation();
         yield return Output();
     }
     SetupQuestion MixZhuyin()
     {
         // Off is only ever the person's own earlier choice; it stays until another option is picked.
-        MixChoice[] mixes = draft.SupportsAutomatic ? [MixChoice.Automatic, MixChoice.RawKeys] : [MixChoice.Off, MixChoice.RawKeys];
-        // Without the automatic judgement the stored upstream flag does nothing, so it reads as off.
-        MixChoice Shown() => draft.Mix switch { MixChoice.Automatic when !draft.SupportsAutomatic => MixChoice.Off, var mix => mix };
-        if (!mixes.Contains(Shown())) mixes = [.. mixes, Shown()];
+        MixChoice[] mixes = [MixChoice.Automatic, MixChoice.RawKeys];
+        if (!mixes.Contains(draft.Mix)) mixes = [.. mixes, draft.Mix];
         return new SetupQuestion
         {
             Key = "mix",
@@ -67,34 +64,18 @@ internal sealed partial class SetupQuestions
             Topic = "中英文混著打",
             Title = () => "中英文要怎麼混著打？",
             Lead = () => "打中文時夾幾個英文字，可以不必先切換。",
-            Options = () => mixes.Select(m => m switch { MixChoice.Automatic => "自動判斷", MixChoice.RawKeys => SettingsViewModel.RawKeyMixingName, _ => draft.SupportsAutomatic ? "維持關閉" : "不混打" }).ToArray(),
+            Options = () => mixes.Select(m => m switch { MixChoice.Automatic => "自動判斷", MixChoice.RawKeys => SettingsViewModel.RawKeyMixingName, _ => "維持關閉" }).ToArray(),
             Describe = i => mixes[i] switch
             {
                 MixChoice.Automatic => "平常打注音；拼不成注音時，那段自動變回英文，馬上按 Esc 可以變回注音。",
                 MixChoice.RawKeys => "先顯示你按的字母，旁邊提示注音；按聲調變中文，按 Enter 留英文。會固定開啟組字面板。",
-                _ => draft.SupportsAutomatic ? "你現在關閉了混打，這裡不會改動。" : "照常打注音，要打英文先切換。",
+                _ => "你現在關閉了混打，這裡不會改動。",
             },
-            Note = () => draft.SupportsAutomatic ? null : "目前的鍵盤配置用不到自動判斷，想混打請選" + SettingsViewModel.RawKeyMixingName + "。",
-            Read = () => Array.IndexOf(mixes, Shown()),
-            Write = index => { if (mixes[index] is MixChoice.Automatic or MixChoice.RawKeys) draft.Mix = mixes[index]; else if (!draft.SupportsAutomatic) draft.Mix = MixChoice.Automatic; },
-            Script = () => Shown() switch { MixChoice.RawKeys => QuickSetupDemos.MixRawKeys(), MixChoice.Automatic => QuickSetupDemos.MixAutomatic(), _ => QuickSetupDemos.Unchanged("維持你現在的混打設定") },
+            Read = () => Array.IndexOf(mixes, draft.Mix),
+            Write = index => { if (mixes[index] is MixChoice.Automatic or MixChoice.RawKeys) draft.Mix = mixes[index]; },
+            Script = () => draft.Mix switch { MixChoice.RawKeys => QuickSetupDemos.MixRawKeys(), MixChoice.Automatic => QuickSetupDemos.MixAutomatic(), _ => QuickSetupDemos.Unchanged("維持你現在的混打設定") },
         };
     }
-    /// Double Pinyin has the judgement only; it lists English words among the Chinese ones.
-    SetupQuestion MixShuangpin() => new()
-    {
-        Key = "mix",
-        Chapter = SetupChapter.Languages,
-        Quick = true,
-        Topic = "中英文混著打",
-        Title = () => "雙拼要順便找英文嗎？",
-        Lead = () => "打中文時夾幾個英文字，可以不必先切換。",
-        Options = () => ["自動判斷", "不混打"],
-        Describe = i => i == 0 ? "照打字母，英文和「CP值」這類詞會一起列出來。" : "只列中文，要打英文先切換。",
-        Read = () => draft.Mix == MixChoice.Automatic ? 0 : 1,
-        Write = index => draft.Mix = index == 0 ? MixChoice.Automatic : MixChoice.Off,
-        Script = () => QuickSetupDemos.MixShuangpin(draft.Mix == MixChoice.Automatic),
-    };
     SetupQuestion Punctuation()
     {
         bool own = draft.OwnMarks, windows = draft.WindowsInteraction;

@@ -308,24 +308,30 @@ def plan_release(api, config, verify=False, event_name='workflow_dispatch', befo
             'publish': False,
             'reason': 'existing_published_tag_no_release_needed',
         }
+    before_version = None
+    if event_name == 'push':
+        # An ordinary merge never releases. After a failed release its version is still unpublished here:
+        # only a proven version change may publish or resume a draft. A manual run in publish mode does too.
+        try:
+            before_version = read_before_channel(api, before)['version']
+        except ValueError as error:
+            return {'run_release': True, 'run_full_tests': True, 'publish': False,
+                    'reason': 'version_change_unverified', 'detail': str(error)}
+        if before_version == config['version']:
+            return {'run_release': False, 'run_full_tests': False, 'publish': False,
+                    'reason': 'unpublished_version_unchanged', 'before_version': before_version}
     if release and release['draft']:
         return {'run_release': True, 'run_full_tests': True, 'publish': True, 'reason': 'draft_release_resume_required'}
     # Until the new binaries and actual runner are available, Full is mandatory.
     # A pure-version main push may subsequently prove a narrow Core reuse scope.
     result = {'run_release': True, 'run_full_tests': True, 'publish': True, 'reason': 'new_release_required'}
     if event_name == 'push':
-        try:
-            before_channel = read_before_channel(api, before)
-        except ValueError as error:
-            # The before commit only decides optional Core reuse; keep the Full release.
-            before_channel = None
-            result['reuse_detail'] = str(error)
         pulls = api.request('GET', f'/commits/{config["sha"]}/pulls?per_page=100')
         merged = [pr for pr in pulls if isinstance(pr, dict) and pr.get('merged_at')
                   and pr.get('merge_commit_sha') == config['sha'] and pr.get('base', {}).get('ref') == 'main'] if isinstance(pulls, list) else []
         if target_branch != 'main' or len(merged) != 1:
             result.update(publish=False, reason='unverified_main_push_full_release')
-        elif before_channel and before_channel['version'] != config['version']:
+        else:
             result['reuse_source_commit'] = before
     return result
 
@@ -409,7 +415,7 @@ def publish(api, config, folder):
     if not release:
         release = api.request('POST', '/releases', {
             'tag_name': config['tag'], 'target_commitish': config['sha'],
-            'name': '輕羽輸入法 ' + config['version'], 'body': config['notes'] + '\n\n' + marker(config),
+            'name': '輕羽注音 ' + config['version'], 'body': config['notes'] + '\n\n' + marker(config),
             'draft': True, 'prerelease': config['prerelease'], 'make_latest': 'false'})
     route = f'/releases/{release["id"]}'
     def remote_assets():

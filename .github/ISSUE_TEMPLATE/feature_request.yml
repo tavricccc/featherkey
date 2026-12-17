@@ -31,4 +31,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        輕羽輸入法的輸入核心、詞庫與模型來自上游[善解輸入法](https://github.com/Nanako0129/BopoMola)。若建議涉及核心行為，可能需要先和上游討論。
+        輕羽注音的輸入核心、詞庫與模型來自上游[善解輸入法](https://github.com/Nanako0129/BopoMola)。若建議涉及核心行為，可能需要先和上游討論。

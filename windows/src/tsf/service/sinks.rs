@@ -237,7 +237,7 @@ impl Service_Impl {
     }
     fn move_engine_cursor(&self, target: u32) -> Result<()> {
         let mut s = self.data.state.borrow_mut();
-        if target == s.snapshot.cursor || s.special.mode != 0 || !s.pinyin.pending.is_empty() {
+        if target == s.snapshot.cursor || s.special.mode != 0 {
             return Ok(());
         }
         if s.associated.active() {

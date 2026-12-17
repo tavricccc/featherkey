@@ -8,7 +8,7 @@ PROCESS_MEMORY_COUNTERS_EX memory() { PROCESS_MEMORY_COUNTERS_EX m{}; m.cb = siz
 int wmain(int argc,wchar_t** argv) {
     assert(argc == 2 || argc == 3); bool learning = argc == 3 && std::wstring(argv[2]) == L"--learning";
     auto before = memory(); double start = now();
-    shanjie::Engine engine; assert(engine.open(argv[1],0,0,false,learning));
+    shanjie::Engine engine; assert(engine.open(argv[1],0,false,learning));
     double openMs = now()-start; auto opened = memory(); std::vector<double> samples; shanjie::Snapshot output;
     for (int i=0;i<100;++i) {
         assert(engine.reset(true,output));

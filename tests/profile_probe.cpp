@@ -18,7 +18,7 @@ int wmain(int argc, wchar_t** argv) {
     wchar_t id[40], profile[40]; StringFromGUID2(active.clsid,id,40); StringFromGUID2(active.guidProfile,profile,40);
     std::wprintf(L"Active: %04x %s %s (HRESULT %08lx)\n",active.langid,id,profile,(unsigned long)hr);
     if (argc == 2) {
-        GUID target = std::wstring(argv[1]) == L"eten" ? EtenProfile : StandardProfile;
+        GUID target = StandardProfile;
         GUID service = ServiceId;
         if (std::wstring(argv[1]) == L"microsoft") {
             CLSIDFromString(L"{D9012138-88BF-46F4-B599-E69D8BA2FED6}",&service);

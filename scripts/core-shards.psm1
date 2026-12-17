@@ -8,8 +8,14 @@ function Test-CoreTestSummary([Text.RegularExpressions.Match]$Summary, [int]$Cas
         ([int]$Summary.Groups['passed'].Value + [int]$Summary.Groups['ignored'].Value) -eq $CaseCount
 }
 
+# Upstream's integration tests that exist on Windows. A file under #![cfg(unix)] compiles to an executable without tests.
+function Get-CoreIntegrationTests([string]$Directory) {
+    @(Get-ChildItem -LiteralPath $Directory -Filter *.rs |
+        Where-Object {!(Select-String -LiteralPath $_.FullName -Pattern '^#!\[cfg\(unix\)\]' -Quiet)} | ForEach-Object BaseName)
+}
+
 function Get-CoreTestNames([string]$ProjectRoot) {
-    @(@('core') + @(Get-ChildItem "$ProjectRoot/upstream/shanjie/core/tests" -Filter *.rs | ForEach-Object BaseName) | Sort-Object -Unique)
+    @(@('core') + @(Get-CoreIntegrationTests "$ProjectRoot/upstream/shanjie/core/tests") | Sort-Object -Unique)
 }
 
 function Get-CoreSourceFingerprint([string]$ProjectRoot) {
@@ -213,4 +219,4 @@ function Assert-CoreShardEvidence([string]$ProjectRoot,$Snapshot,[string]$Eviden
     Write-Host 'PASS the pinned core test binaries: exact shard ownership, executed assertions, logs, source and snapshot hashes verified.'
 }
 
-Export-ModuleMember -Function Get-CoreTestNames,Get-CoreSourceFingerprint,Get-CoreShardPlan,Assert-CoreShardPlan,New-CoreTestBundle,Assert-CoreTestBundle,Invoke-CoreTestShard,Assert-CoreShardEvidence
+Export-ModuleMember -Function Get-CoreIntegrationTests,Get-CoreTestNames,Get-CoreSourceFingerprint,Get-CoreShardPlan,Assert-CoreShardPlan,New-CoreTestBundle,Assert-CoreTestBundle,Invoke-CoreTestShard,Assert-CoreShardEvidence

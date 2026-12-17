@@ -10,20 +10,10 @@ public sealed partial class SymbolWidthEditor : UserControl
         nameof(FullWidthMask), typeof(int), typeof(SymbolWidthEditor),
         new PropertyMetadata(0, (owner, _) => ((SymbolWidthEditor)owner).ApplyMask()));
 
-    public static readonly DependencyProperty EtenProperty = DependencyProperty.Register(
-        nameof(Eten), typeof(bool), typeof(SymbolWidthEditor),
-        new PropertyMetadata(false, (owner, _) => ((SymbolWidthEditor)owner).ShowGroup()));
-
     public int FullWidthMask
     {
         get => (int)GetValue(FullWidthMaskProperty);
         set => SetValue(FullWidthMaskProperty, value);
-    }
-
-    public bool Eten
-    {
-        get => (bool)GetValue(EtenProperty);
-        set => SetValue(EtenProperty, value);
     }
 
     readonly SymbolWidthKey[] keys = PunctuationKey.Bindings.Select(
@@ -43,8 +33,7 @@ public sealed partial class SymbolWidthEditor : UserControl
     void ShowGroup()
     {
         int group = GroupOptions.SelectedIndex;
-        var visible = keys.Where(key => (key.Bit < PunctuationKey.ShiftKeyCount) == (group == 0)
-            && PunctuationKey.AvailableForLayout(key.Bit, Eten)).ToArray();
+        var visible = keys.Where(key => (key.Bit < PunctuationKey.ShiftKeyCount) == (group == 0)).ToArray();
         KeyGrid.ItemsSource = visible;
         KeyGrid.SelectedItem = visible.FirstOrDefault(key => key.Bit == selectedBits[group]) ?? visible[0];
     }

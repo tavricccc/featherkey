@@ -21,12 +21,12 @@ $builtin = (Get-Content -LiteralPath "$root/MODEL-SOURCES.json" -Raw | ConvertFr
 $bigram = $builtin.assets | Where-Object role -eq 'bigram'
 $modelFolder = Join-Path $data $builtin.folder
 $modelPath = Join-Path $modelFolder $bigram.filename
-$expectedRootNames=@($lexiconNames)+@('pinyin-map.tsv',$compiledLexiconName)
+$expectedRootNames=@($lexiconNames)+@($compiledLexiconName)
 $existingRootNames=if(Test-Path -LiteralPath $data){@(Get-ChildItem -LiteralPath $data -File | ForEach-Object Name)}else{@()}
 $outputPaths = @("$Output/packs",$Licenses,"$Output/$($builtin.folder)/$compiledIndexName") + @($expectedRootNames | ForEach-Object { "$Output/$_" }) + @($existingRootNames | ForEach-Object { "$Output/$_" })
 $inputPaths = @(
     'UPSTREAM.json','MODEL-SOURCES.json','scripts/prepare-data.ps1','scripts/export-upstream.ps1',
-    'data/pinyin-map.tsv','data/packs','data/README.md','LICENSES',
+    'data/packs','LICENSES',
     'upstream/shanjie/scripts/cc-by-sa-4.0-attribution.txt.in','upstream/shanjie/scripts/bundled-data.txt',
     'build/core/src/lexbin.rs','build/core/src/lib.rs','build/core/src/engine.rs',
     'build/core/src/eval.rs','build/core/src/tone3.rs','build/core/src/map_lexicon.rs',
@@ -73,7 +73,6 @@ try {
                 Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
             }
         }
-        Copy-Item "$root/data/pinyin-map.tsv" $data -Force
         foreach ($pack in @('acg','it','meme','beauty')) {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
@@ -88,7 +87,6 @@ try {
         }
         # The English list of Windows mixed input is compiled into the core; its notices live in this repo since upstream 0.6.1 dropped the list.
         Copy-Item "$upstream/LICENSE","$exportRoot/LICENSES/*","$root/LICENSES/windows-models.md","$root/LICENSES/mode-icons.md","$root/LICENSES/english-words-attribution.txt","$root/LICENSES/SCOWL.txt","$root/LICENSES/SymSpell-MIT.txt" $licenseDir -Force
-        Copy-Item "$root/data/README.md" (Join-Path $licenseDir 'pinyin-data.md') -Force
         Copy-Item "$root/LICENSES/chinese-output-data.md","$root/LICENSES/OpenCC-LICENSE.txt","$root/LICENSES/ChiaKey-LICENSE.txt" $licenseDir -Force
         Copy-Item "$root/LICENSES/character-roots-data.md" $licenseDir -Force
         # Upstream attribution template (scripts/attribution.sh): expand @name-suggestion-index-BSD-3-Clause.txt@.

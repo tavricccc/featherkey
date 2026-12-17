@@ -220,7 +220,7 @@ pub fn verified_package(package: &Path) -> Result<Vec<PathBuf>> {
         "data/mixed-words.tsv",
         "tools/featherkey-manager.exe",
         "tools/featherkey-core.exe",
-        "安裝輕羽輸入法.exe",
+        "安裝輕羽注音.exe",
         // Copied beside the installed versions as launchers.
         "scripts/settings.cmd",
         "scripts/uninstall.cmd",
@@ -239,9 +239,6 @@ pub fn verified_package(package: &Path) -> Result<Vec<PathBuf>> {
     Ok(listed)
 }
 fn regsvr(dll: &Path, arch: &str, remove: bool) -> Result<()> {
-    regsvr_selected(dll, arch, remove, 3)
-}
-fn regsvr_selected(dll: &Path, arch: &str, remove: bool, keyboards: u32) -> Result<()> {
     let system = if arch == "x64" {
         "System32"
     } else {
@@ -251,7 +248,6 @@ fn regsvr_selected(dll: &Path, arch: &str, remove: bool, keyboards: u32) -> Resu
         .join(system)
         .join("regsvr32.exe");
     let mut command = Command::new(executable);
-    command.env("SHANJIE_INSTALL_KEYBOARDS", keyboards.to_string());
     command.creation_flags(0x08000000).arg("/s");
     if remove {
         command.arg("/u");
@@ -298,63 +294,68 @@ fn registry_dll(view: REG_SAM_FLAGS) -> Result<Option<PathBuf>> {
 }
 /// Uninstalling may not take a language's last input method: Windows would drop the language.
 pub fn check_removable() -> Result<()> {
-    if let Some(tag) = language_list::sole_language(&language_list::read()?) {
+    sole_language(&language_list::read()?, "解除安裝")
+}
+fn sole_language(languages: &[language_list::Language], action: &str) -> Result<()> {
+    if let Some(tag) = language_list::sole_language(languages) {
         let name = if tag.eq_ignore_ascii_case("zh-Hant-TW") { "中文（台灣）" } else { tag };
         return Err(format!(
-            "{name}目前只有輕羽輸入法，移除後 Windows 會把這個語言一併拿掉。\n請先到「設定 > 時間與語言 > 語言與地區」為{name}加入其他輸入法（例如微軟注音），再解除安裝。沒有修改任何設定。"
+            "{name}目前只有輕羽注音，移除後 Windows 會把這個語言一併拿掉。\n請先到「設定 > 時間與語言 > 語言與地區」為{name}加入其他輸入法（例如微軟注音），再{action}。沒有修改任何設定。"
         )
         .into());
     }
     Ok(())
 }
-/// Adds the chosen keyboards to the user's input list (removing the other one), or removes both.
+/// Adds Standard Zhuyin to the user's input list (or preserves an empty list on upgrade), or removes all entries.
 pub fn profiles(remove: bool) -> Result<()> {
     reject_live_test_mutation()?;
-    let mask = if remove {
-        0
+    let list_standard = if remove {
+        false
     } else {
-        resolve_listed_keyboard(&install_root(), None)?
+        resolve_list_standard(&install_root())?
     };
-    set_listed(mask)
+    set_listed(list_standard)
 }
-/// Current Featherkey keyboards in the signed-in user's Windows input list (bit 1 Standard, bit 2 Eten).
-pub fn listed_keyboards() -> u32 {
-    language_list::read()
-        .map(|list| language_list::mask(&list))
-        .unwrap_or(0)
-}
-/// Syncs the signed-in user's Windows input list (HKCU, no elevation needed) to Standard (1) or Eten (2).
-/// Leaves both untouched when the user manually added both to Windows Settings.
-pub fn set_listed_keyboard(mask: u32) -> Result<()> {
-    reject_live_test_mutation()?;
-    if !matches!(mask, 1 | 2) {
-        return Err("請選擇標準注音或倚天注音。".into());
+/// Leaves Standard Zhuyin (or nothing) in the user's input list and removes any retired entries (such as Eten).
+/// Adds Standard before removing retired entries so a language never ends up without an input method midway.
+fn set_listed(list_standard: bool) -> Result<()> {
+    let before = language_list::read()?;
+    let current = language_list::our_profiles(&before);
+    if !list_standard && !current.is_empty() {
+        sole_language(&before, "移除")?;
     }
-    let listed = listed_keyboards();
-    if listed == 3 || listed == mask {
-        return Ok(());
+    let has_standard = current
+        .iter()
+        .any(|g| g.eq_ignore_ascii_case(crate::installation::STANDARD));
+    if list_standard && !has_standard {
+        let standard = [crate::installation::STANDARD.to_owned()];
+        install_tips(&standard, false)?;
+        // Nothing is taken away until Windows really lists Standard.
+        if !language_list::absent_from(&language_list::our_profiles(&language_list::read()?), &standard).is_empty() {
+            return Err("Windows 未將標準注音加入輸入法清單。".into());
+        }
     }
-    if crate::installation::registered(KEY_WOW64_64KEY)? & mask == 0 {
-        return Ok(());
+    let remove: Vec<String> = current
+        .into_iter()
+        .filter(|g| !list_standard || !g.eq_ignore_ascii_case(crate::installation::STANDARD))
+        .collect();
+    if !remove.is_empty() {
+        install_tips(&remove, true)?;
     }
-    set_listed(mask)
-}
-/// Leaves exactly `mask` of Shanjie's keyboards in the user's input list. Windows appends what
-/// it adds; everything else in the list is left to Windows.
-fn set_listed(mask: u32) -> Result<()> {
-    let removed = language_list::mask(&language_list::read()?) & !mask;
-    if removed != 0 {
-        profiles_selected(removed, true)?;
-    }
-    profiles_selected(mask, false)?;
-    let listed = language_list::mask(&language_list::read()?);
-    if listed != mask {
-        return Err(format!("Windows 輸入法清單未更新：預期輕羽輸入法配置 {mask}，實際 {listed}。").into());
+    crate::registration::sync_profiles(list_standard)?;
+    let after = language_list::our_profiles(&language_list::read()?);
+    let expected: Vec<String> = if list_standard {
+        vec![crate::installation::STANDARD.to_owned()]
+    } else {
+        Vec::new()
+    };
+    if after != expected {
+        return Err(format!("Windows 輸入法清單未更新：預期 {:?}，實際 {:?}。", expected, after).into());
     }
     Ok(())
 }
-fn profiles_selected(mask: u32, remove: bool) -> Result<()> {
-    if mask == 0 {
+fn install_tips(guids: &[String], remove: bool) -> Result<()> {
+    if guids.is_empty() {
         return Ok(());
     }
     unsafe {
@@ -369,12 +370,12 @@ fn profiles_selected(mask: u32, remove: bool) -> Result<()> {
             .ok_or("Windows 缺少 InstallLayoutOrTip。")?;
         let install: unsafe extern "system" fn(PCWSTR, u32) -> BOOL = std::mem::transmute(address);
         let result = install(
-            PCWSTR(wide(&crate::installation::tips(mask)).as_ptr()),
+            PCWSTR(wide(&crate::installation::tips(guids)).as_ptr()),
             remove as u32,
         );
         FreeLibrary(module)?;
         if !result.as_bool() {
-            return Err("Windows 無法更新輕羽輸入法清單。".into());
+            return Err("Windows 無法更新輕羽注音清單。".into());
         }
     }
     Ok(())
@@ -462,27 +463,11 @@ unsafe fn app_entry(target: &Path, binaries: &Path) -> Result<()> {
     RegCloseKey(key).ok()?;
     result
 }
-/// Decides which Featherkey TSF profile(s) should be listed in the user's Windows input list:
-/// explicit CLI choice wins, else preserve the current input list, else a prior single-keyboard install, else Standard.
-pub fn preferred_listed_keyboard(explicit: Option<u32>, listed: u32, saved: Option<u32>) -> Result<u32> {
-    if let Some(mask) = explicit {
-        if !matches!(mask, 1..=3) {
-            return Err("請選擇 standard、eten 或 both。".into());
-        }
-        return Ok(mask);
-    }
-    if matches!(listed, 1..=3) {
-        return Ok(listed);
-    }
-    if let Some(mask) = saved.filter(|mask| matches!(mask, 1 | 2)) {
-        return Ok(mask);
-    }
-    Ok(1)
-}
-pub fn resolve_listed_keyboard(target: &Path, explicit: Option<u32>) -> Result<u32> {
-    let listed = listed_keyboards();
-    let saved = installed_state(target)?.and_then(|state| state.keyboards);
-    preferred_listed_keyboard(explicit, listed, saved)
+pub fn resolve_list_standard(target: &Path) -> Result<bool> {
+    let prior = installed_state(target)?.is_some()
+        || !crate::installation::registered_profiles(KEY_WOW64_64KEY)?.is_empty();
+    let listed = language_list::our_profiles(&language_list::read()?);
+    Ok(crate::installation::should_list_standard(prior, &listed))
 }
 /// What the setup window shows before installing. Reads only, so it runs unelevated.
 pub fn status(target: &Path) -> Result<serde_json::Value> {
@@ -503,16 +488,16 @@ pub fn status(target: &Path) -> Result<serde_json::Value> {
                 .collect();
             String::from_utf16_lossy(&units).trim_end_matches('\0').to_owned()
         });
-    let user = crate::registry_snapshot::capture(locations[6].clone())?;
+    let registered64 = crate::installation::registered_only_standard(KEY_WOW64_64KEY)?;
+    let registered32 = crate::installation::registered_only_standard(KEY_WOW64_32KEY)?;
+    let listed = !language_list::our_profiles(&language_list::read()?).is_empty();
     Ok(serde_json::json!({
         "package_version": env!("CARGO_PKG_VERSION"),
         "installed_version": installed,
         "target": target,
-        // A damaged record is reported by the install itself; here it only hides the choice.
-        "keyboards": installed_state(target).ok().flatten().and_then(|state| state.keyboards),
-        "registered64": crate::installation::registered(KEY_WOW64_64KEY)?,
-        "registered32": crate::installation::registered(KEY_WOW64_32KEY)?,
-        "listed": crate::installation::listed(&user),
+        "registered64": registered64,
+        "registered32": registered32,
+        "listed": listed,
     }))
 }
 fn stage_files(package: &Path, entries: &[PathBuf], binaries: &Path) -> Result<()> {
@@ -541,21 +526,17 @@ fn stage_files(package: &Path, entries: &[PathBuf], binaries: &Path) -> Result<(
 pub fn install(
     package: &Path,
     target: &Path,
-    explicit: Option<u32>,
     downloads: Option<&Path>,
 ) -> Result<usize> {
     reject_live_test_mutation()?;
     if !unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() } {
-        return Err("請以系統管理員身分安裝輕羽輸入法。".into());
+        return Err("請以系統管理員身分安裝輕羽注音。".into());
     }
     let _owner = install_owner()?;
     progress::step("Verify", "started", "");
     let entries = verified_package(package)?;
     progress::step("Verify", "succeeded", "");
-    // Register both Standard and Eten TSF profiles machine-wide so the user can switch keyboards
-    // in initial setup or settings without elevation; only list the preserved or default one.
-    let listed = resolve_listed_keyboard(target, explicit)?;
-    let keyboards = 3;
+    let list_standard = resolve_list_standard(target)?;
     safe_tree(target)?;
     safe_tree(&target.join("versions"))?;
     // Reject external registrations before staging any version.
@@ -564,7 +545,7 @@ pub fn install(
             .as_ref()
             .is_some_and(|path| !owned_dll(path, target))
         {
-            return Err("既有輕羽輸入法 DLL 路徑超出安裝目錄。".into());
+            return Err("既有輕羽注音 DLL 路徑超出安裝目錄。".into());
         }
     }
     fs::create_dir_all(target)?;
@@ -597,8 +578,7 @@ pub fn install(
         package,
         binaries: &binaries,
         version: &version,
-        keyboards,
-        listed,
+        list_standard,
         backup: &backup,
         previous: None,
     });
@@ -751,7 +731,7 @@ fn install_owner() -> Result<InstallOwner> {
         unsafe {
             CloseHandle(handle)?;
         }
-        return Err("另一個輕羽輸入法安裝或移除作業正在進行，請稍後重試。".into());
+        return Err("另一個輕羽注音安裝或移除作業正在進行，請稍後重試。".into());
     }
     Ok(InstallOwner(handle))
 }
@@ -774,11 +754,11 @@ fn choose_data(policy: UserData) -> Option<bool> {
         UserData::Keep => Some(false),
         UserData::Delete => Some(true),
         UserData::Ask => unsafe {
-            match MessageBoxW(None,w!("要一併移除個人詞庫、選字學習與設定嗎？\n\n是：移除程式與全部個人資料。\n否：移除程式與設定，保留詞庫和學習供重新安裝使用。\n取消：不進行解除安裝。"),w!("解除安裝輕羽輸入法"),MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON3){IDYES=>Some(true),IDNO=>Some(false),_=>None}
+            match MessageBoxW(None,w!("要一併移除個人詞庫、選字學習與設定嗎？\n\n是：移除程式與全部個人資料。\n否：移除程式與設定，保留詞庫和學習供重新安裝使用。\n取消：不進行解除安裝。"),w!("解除安裝輕羽注音"),MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON3){IDYES=>Some(true),IDNO=>Some(false),_=>None}
         },
     }
 }
-fn delete_key(root: HKEY, name: &str, view: REG_SAM_FLAGS) -> Result<()> {
+pub(crate) fn delete_key(root: HKEY, name: &str, view: REG_SAM_FLAGS) -> Result<()> {
     unsafe {
         let mut h = HKEY::default();
         let status = RegOpenKeyExW(
@@ -973,7 +953,7 @@ fn switches_versions(dll: &Path) -> bool {
 pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     reject_live_test_mutation()?;
     if !unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() } {
-        return Err("請以系統管理員身分解除安裝輕羽輸入法。".into());
+        return Err("請以系統管理員身分解除安裝輕羽注音。".into());
     }
     let _owner = install_owner()?;
     check_removable()?;
@@ -1010,7 +990,7 @@ pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     for (arch, view) in [("x64", KEY_WOW64_64KEY), ("x86", KEY_WOW64_32KEY)] {
         if let Some(dll) = registry_dll(view)? {
             if !owned_dll(&dll, target) {
-                return Err("註冊 DLL 路徑超出輕羽輸入法安裝目錄。".into());
+                return Err("註冊 DLL 路徑超出輕羽注音安裝目錄。".into());
             }
             if dll.exists() {
                 regsvr(&dll, arch, true)?;
@@ -1296,15 +1276,5 @@ mod tests {
         assert_eq!(names(target.join(".installer-recovery")), ["3"]);
         assert_eq!(names(target.clone()), [".installer-recovery", "installed.json", "versions"]);
         fs::remove_dir_all(&target).unwrap();
-    }
-    #[test]
-    fn preferred_listed_keyboard_preserves_existing_choice_and_defaults_to_standard() {
-        assert_eq!(preferred_listed_keyboard(None, 0, None).unwrap(), 1);
-        assert_eq!(preferred_listed_keyboard(None, 0, Some(3)).unwrap(), 1);
-        assert_eq!(preferred_listed_keyboard(None, 0, Some(2)).unwrap(), 2);
-        assert_eq!(preferred_listed_keyboard(None, 2, Some(1)).unwrap(), 2);
-        assert_eq!(preferred_listed_keyboard(None, 3, Some(1)).unwrap(), 3);
-        assert_eq!(preferred_listed_keyboard(Some(2), 1, Some(1)).unwrap(), 2);
-        assert!(preferred_listed_keyboard(Some(4), 1, None).is_err());
     }
 }

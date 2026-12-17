@@ -549,10 +549,8 @@ fn serve_inner(data: &Path, decode: bool) -> io::Result<()> {
     let mut pipe = create(true)?;
     let p = crate::profile::load(&crate::profile::path())
         .map_err(|e| io::Error::other(e.to_string()))?;
-    let keyboard = p.number("input", "keyboard", 0);
-    let layout = crate::installation::layout(keyboard, 0, crate::installation::available());
     // The shared resources only: learning stays closed in the warm engine.
-    let config = Config { learning: false, ..Config::from_profile(&p, layout) };
+    let config = Config { learning: false, ..Config::from_profile(&p) };
     let mut warm = Engine::open_local(data, &config)
         .ok_or_else(|| io::Error::other("Unable to preload core resources"))?;
     if decode {
