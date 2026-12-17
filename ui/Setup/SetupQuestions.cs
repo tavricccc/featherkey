@@ -125,7 +125,7 @@ internal sealed partial class SetupQuestions(QuickSetupDraft draft)
             },
             Read = () => Array.IndexOf(templates, draft.Template),
             Write = i => draft.Choose(templates[i]),
-            Note = () => draft.HadSettings && draft.Template != QuickTemplate.Keep
+            Note = () => !draft.HadSettings ? null : draft.Template != QuickTemplate.Keep
                 ? "選範本會換成一份新的設定：語言模型、詞包、個人詞典檔、鍵盤配置和聊天 App 清單會留著，外觀、字級、模糊音等其他調整回到範本的預設。原本的設定檔會先備份。"
                 : "你的詞庫和學到的字都不會受影響。",
             Script = () => draft.Template == QuickTemplate.Keep ? QuickSetupDemos.Keep() : QuickSetupDemos.Template(draft.Template == QuickTemplate.Windows),
