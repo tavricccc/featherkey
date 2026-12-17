@@ -22,11 +22,14 @@ internal sealed class AppearanceController : IDisposable
     void ColorsChanged(UISettings sender, object args) => root.DispatcherQueue.TryEnqueue(Apply);
     void ThemeChanged(FrameworkElement sender, object args) => Apply();
     internal static Color ColorOf(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+    /// The accent and what goes with it, as the candidate window works them out from `[appearance]`.
+    static Dictionary<string, uint> Colors(string profile, ElementTheme theme) => System.Text.Json.JsonSerializer.Deserialize(
+        Interop.Native.Take(Interop.Native.sj_appearance_colors(profile, (uint)theme)), Models.NativeJson.Default.DictionaryStringUInt32)!;
+    internal static Color AccentOf(string mode, string color) => ColorOf(Colors($"[appearance]\naccent={mode}\naccent_color={(color.Length > 0 ? color : "#5874C9")}\n", ElementTheme.Light)["accent"]);
     internal void Apply()
     {
-        string profile = vm.AppearanceDocument();
-        var colors = System.Text.Json.JsonSerializer.Deserialize(
-            Interop.Native.Take(Interop.Native.sj_appearance_colors(profile, (uint)root.ActualTheme)), Models.NativeJson.Default.DictionaryStringUInt32)!;
+        Controls.Motion.Theme = root.ActualTheme;
+        var colors = Colors(vm.AppearanceDocument(), root.ActualTheme);
         var resources = Application.Current.Resources;
         void Set(string key, string role) => ((SolidColorBrush)resources[key]).Color = ColorOf(colors[role]);
         Set("SjAccentBrush", "accent"); Set("SjAccentForegroundBrush", "foreground"); Set("SjAccentTextBrush", "text");

@@ -14,7 +14,7 @@ public sealed partial class ChapterRail : UserControl
 {
     const double BarWidth = 72, BarHeight = 3;
     readonly StackPanel row = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    readonly List<(TextBlock Text, Border Fill)> items = [];
+    readonly List<(TextBlock Text, Border Track, Border Fill)> items = [];
     float[] shown = [];
     internal event Action<int>? Chosen;
 
@@ -31,14 +31,15 @@ public sealed partial class ChapterRail : UserControl
             var fill = new Border { Width = BarWidth, Height = BarHeight, CornerRadius = radius, Background = Motion.Accent };
             ElementCompositionPreview.GetElementVisual(fill).Scale = new Vector3(0, 1, 1);
             var bar = new Grid { Width = BarWidth, Height = BarHeight, CornerRadius = radius };
-            bar.Children.Add(new Border { Background = Motion.Resource("SjText3Brush"), Opacity = 0.35 }); bar.Children.Add(fill);
+            var track = new Border { Opacity = 0.35 };
+            bar.Children.Add(track); bar.Children.Add(fill);
             var column = new StackPanel { Spacing = 5 };
             column.Children.Add(text); column.Children.Add(bar);
             var button = new Button { Style = style, Content = column, Padding = new Thickness(6, 7, 6, 8), MinWidth = 0, MinHeight = 0 };
             AutomationProperties.SetName(button, names[i]);
             int index = i;
             button.Click += (_, _) => Chosen?.Invoke(index);
-            items.Add((text, fill)); row.Children.Add(button);
+            items.Add((text, track, fill)); row.Children.Add(button);
         }
     }
     /// <param name="fraction">How much of the current chapter is behind, the screen on show included.</param>
@@ -46,7 +47,8 @@ public sealed partial class ChapterRail : UserControl
     {
         for (int i = 0; i < items.Count; i++)
         {
-            var (text, fill) = items[i];
+            var (text, track, fill) = items[i];
+            track.Background = Motion.Resource("SjText3Brush");
             text.FontWeight = i == current ? FontWeights.SemiBold : FontWeights.Normal;
             text.Foreground = Motion.Resource(i == current ? "SjText1Brush" : "SjText2Brush");
             AutomationProperties.SetItemStatus(row.Children[i], i == current ? "目前的章節" : "");

@@ -27,7 +27,17 @@ internal static class Motion
     internal static CubicBezierEasingFunction Ease(Compositor c, (float, float, float, float) p) => c.CreateCubicBezierEasingFunction(new Vector2(p.Item1, p.Item2), new Vector2(p.Item3, p.Item4));
     /// <summary>Default accent (霧藍); only control states and focus use it.</summary>
     internal static SolidColorBrush Accent => (SolidColorBrush)Application.Current.Resources["SjAccentBrush"];
-    internal static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
+    /// The theme the window shows; the app's own follows Windows even while the person picked another for this one.
+    internal static ElementTheme Theme { get; set; }
+    internal static Brush Resource(string key) => (Brush)(!HighContrast && Themed(key) is { } themed ? themed : Application.Current.Resources[key]);
+    static object? Themed(string key)
+    {
+        string name = Theme switch { ElementTheme.Dark => "Dark", ElementTheme.Light => "Light", _ => "" };
+        if (name.Length == 0) return null;
+        foreach (var dictionary in Application.Current.Resources.MergedDictionaries)
+            if (dictionary.ThemeDictionaries.TryGetValue(name, out var theme) && ((ResourceDictionary)theme).TryGetValue(key, out var value)) return value;
+        return null;
+    }
     /// The accent, or the system highlight under high contrast.
     internal static Color AccentColor => HighContrast ? settings.UIElementColor(UIElementType.Highlight) : Accent.Color;
     internal static Color WithAlpha(Color color, double alpha) => Color.FromArgb((byte)Math.Round(alpha * 255), color.R, color.G, color.B);
