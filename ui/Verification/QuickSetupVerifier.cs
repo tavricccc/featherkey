@@ -5,18 +5,18 @@ using Windows.System;
 namespace Shanjie_UI.Verification;
 
 /// <summary>Quick Setup's decisions, what it writes and what it looks like, on the isolated test profile.</summary>
-internal static class QuickSetupVerifier
+internal static partial class QuickSetupVerifier
 {
     static void Check(bool condition, string what) { if (!condition) throw new InvalidDataException("Quick Setup: " + what); }
     const string Tuned = "[profile]\nschema=9\ninteraction=windows\n[engine]\nranking=formal\nmodel_id=builtin\nacg_pack=0\nchat_apps=line.exe\nfuzzy_zh_z=1\n[input]\nlearning=0\nkeyboard=0\ndictionary=my-words.tsv\ncontext=0\nmixed_input=0\nupstream_english=1\n[candidates]\nlayout=horizontal\nreading_panel=0\n[shortcuts]\nshift_toggle=0\n[appearance]\ntheme=2\nfont_size=22\nglass_tint=70\n";
 
-    /// One process per phase, like reopening the settings app: only the first open is due, and an upgrade does not
-    /// bring it back. The flow phase runs every check below.
+    /// One process per phase, like reopening the settings app: the first open is due, and so is the first one after the
+    /// flow was made anew. The flow phase runs every check below.
     internal static async Task RunPhase(MainWindow settings, string phase, string output)
     {
         settings.AppWindow.Move(new Windows.Graphics.PointInt32(-12000, -12000)); settings.AppWindow.Show(false);
         await Task.Delay(300);
-        bool marker = File.Exists(QuickSetupGate.MarkerPath);
+        bool marker = QuickSetupGate.Seen;
         bool due = QuickSetupGate.Decide(marker, elevated: false, bypass: false, testProfile: false);
         switch (phase)
         {
@@ -29,8 +29,10 @@ internal static class QuickSetupVerifier
                 break;
             case "reopen": Check(!due, "it showed again when the settings reopened"); break;
             case "after-upgrade":
-                Check(!due, "a later version showed it again");
-                Check(File.ReadAllText(QuickSetupGate.MarkerPath).Contains("0.0.0-older"), "the fixture's older marker was rewritten");
+                // The fixture's marker is from the earlier Quick Setup.
+                Check(due, "someone who saw the earlier flow should see the new one");
+                QuickSetupGate.MarkShown();
+                Check(QuickSetupGate.Seen, "showing did not bring the marker up to date");
                 break;
             case "flow": await Run(settings, output); break;
             default: throw new InvalidDataException(phase);
@@ -49,7 +51,9 @@ internal static class QuickSetupVerifier
         VerifyGate();
         VerifyDraft();
         await VerifyFlow(settings);
+        await VerifyChoices(settings);
         await VerifyDemos(settings);
+        await PracticeVerifier.VerifyPractice(settings);
         File.Delete(QuickSetupGate.MarkerPath);
     }
     static void VerifyGate()
@@ -154,34 +158,43 @@ internal static class QuickSetupVerifier
         File.Delete(QuickSetupGate.MarkerPath); File.Delete(QuickSetupDraft.BackupPath);
         settings.OpenQuickSetup(); await Task.Delay(200);
         var view = settings.QuickSetup!;
-        Check(File.Exists(QuickSetupGate.MarkerPath), "opening did not write the marker");
-        Check(view.StepForVerification == 0 && view.NextTextForVerification == "開始" && view.TitleForVerification == "輕羽輸入法多了快速設定", "it should open on the welcome");
+        Check(QuickSetupGate.Seen, "opening did not write the marker");
+        Check(view.StepForVerification == "welcome" && view.NextTextForVerification == "開始", "it should open on the welcome");
         Check(view.SkipTextForVerification.Contains("保留"), "an upgrader should be offered keeping");
+        Check(view.StepsForVerification.SequenceEqual(new[] { "welcome", "sentence", "mixing", "learn", "local", "keyboard", "template", "mix", "shift", "spacing", "punctuation", "simplified",
+            "learning", "panel", "layout", "associations", "fuzzy", "packs", "theme", "accent", "font-size", "glass", "finish" }), "the screens of the full way");
         view.KeyForVerification(VirtualKey.Enter); await Task.Delay(60);
-        Check(view.StepForVerification == 1 && view.KeepOfferedForVerification, "Enter should go on to the template with keeping offered");
+        Check(view.StepForVerification == "sentence", "Enter should go on");
         view.KeyForVerification(VirtualKey.Escape); await Task.Delay(60);
-        Check(view.StepForVerification == 0, "Esc should go back");
-        view.NextForVerification(); view.NextForVerification(); await Task.Delay(60);
-        Check(view.StepForVerification == 2 && view.RowKeysForVerification.SequenceEqual(new[] { "mix", "shift", "learning", "panel" }), "one screen per question");
+        Check(view.StepForVerification == "welcome", "Esc should go back");
+        view.ShortWayForVerification(true); view.NextForVerification(); await Task.Delay(60);
+        Check(view.StepForVerification == "keyboard" && !view.StepsForVerification.Contains("panel"), "the short way should start with the first question and ask fewer");
+        // Trying an answer puts it in charge; leaving puts the file back byte for byte.
+        view.SelectForVerification("shift", 0); view.TryForVerification();
+        Check(ProfileStore.Load().Flag("shortcuts", "shift_toggle", false) && SetupTrial.Pending, "the try box did not use the answer");
         view.SkipForVerification(); await Closed(settings);
         Check(File.ReadAllText(ProfileStore.Path) == Tuned && !File.Exists(QuickSetupDraft.BackupPath), "skipping changed the settings");
+        Check(!SetupTrial.Pending, "a finished try left its snapshot");
 
+        SetupQuestion Question(string key) => view.QuestionForVerification(key);
         settings.OpenQuickSetup(true); view = settings.QuickSetup!; await Task.Delay(60);
-        Check(view.SkipTextForVerification == "取消" && view.TitleForVerification == "快速設定", "reopening from settings should offer cancel");
-        view.NextForVerification(); view.ChooseForVerification(QuickTemplate.Windows); view.NextForVerification(); await Task.Delay(60);
+        Check(view.SkipTextForVerification == "取消" && view.TitleForVerification == "初始設定", "reopening from settings should offer cancel");
+        view.ActivateForVerification("template"); view.ChooseForVerification(QuickTemplate.Windows); await Task.Delay(60);
+        view.TryForVerification();
         view.ActivateForVerification("mix");
         view.SelectForVerification("mix", 1); await Task.Delay(60);
-        Check(!view.RowEnabledForVerification("panel") && view.RowShownForVerification("panel") == "開啟" && view.RowShownForVerification("mix") == ViewModels.SettingsViewModel.RawKeyMixingName, "raw-key mixing should force and grey the panel");
+        Check(!Question("panel").Enabled() && Question("panel").Shown == "開啟" && Question("mix").Shown == ViewModels.SettingsViewModel.RawKeyMixingName, "raw-key mixing should force and grey the panel");
         view.SelectForVerification("mix", 0); await Task.Delay(60);
-        Check(view.RowEnabledForVerification("panel") && view.RowShownForVerification("panel") == "關閉", "leaving raw-key mixing should free the panel");
+        Check(Question("panel").Enabled() && Question("panel").Shown == "關閉", "leaving raw-key mixing should free the panel");
         view.SelectForVerification("shift", 1); view.SelectForVerification("learning", 0); view.SelectForVerification("panel", 1); await Task.Delay(60);
-        view.ActivateForVerification("panel");
+        view.ActivateForVerification("glass");
         Check(view.NextTextForVerification == "套用", "the last question should apply");
         view.NextForVerification(); await Task.Delay(60);
-        Check(view.StepForVerification == view.FinishStepForVerification && view.NextTextForVerification == "開始使用", "applying should move on to the finish");
+        Check(view.StepForVerification == "finish" && view.NextTextForVerification == "開始使用", "applying should move on to the finish");
         Check(File.ReadAllText(QuickSetupDraft.BackupPath) == Tuned, "applying a template did not back up the old file");
+        Check(!SetupTrial.Pending, "applying left the try's snapshot");
         view.BackForVerification(); await Task.Delay(60);
-        Check(view.StepForVerification == view.FinishStepForVerification - 1 && !view.SkipOfferedForVerification, "skip should not be offered once the choices are saved");
+        Check(view.StepForVerification == "glass" && !view.SkipOfferedForVerification, "skip should not be offered once the choices are saved");
         view.NextForVerification(); await Task.Delay(60);
         var saved = ProfileStore.Load();
         Check(saved.Read("profile", "interaction", "") == "windows" && saved.Read("shortcuts", "shift_toggle", "") == "0" && saved.Read("input", "learning", "") == "1" && saved.Read("candidates", "reading_panel", "") == "1"
@@ -193,20 +206,30 @@ internal static class QuickSetupVerifier
         string both = Tuned.Replace("mixed_input=0", "mixed_input=1");
         File.WriteAllText(ProfileStore.Path, both); settings.Vm.Load(); File.Delete(QuickSetupDraft.BackupPath);
         settings.OpenQuickSetup(true); view = settings.QuickSetup!; await Task.Delay(60);
-        view.NextForVerification(); view.NextForVerification(); await Task.Delay(60);
-        Check(view.RowShownForVerification("mix") == ViewModels.SettingsViewModel.RawKeyMixingName && view.RowOptionsForVerification("mix").SequenceEqual(new[] { "自動判斷", ViewModels.SettingsViewModel.RawKeyMixingName }), "both modes should load as 原鍵混打 among the two single modes");
-        view.ActivateForVerification("panel"); view.NextForVerification(); await Task.Delay(60);
+        Check(Question("mix").Shown == ViewModels.SettingsViewModel.RawKeyMixingName && Question("mix").Options().SequenceEqual(new[] { "自動判斷", ViewModels.SettingsViewModel.RawKeyMixingName }), "both modes should load as 原鍵混打 among the two single modes");
+        view.ActivateForVerification("glass"); view.NextForVerification(); await Task.Delay(60);
         Check(File.ReadAllText(ProfileStore.Path) == both && !File.Exists(QuickSetupDraft.BackupPath), "keeping both modes untouched wrote the file");
         view.NextForVerification(); await Closed(settings);
     }
     static async Task VerifyDemos(MainWindow settings)
     {
-        foreach (var (name, script) in new (string, DemoScript)[] {
+        (string, DemoScript)[] scripts = [
             ("template", QuickSetupDemos.Template(false)), ("template", QuickSetupDemos.Template(true)), ("keep", QuickSetupDemos.Keep()),
-            ("mix", QuickSetupDemos.MixAutomatic()), ("mix", QuickSetupDemos.MixRawKeys()), ("mix", QuickSetupDemos.MixUnchanged()),
+            ("mix", QuickSetupDemos.MixAutomatic()), ("mix", QuickSetupDemos.MixRawKeys()), ("mix", QuickSetupDemos.Unchanged("維持")), ("mix", QuickSetupDemos.MixShuangpin(true)), ("mix", QuickSetupDemos.MixShuangpin(false)),
             ("shift", QuickSetupDemos.Shift(true)), ("shift", QuickSetupDemos.Shift(false)),
+            ("sentence", QuickSetupDemos.WholeSentence(KeyFace.Standard)), ("mixing", QuickSetupDemos.Mixing(KeyFace.Eten)), ("sentence", QuickSetupDemos.WholeSentence(null)),
+            .. new[] { 0, 1, 2, 3, 4, 5, 6 }.Select(k => ("keyboard", QuickSetupDemos.Keyboard(k, KeyFace.Standard, 0))), ("keyboard", QuickSetupDemos.Keyboard(5, KeyFace.Latin, 1)),
+            ("pinyin-space", QuickSetupDemos.PinyinSpace(true)), ("pinyin-space", QuickSetupDemos.PinyinSpace(false)),
             ("learning", QuickSetupDemos.Learning(true)), ("learning", QuickSetupDemos.Learning(false)),
-            ("panel", QuickSetupDemos.Panel(true, true)), ("panel", QuickSetupDemos.Panel(true, false)), ("panel", QuickSetupDemos.Panel(false, true)) })
+            ("panel", QuickSetupDemos.Panel(true, true)), ("panel", QuickSetupDemos.Panel(true, false)), ("panel", QuickSetupDemos.Panel(false, true)),
+            .. new[] { 0, 1, 2 }.Select(side => ("shift-side", QuickSetupDemos.ShiftSide(side))),
+            .. new[] { (true, true), (true, false), (false, true), (false, false) }.SelectMany(b => new[] {
+                ("spacing", QuickSetupDemos.Spacing(b.Item1, b.Item2)), ("punctuation", QuickSetupDemos.Punctuation(b.Item1, b.Item2)), ("simplified", QuickSetupDemos.Output(b.Item1)),
+                ("associations", QuickSetupDemos.Associations(b.Item1, b.Item2, false)), ("learning", QuickSetupDemos.Learning(b.Item1, b.Item2)),
+                ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2, 0)), ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2, 5)), ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2, 6)) }),
+            .. Enum.GetValues<FuzzyChoice>().SelectMany(f => new[] { ("fuzzy", QuickSetupDemos.Fuzzy(f, false)), ("fuzzy", QuickSetupDemos.Fuzzy(f, true)) }),
+            .. new[] { 0, 5, 6 }.SelectMany(k => new[] { ("packs", QuickSetupDemos.WordPack(true, k)), ("packs", QuickSetupDemos.WordPack(false, k)) })];
+        foreach (var (name, script) in scripts)
         {
             Check(script.Keyframe >= 0 && script.Keyframe < script.Frames.Count && script.Frames.All(f => f.Ms > 0), name + " demo frames");
             foreach (var frame in script.Frames)
@@ -223,7 +246,7 @@ internal static class QuickSetupVerifier
         // It loops while animations are on and holds its key frame, with no timer, while they are off.
         File.Delete(ProfileStore.Path); settings.Vm.Load();
         settings.OpenQuickSetup(true); var view = settings.QuickSetup!; await Task.Delay(120);
-        view.NextForVerification(); view.ChooseForVerification(QuickTemplate.Shanjie); await Task.Delay(120);
+        view.ActivateForVerification("template"); view.ChooseForVerification(QuickTemplate.Shanjie); await Task.Delay(120);
         var demo = view.DemoForVerification!;
         Check(demo.RunningForVerification == Motion.Animated, "the timer should run only with animations on");
         Motion.AnimationsForVerification = true; demo.RestartForVerification();
@@ -236,18 +259,23 @@ internal static class QuickSetupVerifier
         {
             view.ChooseForVerification(option == 0 ? QuickTemplate.Shanjie : QuickTemplate.Windows); await Task.Delay(20);
         }
-        view.NextForVerification(); await Task.Delay(60);
-        foreach (string key in view.RowKeysForVerification.ToList())
+        // Every answer of every question, the ones an answer brings up included.
+        foreach (string key in new[] { "keyboard", "shuangpin", "pinyin-space", "mix", "shift", "shift-side", "spacing", "punctuation", "simplified", "learning", "panel", "layout", "associations", "fuzzy", "packs", "theme", "accent", "font-size", "glass" })
         {
+            if (key == "shuangpin") Pick(view, "雙拼"); else if (key == "pinyin-space") Pick(view, "漢語拼音，加聲調"); else if (key == "mix") view.SelectForVerification("keyboard", 0);
+            if (key == "shift-side") view.SelectForVerification("shift", 0);
             view.ActivateForVerification(key); await Task.Delay(40);
-            for (int option = 0; option < 4; option++)
+            Check(view.StepForVerification == key, key + " is not asked");
+            for (int option = 0; option < view.QuestionForVerification(key).Options().Length; option++)
             {
-                if (!view.RowEnabledForVerification(key) || option >= view.RowOptionCountForVerification(key)) break;
+                if (!view.QuestionForVerification(key).Enabled()) break;
                 view.SelectForVerification(key, option); await Task.Delay(20);
+                Check(view.QuestionForVerification(key).Read() == option, $"{key} did not take answer {option}");
             }
         }
         Motion.AnimationsForVerification = null;
         view.SkipForVerification(); await Closed(settings);
         Check(!File.Exists(ProfileStore.Path), "skipping after trying every option wrote settings");
     }
+    static void Pick(QuickSetupView view, string keyboard) => view.SelectForVerification("keyboard", Array.IndexOf(view.QuestionForVerification("keyboard").Options(), keyboard));
 }

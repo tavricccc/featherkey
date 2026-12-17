@@ -17,7 +17,7 @@ Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux
 | `windows/src/native.rs` | 中英模式提示、設定通知 |
 | `windows/src/profile.rs`、`bridge.rs` | 設定範本、原子保存、個人詞庫、給 WinUI 的窄 C ABI |
 | `windows/src/registration.rs`、`installer.rs` | 註冊、校驗、更新與回復、舊版清理、解除安裝 |
-| `ui/` | WinUI 3 設定程式（C#／XAML）、快速設定、模型下載與更新／安裝畫面；資料保存與安裝變更透過原生介面執行 |
+| `ui/` | WinUI 3 設定程式（C#／XAML）、初始設定、模型下載與更新／安裝畫面；資料保存與安裝變更透過原生介面執行 |
 | `tests/support/` | C++ 測試 adapter，不進安裝包 |
 
 Rust DLL 使用靜態 CRT，x64 與 x86 各一份（x86 供 32 位元 App 載入）。前端通常透過 Named Pipe 連到同一個 x64 常駐核心 `ShanjieCore`。各 TSF 工作階段各有引擎，共用可重用的詞庫、模型及索引；`SHANJIE_CORE_LOCAL` 則把引擎留在宿主程序。核心忙碌或斷線時，前端依請求序號確認結果，只重建已確認的未提交組字。每個工作階段各配一條專用 `Shanjie rerank` 背景執行緒，維持 `THREAD_PRIORITY_NORMAL` 並保持程序 `NORMAL_PRIORITY_CLASS` 與其餘執行緒優先序不變；背景語意校正的結果仍靠有序號的請求套用，一般 Enter 沿用已顯示的選字提交。左右鍵、Home 或 End 移動組字游標時作廢待套用的校正，增刪文字觸發新解碼時可再校正。選用的 `rerank-timing` Cargo feature 預設關閉，僅於隔離實驗輸出純數值時間線事件。
@@ -70,7 +70,7 @@ Windows 的相容索引可以落後於原作者發布清單。模型清單合併
 
 ## 設定程式
 
-WinUI 3 unpackaged 程式（x64，.NET 10／Windows App SDK），以 NativeAOT 加 trim 發布成單一原生執行檔，不依賴系統的 .NET runtime；JSON 走 `Models/JsonContexts.cs` 的 source generator，`{Binding}` 的資料型別要加 `[GeneratedBindableCustomProperty]`。分九頁：一般、中英混打與切換、快捷鍵與符號鍵、標點符號、組字與提交、選字、外觀、預測詞庫與學習、關於。
+WinUI 3 unpackaged 程式（x64，.NET 10／Windows App SDK），以 NativeAOT 加 trim 發布成單一原生執行檔，不依賴系統的 .NET runtime；JSON 走 `Models/JsonContexts.cs` 的 source generator，`{Binding}` 的資料型別要加 `[GeneratedBindableCustomProperty]`。分九頁：一般、鍵盤與按鍵、中英文、標點符號、選字、詞庫與學習、模型與校正、外觀、關於。
 
 設定是草稿，按「儲存」才寫入 `%LOCALAPPDATA%\Featherkey\profile.ini` 並通知已啟用的實例。解析、schema 遷移、範本與保存都在 Rust（`shared/`）；讀取只在記憶體中遷移，明確儲存時才備份與寫回。命令列的 `apply-windows.cmd`／`apply-upstream.cmd` 走同一套邏輯。設定程式跨程序只開一份，重複啟動會轉到既有視窗。
 
@@ -78,24 +78,38 @@ WinUI 3 unpackaged 程式（x64，.NET 10／Windows App SDK），以 NativeAOT �
 
 「關於」頁的名片只有版本、一行更新狀態與「檢查更新」。按下一律開更新視窗 `UpdateWindow`：與安裝畫面相同的玻璃視窗與版面，查詢結果、完整更新說明（去掉 PR 編號）、下載進度與重試都在裡面。檢查與下載由設定程式執行，關掉更新視窗下載仍在背景繼續、狀態留在名片上；只開了更新視窗時關掉就取消。更新視窗的「下載並安裝」一次完成下載、核對 SHA-256 與開啟安裝程式。開始時設定具名事件 `Local\Featherkey.UpdateStarted`，右下角卡片收到就關閉，事件仍設定時排程檢查也不再顯示卡片；失敗時清掉。安裝程式在背景執行緒啟動（建立程序時防毒會掃描整個單檔包），安裝視窗以 `--auto-update` 畫出第一個畫面後設定 `Local\Featherkey.UpdateSetupShown`，設定程式與更新視窗等到它才關閉；安裝程式先結束則留在更新視窗可重試，兩分鐘仍沒有訊號但安裝程式還在執行，就照樣關閉。
 
-### 快速設定
+### 初始設定
 
-全新安裝或從舊版升級後，第一次以一般方式開啟設定程式時，主視窗會先蓋上快速設定（`QuickSetupView`）：歡迎、選範本、一個畫面一題調整細節、完成後試打。
+第一次以一般方式開啟設定程式時，主視窗會先蓋上初始設定（`QuickSetupView`），一個畫面一件事，依章節進行：
+
+| 章節 | 內容 |
+| --- | --- |
+| 歡迎 | 選「完整介紹與設定」或「只設定最常用的幾項」；後者跳過介紹，只問標為 `Quick` 的題目 |
+| 認識輕羽 | 整句選字、中文夾英文、記住選字、資料只留在本機 |
+| 鍵盤與打字 | 鍵盤配置（依選擇再問雙拼方案或拼音空白鍵）、打字方式（範本） |
+| 中英文與符號 | 中英混打、單按 Shift 與用哪一側、中英文間空格、標點、簡體輸出 |
+| 選字 | 選字學習、組字面板、候選排列、聯想詞、模糊音、詞包 |
+| 外觀 | 主題、強調色、候選字大小、視窗透明度；右側與視窗本身即時預覽 |
+| 完成 | 試打練習與「你的選擇」 |
+
+題目由 `SetupQuestions` 依目前答案重新產生，後面的題目可以隨前面的答案增減。標題列的 `ChapterRail` 顯示各章進度，按章名可直接過去。
 
 - **觸發**：只有無參數的設定程式啟動才判斷（`QuickSetupGate.Due`），所以裝完按「開啟設定」、更新後重開與手動開啟都算；`--setup`、`--uninstall`、`--check-update`、`--verify-*` 不經過這裡。已提升權限、測試 profile（`SHANJIE_TEST_PROFILE=1`）、`--no-quick-setup` 或 `SHANJIE_NO_QUICK_SETUP=1` 都不會顯示。`--quick-setup` 與「一般」頁的按鈕可重新開啟。
-- **只顯示一次**：標記是 `profile.ini` 旁的 `quick-setup.txt`，屬於目前的 Windows 使用者，不放進 profile，因為範本與 schema 遷移都會重寫 profile。開始顯示時就寫入，略過或關閉也算看過；之後升級不會再出現，只有解除安裝時連同設定刪除才重來。提升權限的程序不寫，因為它的資料夾不一定屬於那個人。
-- **保存**：流程用自己的 `QuickSetupDraft`，不動設定頁的草稿；在最後一題按「套用」才經 `ProfileStore.Save` 寫入（暫存檔再整檔取代）並通知實例。
-  - 選了範本：寫一份全新的 profile，不合併舊檔。內容是出貨的範本檔（`profiles/windows.ini` 或 `upstream.ini`）、從舊檔帶過來的少數鍵（`QuickSetupDraft.Carried`：`engine` 的 `model_id`、`model_revision`、`acg_pack`、`it_pack`、`beauty_pack`、`meme_pack`、`quote_pack`、`medical_pack`、`chat_apps`，`input` 的 `dictionary`、`english_writings`、`keyboard`），再加上流程裡的選擇；其他舊值（外觀、字級、模糊音、詞句偏好等）回到範本預設。
+- **每個修訂版只顯示一次**：標記是 `profile.ini` 旁的 `quick-setup.txt`，屬於目前的 Windows 使用者，不放進 profile，因為範本與 schema 遷移都會重寫 profile。開始顯示時就寫入，略過或關閉也算看過。檔案記著看過的 `QuickSetupGate.Revision`，比目前舊或沒有記錄時會再顯示一次，一般升級不會；解除安裝時連同設定刪除才重來。提升權限的程序不寫，因為它的資料夾不一定屬於那個人。
+- **保存**：流程用自己的 `QuickSetupDraft`，不動設定頁的草稿；到完成頁前按「套用」才經 `ProfileStore.Save` 寫入（暫存檔再整檔取代）並通知實例。
+  - 選了範本：寫一份全新的 profile，不合併舊檔。內容是出貨的範本檔（`profiles/windows.ini` 或 `upstream.ini`）、從舊檔帶過來的少數鍵（`QuickSetupDraft.Carried`：`engine` 的 `model_id`、`model_revision`、`acg_pack`、`it_pack`、`beauty_pack`、`meme_pack`、`quote_pack`、`medical_pack`、`legal_pack`、`chat_apps`，`input` 的 `dictionary`、`english_writings`、`keyboard`、`shuangpin_scheme`、`shuangpin_revision`、`raw_preedit`），再加上流程裡的選擇；其他舊值（外觀、字級、模糊音、詞句偏好等）回到範本預設。
   - 保留我現在的設定：已存的 profile 加上實際改動的鍵；沒有差異就不寫。
-  - 第一次寫入前把舊檔複製成 `profile.ini.before-quick-setup.bak`（只留一份，同一次流程再寫不覆蓋）；解除安裝時隨設定一起刪除。略過或關閉不碰檔案；個人詞典與學習資料是另外的檔案，不受影響。
+  - 第一次寫入前把舊檔複製成 `profile.ini.before-quick-setup.bak`（只留一份，同一次流程再寫不覆蓋）；解除安裝時隨設定一起刪除。略過或關閉會回到原本的檔案；個人詞典與學習資料是另外的檔案，不受影響。
   - 升級者預設「保留我現在的設定」；重新開啟前若設定頁有未儲存的草稿，先問要不要儲存。
 - **混打**：只提供自動判斷與原鍵混打兩種，與設定頁一樣是單選；`Document::migrate` 把兩者同時開著的舊 profile 讀成原鍵混打，沒改就不寫回檔案。原鍵混打會固定開啟組字面板，該題變灰並說明。
 - **按鍵**：Enter 繼續、Esc 上一步（試打框裡兩者都屬於文字），方向鍵在答案間移動；焦點進每一頁時落在目前的答案上。
-- **試打區**：是設定程式裡一般的 TextBox，和個人詞典、聊天 App 清單的欄位一樣由目前的輸入法處理，不另外載入核心；內容不保存。
+- **試打區**：是設定程式裡一般的 TextBox，由目前的輸入法處理，不另外載入核心；內容不保存。輸入法讀的是 `profile.ini`，所以焦點進試打區時 `SetupTrial` 先把原檔整份留成 `profile.ini.before-setup-try`，再寫入目前的答案。套用後刪掉這份；略過、關閉或下次啟動時發現它還在，就把原檔逐位元組放回。
+- **期間加入的詞**：加詞會把 `input.dictionary` 換成新檔名。套用與還原都沿用當下的 `input.dictionary`，不會退回舊的個人詞典。
+- **完成頁**：`SetupPractice` 依存好的答案列出練習（選字、中文夾英文、符號面板、加詞），簡體輸出時不列選字，關閉加詞快捷鍵時不列加詞。前三項只在組字結束後比對試打區文字；加詞用 `FileSystemWatcher` 看 `profile.ini`，個人詞典內容變了才算完成，離開頁面就停止。「你的選擇」每一列都回到該題，之後再套用一次。
 
-示範（`TypingDemo`）是原生 XAML 元素加計時器，格與格之間的動作是 composition 動畫，沒有影片也沒有新相依。每一格的內容來自真實核心與 `tests/windows_interaction.cpp` 的結果（`QuickSetupDemos`）；Windows 關閉動畫時停在該腳本的關鍵畫面，不跑計時器。換頁、選擇、進度與完成（`Choreography`、`ChoiceCards`、`StepProgress`、`FinishMark`）都在 composition 執行緒上跑，不改版面。
+示範（`TypingDemo`）是原生 XAML 元素加計時器，格與格之間的動作是 composition 動畫，沒有影片也沒有新相依。每一格的內容來自真實核心與 `tests/windows_interaction.cpp` 的結果（`QuickSetupDemos`）；Windows 關閉動畫時停在該腳本的關鍵畫面，不跑計時器。換頁、選擇、進度與完成（`Choreography`、`ChoiceCards`、`ChapterRail`、`FinishMark`）都在 composition 執行緒上跑，不改版面。
 
-`verify-ui.ps1` 的 `--verify-quick-setup <資料夾> flow` 階段在獨立 profile 上檢查上述保存與按鍵。
+`verify-ui.ps1` 的 `--verify-quick-setup <資料夾> flow` 階段在獨立 profile 上檢查上述保存、按鍵與完成頁。
 
 ## 安裝與版本目錄
 

@@ -154,7 +154,7 @@ foreach($fixture in $ModelFixtures){
         }
     }
 }
-# Quick Setup shows once: separate processes on one isolated profile, like reopening the settings and upgrading.
+# The initial setup shows once, and once more to someone who only saw the earlier Quick Setup: separate processes on one isolated profile.
 $quickOutput = Join-Path $uiRoot ('quick-setup/' + [guid]::NewGuid().ToString('N'))
 foreach ($phase in 'first-open','reopen','after-upgrade') {
     if ($phase -eq 'after-upgrade') { Set-Content "$quickOutput/profile/Featherkey/quick-setup.txt" 'shown 0.0.0-older' -Encoding utf8NoBOM }
@@ -164,7 +164,7 @@ foreach ($phase in 'first-open','reopen','after-upgrade') {
         if ($result -ne 'PASS') { throw "Quick Setup $phase`: $result" }
     }
 }
-Write-Host 'Quick Setup showed once across reopening and upgrading.'
+Write-Host 'The initial setup showed once across reopening, and again after the earlier Quick Setup.'
 # Quick Setup's decisions, saved files, keys, demos and screenshots (each step, mid-transition and the finish), on its own profile.
 $quickReview = Join-Path $uiRoot 'quick-setup-flow'
 Invoke-Timed -Name 'WinUI Quick Setup flow' -Category 'ui.quick-setup-flow' -Details @{profile="$quickReview/profile"} -Action {

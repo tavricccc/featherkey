@@ -34,20 +34,6 @@ pub unsafe extern "C" fn sj_string_free(p: *mut c_char) {
     }
 }
 #[no_mangle]
-pub extern "C" fn sj_profile_path() -> *mut c_char {
-    CString::new(profile::path().to_string_lossy().as_bytes()).unwrap().into_raw()
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_profile_load_text() -> *mut c_char {
-    match profile::load(&profile::path()) {
-        Ok(d) => CString::new(d.content()).unwrap().into_raw(),
-        Err(e) => {
-            failure(e);
-            ptr::null_mut()
-        }
-    }
-}
-#[no_mangle]
 pub extern "C" fn sj_restart() -> bool {
     match profile::restart() {
         Ok(()) => true,
@@ -81,24 +67,6 @@ pub unsafe extern "C" fn sj_appearance_colors(content: *const c_char, theme: u32
     match result { Ok(s) => CString::new(s).unwrap().into_raw(), Err(e) => {failure(e);ptr::null_mut()} }
 }
 #[no_mangle]
-pub unsafe extern "C" fn sj_profile_save(content: *const c_char) -> bool {
-    let result = (|| -> profile::Result<()> {
-        let document = Document::parse(text(content))?;
-        let keyboard = document.number("input", "keyboard", 0);
-        if crate::installation::keyboard(keyboard, crate::installation::available()) != keyboard {
-            return Err("此鍵盤配置尚未安裝，請選擇可用配置。".into());
-        }
-        profile::save(&profile::path(), text(content))
-    })();
-    match result {
-        Ok(()) => true,
-        Err(e) => {
-            failure(e);
-            false
-        }
-    }
-}
-#[no_mangle]
 pub extern "C" fn sj_clear_learning() -> bool {
     match profile::clear_learning() {
         Ok(()) => true,
@@ -129,36 +97,6 @@ mod learning_status_tests {
 #[no_mangle]
 pub extern "C" fn sj_installed_keyboards() -> u32 {
     crate::installation::available()
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_profile_preset(content: *const c_char, windows: bool) -> *mut c_char {
-    match profile::preset(text(content), windows) {
-        Ok(s) => CString::new(s).unwrap().into_raw(),
-        Err(e) => {
-            failure(e);
-            ptr::null_mut()
-        }
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_profile_import(content: *const c_char, preset: *const c_char) -> *mut c_char {
-    match profile::import_preset(text(content), text(preset)) {
-        Ok(s) => CString::new(s).unwrap().into_raw(),
-        Err(e) => {
-            failure(e);
-            ptr::null_mut()
-        }
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn sj_profile_export(content: *const c_char, name: *const c_char) -> *mut c_char {
-    match profile::export_preset(text(content), text(name), env!("CARGO_PKG_VERSION")) {
-        Ok(s) => CString::new(s).unwrap().into_raw(),
-        Err(e) => {
-            failure(e);
-            ptr::null_mut()
-        }
-    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn sj_document_open(content: *const c_char) -> *mut Document {
@@ -585,6 +523,7 @@ pub unsafe extern "C" fn sj_host_publish(
         failure(e);
     }
 }
+mod profiles;
 mod shuangpin;
 mod words;
 #[no_mangle]

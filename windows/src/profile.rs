@@ -117,8 +117,11 @@ fn write_profile(path: &Path, text: &str) -> Result<()> {
     }
     doc.migrate();
     fs::create_dir_all(path.parent().unwrap())?;
+    replace_file(path, doc.content().as_bytes())
+}
+fn replace_file(path: &Path, content: &[u8]) -> Result<()> {
     let temporary = path.with_extension("ini.tmp");
-    fs::write(&temporary, doc.content())?;
+    fs::write(&temporary, content)?;
     use windows::Win32::Storage::FileSystem::{
         MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
     };
@@ -151,6 +154,22 @@ fn notify(name: &str) -> Result<()> {
 pub fn save(path: &Path, text: &str) -> Result<()> {
     let _guard = crate::word_store::lock(path)?;
     write_profile(path, text)?;
+    if path == self::path() { notify(CHANGED_MESSAGE) } else { Ok(()) }
+}
+/// Puts the profile back exactly as `snapshot` kept it (an empty snapshot: there was no profile) and drops the snapshot.
+/// The bytes are the user's own file, so nothing is parsed, migrated or backed up.
+pub fn restore(path: &Path, snapshot: &Path) -> Result<()> {
+    let _guard = crate::word_store::lock(path)?;
+    let original = fs::read(snapshot)?;
+    if original.is_empty() {
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    } else {
+        replace_file(path, &original)?;
+    }
+    fs::remove_file(snapshot)?;
     if path == self::path() { notify(CHANGED_MESSAGE) } else { Ok(()) }
 }
 /// Installing a new version writes an older profile in the current schema, with the usual backup, so the
@@ -327,6 +346,21 @@ mod tests {
         fs::write(&path, "[profile]\nschema=5\n").unwrap();
         write_profile(&path, &draft.content()).unwrap();
         assert_eq!(fs::read_to_string(&backup).unwrap(), legacy);
+    }
+    #[test]
+    fn restoring_a_snapshot_puts_the_exact_file_back_or_removes_it() {
+        let path = fixture("restore");
+        let snapshot = path.with_file_name("profile.ini.before");
+        let legacy = "; mine\r\n[profile]\r\nschema=9\r\n";
+        fs::write(&snapshot, legacy).unwrap();
+        save(&path, "[profile]\ninteraction=shanjie\n").unwrap();
+        restore(&path, &snapshot).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), legacy);
+        assert!(!snapshot.exists());
+        fs::write(&snapshot, "").unwrap();
+        restore(&path, &snapshot).unwrap();
+        assert!(!path.exists() && !snapshot.exists(), "there was no profile before");
+        assert!(restore(&path, &snapshot).is_err(), "nothing to restore from is an error, not a deleted profile");
     }
     #[test]
     fn install_upgrade_writes_the_current_schema_once() {
