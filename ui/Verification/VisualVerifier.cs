@@ -28,7 +28,7 @@ internal static class VisualVerifier
         await Expect(b.Id, "Selector after selection");
         settings.Vm.RefreshModels(new[] { a, b }); await Expect(b.Id, "Rescan with the same index");
         settings.ShowSection(MainWindow.Pages.Appearance); await Task.Delay(60); settings.Vm.RefreshModels(new[] { a, b });
-        settings.ShowSection(MainWindow.Pages.General); await Expect(b.Id, "Rescan while another category is shown");
+        settings.ShowSection(MainWindow.Pages.Models); await Expect(b.Id, "Rescan while another category is shown");
         settings.Vm.RefreshModels(new[] { a, b }); settings.Vm.RefreshModels(new[] { a, b }); await Expect(b.Id, "Consecutive rescans");
         settings.Vm.RefreshModels(new[] { b, a }); await Expect(b.Id, "Reordered list");
         if (settings.Vm.ModelVariant != 1) throw new InvalidDataException("Reordered list kept a stale index");
@@ -66,7 +66,7 @@ internal static class VisualVerifier
             settings.LoadProfile(windows);
             var installed = settings.InstalledOptionsForVerification;
             settings.Vm.Keyboard = 0; settings.Vm.Save(); settings.Vm.Load();
-            settings.ShowSection(MainWindow.Pages.Composition); await Task.Delay(100);
+            settings.ShowSection(MainWindow.Pages.English); await Task.Delay(100);
             if (selector.SelectedIndex != 0 || settings.Vm.ZhuyinOnly) throw new InvalidDataException("Text output did not default to the normal mode");
             var saved = File.ReadAllBytes(Models.ProfileStore.Path);
             if (!selector.TrySelect(1)) throw new InvalidDataException("Pure Zhuyin cannot be selected");
@@ -310,7 +310,7 @@ internal static class VisualVerifier
         }
         settings.Vm.Load(); await Task.Delay(80); Check();
         File.WriteAllLines(Path.Combine(output, "disabled-rows.txt"), disabled.Order());
-        settings.ShowSection(MainWindow.Pages.Composition); await Task.Delay(80);
+        settings.ShowSection(MainWindow.Pages.Keys); await Task.Delay(80);
         settings.CaptureElement.UpdateLayout();
         settings.ShowSection(MainWindow.Pages.General);
     }
@@ -652,7 +652,7 @@ internal static class VisualVerifier
         try { settings.Vm.ImportPreset("[candidates]\nenter_to_cursor=2\n", "bad"); } catch (InvalidDataException) { rejected = true; }
         if (!rejected) throw new InvalidDataException("Invalid preset was accepted");
         settings.LoadProfile(true); settings.Vm.Save(); settings.Vm.Load(); ShuangpinVerifier.RemoveCustom(settings.Vm);
-        settings.ShowSection(MainWindow.Pages.Dictionary); settings.SetPredictionForVerification(true); await Task.Delay(60);
+        settings.ShowSection(MainWindow.Pages.Candidates); settings.SetPredictionForVerification(true); await Task.Delay(60);
         if (!settings.Vm.Prediction) throw new InvalidDataException("Native toggle did not update the shared draft");
         settings.SetPredictionForVerification(false); await Task.Delay(60);
         if (settings.Vm.Prediction) throw new InvalidDataException("Native toggle off did not update the shared draft");
@@ -696,7 +696,7 @@ internal static class VisualVerifier
             settings.CaptureElement.UpdateLayout();
             // The status bar in each severity; the app has no warning message yet, so that one is sample text.
             foreach (var (severity, name, text) in new[] {
-                (Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success, "success", "快速設定已套用。"),
+                (Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success, "success", "初始設定已套用。"),
                 (Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational, "info", "已載入「微軟注音按鍵」操作預設，按儲存後才套用。"),
                 (Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning, "warning", "驗證用的警告訊息：這一行測試換行時圖示、文字與關閉按鈕的對齊，所以刻意寫得比較長一些，好讓它在設定視窗裡折成兩行。"),
                 (Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error, "error", "無法儲存設定：存取被拒。") })

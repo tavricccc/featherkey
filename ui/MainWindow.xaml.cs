@@ -74,8 +74,8 @@ public sealed partial class MainWindow : UserControl
     internal void SetMixedModeForVerification(int mode) => MixedModeSelector.SelectedIndex = mode;
     internal int MixedModeCountForVerification => MixedModeSelector.Items.Count;
     internal void SetSpaceInputsZhuyinForVerification(bool value) => SpaceInputsZhuyinToggle.SetToggleForVerification(value);
-    internal void ShowSpaceOptions() { ShowSection(Pages.Composition); Root.UpdateLayout(); SpaceInputsZhuyinToggle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
-    internal static class Pages { public const int General = 0, English = 1, Keys = 2, Punctuation = 3, Composition = 4, Candidates = 5, Appearance = 6, Dictionary = 7, About = 8, Count = 9; }
+    internal void ShowSpaceOptions() { ShowSection(Pages.Keys); Root.UpdateLayout(); SpaceInputsZhuyinToggle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
+    internal static class Pages { public const int General = 0, Keys = 1, English = 2, Punctuation = 3, Candidates = 4, Dictionary = 5, Models = 6, Appearance = 7, About = 8, Count = 9; }
     private readonly Controls.SlidingHighlight navHighlight;
     private bool navPlaced;
     private int section;
@@ -83,7 +83,7 @@ public sealed partial class MainWindow : UserControl
     {
         ModelSelector.CloseOptions();
         section = index;
-        var panels = new StackPanel[] { General, English, Keys, Punctuation, Composition, Candidates, Appearance, Dictionary, About };
+        var panels = new StackPanel[] { General, Keys, English, Punctuation, Candidates, Dictionary, LanguageModels, Appearance, About };
         for (int i = 0; i < panels.Length; i++) panels[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
         if (index == Pages.About) StartUpdateCheck();
         for (int i = 0; i < Nav.Children.Count; i++)
@@ -99,7 +99,7 @@ public sealed partial class MainWindow : UserControl
     }
     private static string AutomationName(UIElement element) => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element);
     private void NavTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args) => ShowSection(Nav.Children.IndexOf((UIElement)sender));
-    internal void ShowModelOptions() { ShowSection(0); Root.UpdateLayout(); ModelSelector.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
+    internal void ShowModelOptions() { ShowSection(Pages.Models); Root.UpdateLayout(); ModelSelector.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void ShowCandidateKeys() { ShowSection(Pages.Candidates); Root.UpdateLayout(); CandidateKeyOptions.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void ShowAppearance() { ShowSection(Pages.Appearance); Root.UpdateLayout(); AppearanceOptions.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
     internal void ShowDictionary() { ShowSection(Pages.Dictionary); Root.UpdateLayout(); PersonalDictionaryEditor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 }); }
