@@ -28,6 +28,13 @@ foreach($path in $paths){
     $null=New-Item -ItemType Directory -Path (Split-Path $file -Parent) -Force
     [IO.File]::WriteAllText($file,'synthetic source')
 }
+# Upstream's Unix-only tests build to executables without tests here, which a bundle must not expect.
+[IO.File]::WriteAllText((Join-Path $FixtureRoot 'upstream/shanjie/core/tests/unix_only.rs'),"//! A synthetic Unix test.`n#![cfg(unix)]`n")
+if('unix_only' -in (Get-CoreTestNames $FixtureRoot)){throw 'A Unix-only core test was planned for Windows.'}
+# The release plan in Python requires exactly the binaries the bundle here contains.
+$required=@(& python -c "import sys;sys.path.insert(0,sys.argv[1]);import release_ci;print('\n'.join(release_ci.core_suite_names()))" "$project/scripts")
+if($LASTEXITCODE){throw 'Cannot read the core suite the release plan requires.'}
+if(Compare-Object $required (Get-CoreTestNames $project)){throw 'The release plan and the core test bundle expect different test binaries.'}
 & git -C $FixtureRoot add -- .cargo upstream
 & git -C $FixtureRoot -c user.name=ReleaseGuardTest -c user.email=release-guard@example.invalid -c commit.gpgsign=false -c core.hooksPath=NUL commit --allow-empty -m 'test: seed parallel core fixture' *> $null
 if($LASTEXITCODE){throw 'Cannot commit parallel release fixture.'}

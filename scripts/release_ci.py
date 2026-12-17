@@ -1,6 +1,6 @@
 """Versioned CI partition plan and evidence ledger. Never authorizes local schema 4."""
 from __future__ import annotations
-import argparse, copy, functools, hashlib, json, pathlib
+import argparse, copy, functools, hashlib, json, pathlib, re
 import xml.etree.ElementTree as ET
 import release_evidence as evidence
 
@@ -9,7 +9,9 @@ COSTS = json.loads(pathlib.Path(__file__).with_name('release-costs.json').read_b
 
 def core_suite_names():
     tests = pathlib.Path(__file__).resolve().parents[1] / 'upstream' / 'shanjie' / 'core' / 'tests'
-    return {path.stem for path in tests.glob('*.rs')} | {'core'}
+    # The rule of Get-CoreIntegrationTests in core-shards.psm1; tests/release_parallel.ps1 compares the two lists.
+    return {path.stem for path in tests.glob('*.rs')
+            if not re.search(r'^#!\[cfg\(unix\)\]', path.read_text(encoding='utf-8'), re.M)} | {'core'}
 TIMING_CORE = frozenset({'engine_fuzzy', 'engine_learn', 'engine_lm', 'engine_mixed',
                          'engine_newword', 'engine_predict', 'engine_replay', 'engine_rerank'})
 LATENCY_ORDER = ('engine_lm', 'engine_replay', 'engine_newword')
@@ -146,18 +148,11 @@ def make_plan(inventories, identity, bundle, reused_core=None):
                        [{k:p[k] for k in ('id','name','phase','architecture','role')} for p in core])
 
 def declared_invocation(row):
-    result=dict(CaseId=None,Architecture=row['preset'].removeprefix('windows-'),Interaction='windows',Scenario=None,Mode=None,Keyboards=[1,2],HarnessPath=None,PayloadRoot=None)
+    result=dict(CaseId=None,Architecture=row['preset'].removeprefix('windows-'),Interaction='windows',Scenario=None,Mode=None,HarnessPath=None,PayloadRoot=None)
     command=row['command']
     for i,arg in enumerate(command):
         if not isinstance(arg,str) or not arg.startswith('-') or arg[1:] not in result:continue
-        name=arg[1:]
-        if name=='Keyboards':
-            values=[]
-            for x in command[i+1:]:
-                if str(x).startswith('-'):break
-                values.append(int(x))
-            result[name]=values
-        elif i+1<len(command):result[name]=command[i+1]
+        if i+1<len(command):result[arg[1:]]=command[i+1]
     return result
 
 def partition(plan, name):
