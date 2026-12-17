@@ -139,7 +139,7 @@ fn default_windows_menu_offers_modes_choices_and_actions() {
     assert_eq!(find_item(&entries, "全形"), Some((104, false, true, true)));
     assert_eq!(checked(&entries, "輸出模式"), ["預設"]);
     assert_eq!(checked(&entries, "鍵盤配置"), [KEYBOARD_MENU[0]]);
-    assert_eq!(checked(&entries, "中英混打"), ["自動判斷"]);
+    assert_eq!(checked(&entries, "中英混打"), ["原鍵混打"]);
     assert_eq!(checked(&entries, "字根提示"), Vec::<&str>::new());
     assert_eq!(
         find_item(&entries, "這個 App 用聊天設定"),
@@ -309,6 +309,10 @@ fn apply_profile_cmd_writes_one_choice_and_refuses_unavailable_ones() {
         "unchanged"
     );
 
+    assert!(apply(&mut doc, MenuCmd::Mixing(MixingChoice::Upstream)));
+    assert!(
+        !doc.flag("input", "mixed_input", true) && doc.flag("input", "upstream_english", false)
+    );
     assert!(apply(&mut doc, MenuCmd::Mixing(MixingChoice::RawKeys)));
     assert!(
         doc.flag("input", "mixed_input", false) && !doc.flag("input", "upstream_english", true)
