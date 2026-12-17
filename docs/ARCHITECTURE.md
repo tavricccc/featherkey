@@ -2,7 +2,7 @@
 
 Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux 版已移除。輸入內容只在本機處理，不上網傳送。
 
-產品名為輕羽輸入法（Featherkey），0.18.0 以前叫輕羽注音；那次改名只換顯示名稱，檔名、資料夾與輸入法 GUID 都不變。程式內部識別字保留舊名，例如 `ShanjieCore`、`SHANJIE_*` 環境變數、`Shanjie.UI.csproj`、Named Pipe 與 mutex；使用者資料夾則已改為 `%LOCALAPPDATA%\Featherkey`，首次啟動時從舊資料夾搬過來。善解輸入法官方 Windows 版也使用 `%ProgramFiles%\Shanjie` 與 `%LOCALAPPDATA%\Shanjie`，所以清理與搬移只處理舊名「善解注音」時期寫入的已知名稱（`windows/src/installer/legacy.rs`、`windows/src/legacy_data.rs`），其餘一律保留。這些名稱牽涉既有安裝的遷移與測試隔離，所以不改。
+產品名為輕羽輸入法（Featherkey），0.18.0 以前叫輕羽注音；那次改名只換顯示名稱，檔名、資料夾與輸入法 GUID 都不變。程式內部識別字保留舊名，例如 `ShanjieCore`、`SHANJIE_*` 環境變數、`Shanjie.UI.csproj`、Named Pipe 與 mutex；使用者資料夾則已改為 `%LOCALAPPDATA%\Featherkey`，首次啟動時從舊資料夾搬過來。善解輸入法官方 Windows 版也使用 `%ProgramFiles%\Shanjie`、`%LOCALAPPDATA%\Shanjie` 與「已安裝的應用程式」項目 `Uninstall\Shanjie`，所以清理與搬移只處理舊名「善解注音」時期寫入的已知名稱，以及記有 `InstallLocation` 的該項目（`windows/src/installer/legacy.rs`、`windows/src/legacy_data.rs`），其餘一律保留。這些名稱牽涉既有安裝的遷移與測試隔離，所以不改。
 
 ## 模組
 
