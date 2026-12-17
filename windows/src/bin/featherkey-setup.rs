@@ -1,4 +1,4 @@
-//! 安裝輕羽注音.exe. Next to an extracted package it opens the WinUI setup window in ui\. As the
+//! 安裝輕羽輸入法.exe. Next to an extracted package it opens the WinUI setup window in ui\. As the
 //! single-file installer it carries the whole package (see setup_bundle): it extracts the
 //! window's own files to a temporary folder without showing anything and opens the window from
 //! there; the models and data come out only once the window asks for them (the user pressed
@@ -50,7 +50,7 @@ fn run() -> Result<()> {
     unsafe {
         CreateMutexW(None, false, w!("Local\\ShanjieSetupBundle"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            message("輕羽注音安裝程式已經在執行。", MB_ICONINFORMATION);
+            message("輕羽輸入法安裝程式已經在執行。", MB_ICONINFORMATION);
             return Ok(());
         }
     }
@@ -163,6 +163,6 @@ fn remove(folder: &Path) {
 
 fn message(text: &str, icon: MESSAGEBOX_STYLE) {
     unsafe {
-        MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("安裝輕羽注音"), MB_OK | icon);
+        MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("安裝輕羽輸入法"), MB_OK | icon);
     }
 }

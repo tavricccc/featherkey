@@ -111,7 +111,7 @@ jobs:
           Copy-Item "$candidate/Featherkey-Windows-Setup.exe", "$candidate/Featherkey-Windows-Setup.exe.sha256", "$candidate/Featherkey-Windows-Setup-Offline.exe", "$candidate/Featherkey-Windows-Setup-Offline.exe.sha256" $output
           $version = (Get-Content RELEASE-CHANNEL.json -Raw | ConvertFrom-Json).version
           @(
-            '輕羽注音 nightly：未經 RELEASE 驗收的開發版，只供試用。'
+            '輕羽輸入法 nightly：未經 RELEASE 驗收的開發版，只供試用。'
             "版本：$version"
             "Commit：$env:GITHUB_SHA"
             "建置時間（UTC）：$([DateTimeOffset]::UtcNow.ToString('yyyy-MM-dd HH:mm'))"
@@ -159,7 +159,7 @@ jobs:
           fi
           gh release create "$tag" nightly/Featherkey-Windows-Setup.exe nightly/Featherkey-Windows-Setup.exe.sha256 \
             nightly/Featherkey-Windows-Setup-Offline.exe nightly/Featherkey-Windows-Setup-Offline.exe.sha256 \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "輕羽注音 開發版 $VERSION" --notes-file notes.md
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "輕羽輸入法 開發版 $VERSION" --notes-file notes.md
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
             --jq '.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-[Nn]ightly\\.[0-9]+(-[0-9a-f]{6})?$")) | .tag_name' \
             | while read -r old; do

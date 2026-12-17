@@ -329,7 +329,7 @@ fn push_actions(items: &mut Vec<MenuEntry>, doc: &Document, inp: &MenuInputs) {
     ));
     items.push(item(
         MenuCmd::OpenSettings.id(),
-        "輕羽注音設定…",
+        "輕羽輸入法設定…",
         false,
         false,
         inp.can_open_settings,

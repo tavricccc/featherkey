@@ -32,7 +32,7 @@ if($LASTEXITCODE){throw 'Could not initialize the isolated guard fixture.'}
 $identity=Get-ReleaseIdentity $fixture
 $candidateId=[guid]::NewGuid().ToString('N')
 $candidateRoot=Join-Path $fixture "build/release-candidates/$candidateId"
-foreach($path in 'dist/x64/Featherkey.dll','dist/x86/Featherkey.dll','dist/tools/featherkey-core.exe','dist/tools/featherkey-word-helper.exe','dist/ui/Featherkey.UI.exe','dist/data/model','dist/data/models/builtin/synthetic.sjlm','dist/LICENSES/license','dist/setup/安裝輕羽注音.exe','dist/setup/shanjie-pack.exe',
+foreach($path in 'dist/x64/Featherkey.dll','dist/x86/Featherkey.dll','dist/tools/featherkey-core.exe','dist/tools/featherkey-word-helper.exe','dist/ui/Featherkey.UI.exe','dist/data/model','dist/data/models/builtin/synthetic.sjlm','dist/LICENSES/license','dist/setup/安裝輕羽輸入法.exe','dist/setup/shanjie-pack.exe',
     'windows/target/x86_64-pc-windows-msvc/release/featherkey_windows.lib','windows/target/i686-pc-windows-msvc/release/featherkey_windows.lib'){
     $file=Join-Path $fixture $path
     $null=New-Item -ItemType Directory -Path (Split-Path $file -Parent) -Force

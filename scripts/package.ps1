@@ -73,9 +73,9 @@ try {
     Preserve-Output $offline
     $packagingRoot=if($snapshot){Join-Path $snapshot.root 'packaging'}else{Join-Path $root 'dist/setup'}
     if($snapshot){Assert-ReleasePackageCopy $snapshot $output;Assert-OnlinePackage $output $online}
-    & "$packagingRoot/shanjie-pack.exe" "$packagingRoot/安裝輕羽注音.exe" $online $setup
+    & "$packagingRoot/shanjie-pack.exe" "$packagingRoot/安裝輕羽輸入法.exe" $online $setup
     if ($LASTEXITCODE) { throw 'Single-file installer packing failed.' }
-    & "$packagingRoot/shanjie-pack.exe" "$packagingRoot/安裝輕羽注音.exe" $output $offline
+    & "$packagingRoot/shanjie-pack.exe" "$packagingRoot/安裝輕羽輸入法.exe" $output $offline
     if ($LASTEXITCODE) { throw 'Offline installer packing failed.' }
     if($snapshot){
         $null=Get-ReleaseSnapshot $root $snapshot.id $snapshot.sha256 -VerifyFiles

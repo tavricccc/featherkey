@@ -37,7 +37,7 @@ function Copy-ReleaseFiles([string]$Source,[string]$Destination) {
 function Copy-ReleasePackageInputs([string]$ProjectRoot,[string]$RuntimeRoot,[string]$Destination) {
     foreach($arch in 'x64','x86'){Copy-ReleaseFiles "$RuntimeRoot/$arch/Featherkey.dll" "$Destination/$arch/Featherkey.dll"}
     foreach($name in 'tools','ui','data','LICENSES'){Copy-ReleaseFiles "$RuntimeRoot/$name" "$Destination/$name"}
-    Copy-ReleaseFiles "$RuntimeRoot/setup/安裝輕羽注音.exe" "$Destination/安裝輕羽注音.exe"
+    Copy-ReleaseFiles "$RuntimeRoot/setup/安裝輕羽輸入法.exe" "$Destination/安裝輕羽輸入法.exe"
     foreach($name in 'UPSTREAM.json','README.md','Changelog.md','profiles','UPSTREAM-CHANGES.md','docs','MODEL-SOURCES.json','MODEL-CATALOG.json','安裝說明.txt'){
         Copy-ReleaseFiles "$ProjectRoot/$name" "$Destination/$name"
     }
@@ -102,7 +102,7 @@ function New-ReleaseSnapshot([string]$ProjectRoot,[string]$SnapshotId,$Identity,
         $key=$entry.Key
         $source=if($key -match '^packaging/(.+)$'){"dist/setup/$($Matches[1])"}
             elseif($key -match '^native/(x64|x86)/(.+)$'){"windows/target/$(if($Matches[1] -eq 'x64'){'x86_64'}else{'i686'})-pc-windows-msvc/release/$($Matches[2])"}
-            elseif($key -eq 'payload/安裝輕羽注音.exe'){'dist/setup/安裝輕羽注音.exe'}
+            elseif($key -eq 'payload/安裝輕羽輸入法.exe'){'dist/setup/安裝輕羽輸入法.exe'}
             elseif($key -match '^payload/((x64|x86|tools|ui|data|LICENSES)/.+)$'){"dist/$($Matches[1])"}
             else{$key.Substring('payload/'.Length)}
         if(!$before.ContainsKey($source) -or $before[$source] -cne $entry.Value){throw "Snapshot copy differs from build input: $key"}

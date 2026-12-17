@@ -155,7 +155,7 @@ internal static class QuickSetupVerifier
         settings.OpenQuickSetup(); await Task.Delay(200);
         var view = settings.QuickSetup!;
         Check(File.Exists(QuickSetupGate.MarkerPath), "opening did not write the marker");
-        Check(view.StepForVerification == 0 && view.NextTextForVerification == "開始" && view.TitleForVerification == "輕羽注音多了快速設定", "it should open on the welcome");
+        Check(view.StepForVerification == 0 && view.NextTextForVerification == "開始" && view.TitleForVerification == "輕羽輸入法多了快速設定", "it should open on the welcome");
         Check(view.SkipTextForVerification.Contains("保留"), "an upgrader should be offered keeping");
         view.KeyForVerification(VirtualKey.Enter); await Task.Delay(60);
         Check(view.StepForVerification == 1 && view.KeepOfferedForVerification, "Enter should go on to the template with keeping offered");

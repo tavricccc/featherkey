@@ -1,4 +1,4 @@
-//! Single-file setup: 安裝輕羽注音.exe with the whole package appended. The package files are
+//! Single-file setup: 安裝輕羽輸入法.exe with the whole package appended. The package files are
 //! written as one stream of `path, size, bytes` records, cut into chunks compressed with the
 //! Windows LZMS compressor (cabinet.dll, no extra runtime), and closed by a fixed trailer.
 //! The setup window (ui\ and the manager in tools\) comes first, so it can open while the

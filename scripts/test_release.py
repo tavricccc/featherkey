@@ -12,7 +12,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             source, output = root / 'source tree', root / 'restored tree'
-            paths = ['dist/setup/安裝輕羽注音.exe', 'dist/ui/語系 file.dll',
+            paths = ['dist/setup/安裝輕羽輸入法.exe', 'dist/ui/語系 file.dll',
                      'dist/data/models/builtin/model', 'native/x64/featherkey_windows.lib',
                      'build/parallel/build-x64.json']
             expected = {}
