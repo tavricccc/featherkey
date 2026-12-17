@@ -1213,7 +1213,7 @@ class PartitionedReleaseTests(unittest.TestCase):
                            b'test result: ok. 2 passed; 0 failed; 0 ignored; 1 measured; 1 filtered out\n')
                 (folder/stdout).write_bytes(log)
                 (folder/stderr).write_bytes(b'')
-                threads=1 if name in ci.LATENCY_ORDER else 4
+                threads=1 if name in ev.SERIAL_CORE else 4
                 results.append(dict(name=name, status='passed', executed=True, reused=False, evidence_mode='executed',
                                     processes=1, exit_code=0, threads=threads, duration_seconds=1.0,
                                     arguments=self.bundle['skip_arguments']+[f'--test-threads={threads}'],

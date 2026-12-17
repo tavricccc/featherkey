@@ -4,6 +4,8 @@ import argparse, base64, copy, hashlib, io, json, os, pathlib, platform, re, shu
 import xml.etree.ElementTree as ET
 
 VERSION_FILES = ('RELEASE-CHANNEL.json', 'ui/Shanjie.UI.csproj', 'windows/Cargo.lock', 'windows/Cargo.toml')
+# Get-CoreSerialTests in core-shards.psm1 gives the reasons; tests/release_parallel.ps1 compares the two lists.
+SERIAL_CORE = ('engine_lm', 'engine_replay', 'engine_newword', 'engine_share')
 REQUIRED_JOBS = ('Plan', 'Windows Release / x64', 'Windows Release / x86', 'Windows Release / Core',
                  'Windows Release / CTest', 'Windows Release / CTest x64', 'Windows Release / CTest x86',
                  'Windows Release / Core cap', 'Windows Release / Core mixed', 'Windows Release / Core share',
@@ -403,7 +405,7 @@ def select_core(current_bundle, old, current_environment, origin, results, files
         binary=current_binaries.get(name)
         if binary!=old_binaries[name] or current_bundle['files'].get(binary['executable'])!=row['executable_sha256']:
             continue
-        threads=1 if name in ('engine_lm','engine_replay','engine_newword') else current_environment.get('logical_processors')
+        threads=1 if name in SERIAL_CORE else current_environment.get('logical_processors')
         if row['threads']!=threads:continue
         if not environment_matches(row.get('environment',receipt.get('environment')),current_environment,timing=name in TIMING_CORE):continue
         value=copy.deepcopy(row)

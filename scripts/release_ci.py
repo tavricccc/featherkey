@@ -405,7 +405,7 @@ def validate_core_results(plan, bundle, receipts, snapshot_hash, bundle_hash, so
                     or row['evidence_mode']!='executed' or row['exit_code']!=0 or row['processes']!=1
                     or row['executable_sha256']!=bundle['files'][expected[name]['executable']]):
                 raise ValueError('Core result is duplicated, unexecuted or has a different binary')
-            if row['arguments']!=bundle['skip_arguments']+[f"--test-threads={row['threads']}"] or row['threads']<1 or (name in LATENCY_ORDER and row['threads']!=1):
+            if row['arguments']!=bundle['skip_arguments']+[f"--test-threads={row['threads']}"] or row['threads']<1 or (name in evidence.SERIAL_CORE and row['threads']!=1):
                 raise ValueError('Core parameters or isolated thread count changed')
             found[name]=row
     if set(expected)!=core_suite_names() or len(found)!=len(expected) or set(found)!=set(expected):

@@ -18,6 +18,11 @@ function Get-CoreTestNames([string]$ProjectRoot) {
     @(@('core') + @(Get-CoreIntegrationTests "$ProjectRoot/upstream/shanjie/core/tests") | Sort-Object -Unique)
 }
 
+# Suites that run with one test thread: the first three assert per-key latency, and engine_share asserts which
+# trigram tables are still deferred in the language model the whole process shares (LM_CACHE on Windows).
+# SERIAL_CORE in release_evidence.py is the same list; tests/release_parallel.ps1 compares the two.
+function Get-CoreSerialTests { 'engine_lm','engine_replay','engine_newword','engine_share' }
+
 function Get-CoreSourceFingerprint([string]$ProjectRoot) {
     $paths=@('UPSTREAM.json','MODEL-SOURCES.json','.cargo/config.toml',
         'upstream/shanjie/core/src','upstream/shanjie/core/tests','upstream/shanjie/core/Cargo.toml')
@@ -140,7 +145,7 @@ function Invoke-CoreTestShard([string]$ProjectRoot,$Snapshot,[string]$Shard,[str
             $token=$name -replace '[^\w-]','_'
             $stdout=Join-Path $OutputDirectory "$token.txt"
             $stderr="$stdout.err"
-            $threads=if($name -in 'engine_lm','engine_replay','engine_newword'){1}else{[Environment]::ProcessorCount}
+            $threads=if($name -in (Get-CoreSerialTests)){1}else{[Environment]::ProcessorCount}
             $env:CARGO_MANIFEST_DIR=$tree
             $arguments=@($bundle.skip_arguments)+@("--test-threads=$threads")
             $watch=[Diagnostics.Stopwatch]::StartNew()
@@ -189,7 +194,7 @@ function Assert-CoreShardEvidence([string]$ProjectRoot,$Snapshot,[string]$Eviden
             $binary=$bundle.binaries | Where-Object name -ceq $result.name
             if(!$seen.Add($result.name) -or $result.status -cne 'passed' -or !$result.executed -or $result.reused -or $result.exit_code -ne 0 -or
                 $result.executable_sha256 -cne $bundle.files[$binary.executable]){throw 'Missing, duplicated, reused or failed core test result.'}
-            $threads=if($result.name -in 'engine_lm','engine_replay','engine_newword'){1}else{$result.threads}
+            $threads=if($result.name -in (Get-CoreSerialTests)){1}else{$result.threads}
             $arguments=@($bundle.skip_arguments)+@("--test-threads=$threads")
             if($result.processes -ne 1 -or $result.threads -lt 1 -or ($result.arguments -join "`n") -cne ($arguments -join "`n")){throw 'Core test arguments or latency isolation changed.'}
             foreach($stream in 'stdout','stderr'){
@@ -219,4 +224,4 @@ function Assert-CoreShardEvidence([string]$ProjectRoot,$Snapshot,[string]$Eviden
     Write-Host 'PASS the pinned core test binaries: exact shard ownership, executed assertions, logs, source and snapshot hashes verified.'
 }
 
-Export-ModuleMember -Function Get-CoreIntegrationTests,Get-CoreTestNames,Get-CoreSourceFingerprint,Get-CoreShardPlan,Assert-CoreShardPlan,New-CoreTestBundle,Assert-CoreTestBundle,Invoke-CoreTestShard,Assert-CoreShardEvidence
+Export-ModuleMember -Function Get-CoreIntegrationTests,Get-CoreTestNames,Get-CoreSerialTests,Get-CoreSourceFingerprint,Get-CoreShardPlan,Assert-CoreShardPlan,New-CoreTestBundle,Assert-CoreTestBundle,Invoke-CoreTestShard,Assert-CoreShardEvidence

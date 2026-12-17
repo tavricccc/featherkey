@@ -35,6 +35,9 @@ if('unix_only' -in (Get-CoreTestNames $FixtureRoot)){throw 'A Unix-only core tes
 $required=@(& python -c "import sys;sys.path.insert(0,sys.argv[1]);import release_ci;print('\n'.join(release_ci.core_suite_names()))" "$project/scripts")
 if($LASTEXITCODE){throw 'Cannot read the core suite the release plan requires.'}
 if(Compare-Object $required (Get-CoreTestNames $project)){throw 'The release plan and the core test bundle expect different test binaries.'}
+$serial=@(& python -c "import sys;sys.path.insert(0,sys.argv[1]);import release_evidence;print('\n'.join(release_evidence.SERIAL_CORE))" "$project/scripts")
+if($LASTEXITCODE){throw 'Cannot read the single-threaded core suites of the release plan.'}
+if(Compare-Object $serial @(Get-CoreSerialTests)){throw 'The release plan and the core test runner isolate different test binaries.'}
 & git -C $FixtureRoot add -- .cargo upstream
 & git -C $FixtureRoot -c user.name=ReleaseGuardTest -c user.email=release-guard@example.invalid -c commit.gpgsign=false -c core.hooksPath=NUL commit --allow-empty -m 'test: seed parallel core fixture' *> $null
 if($LASTEXITCODE){throw 'Cannot commit parallel release fixture.'}
@@ -195,8 +198,8 @@ $rejected=$false
 try{Assert-CoreShardEvidence $FixtureRoot $snapshot $coreEvidence *> $null}catch{$rejected=$true}
 finally{Move-Item -LiteralPath "$firstPath.missing" -Destination $firstPath}
 if(!$rejected){throw 'A missing shard artifact was accepted.'}
-$latencyReceipt=Get-Content "$coreEvidence/latency/receipt.json" -Raw | ConvertFrom-Json
-if(@($latencyReceipt.results | Where-Object { $_.name -in 'engine_lm','engine_replay','engine_newword' -and ($_.threads -ne 1 -or $_.processes -ne 1) }).Count){throw 'Latency isolation was lost.'}
+$serialResults=@(foreach($file in Get-ChildItem $coreEvidence -Recurse -Filter receipt.json){(Get-Content $file.FullName -Raw | ConvertFrom-Json).results | Where-Object name -in $serial})
+if($serialResults.Count -ne $serial.Count -or @($serialResults | Where-Object {$_.threads -ne 1 -or $_.processes -ne 1}).Count){throw 'Core test isolation was lost.'}
 $model="$($snapshot.root)/core-tests/test/data/lm/model"
 (Get-Item $model).IsReadOnly=$false
 try{
