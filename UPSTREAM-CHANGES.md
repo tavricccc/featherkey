@@ -1,6 +1,6 @@
 # 核心整合
 
-給維護者：輕羽注音怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
+給維護者：輕羽輸入法怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 
 核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.2.2（`312689af`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
 
