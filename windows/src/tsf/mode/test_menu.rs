@@ -139,7 +139,7 @@ fn default_windows_menu_offers_modes_choices_and_actions() {
     assert_eq!(find_item(&entries, "全形"), Some((104, false, true, true)));
     assert_eq!(checked(&entries, "輸出模式"), ["預設"]);
     assert_eq!(checked(&entries, "鍵盤配置"), [KEYBOARD_MENU[0]]);
-    assert_eq!(checked(&entries, "中英混打"), ["事後判斷"]);
+    assert_eq!(checked(&entries, "中英混打"), ["自動判斷"]);
     assert_eq!(checked(&entries, "字根提示"), Vec::<&str>::new());
     assert_eq!(
         find_item(&entries, "這個 App 用聊天設定"),
@@ -203,7 +203,7 @@ fn choices_follow_the_keyboard_and_installed_profiles() {
         [
             ("關閉", false, true),
             ("原鍵混打", false, false),
-            ("事後判斷", true, true)
+            ("自動判斷", true, true)
         ]
     );
 

@@ -27,7 +27,7 @@ const OUTPUTS: [(TextOutput, &str); 3] = [
 const MIXINGS: [(MixingChoice, &str); 3] = [
     (MixingChoice::Off, "關閉"),
     (MixingChoice::RawKeys, "原鍵混打"),
-    (MixingChoice::Upstream, "事後判斷"),
+    (MixingChoice::Upstream, "自動判斷"),
 ];
 
 /// Closed command set of the taskbar mode button right-click menu.
