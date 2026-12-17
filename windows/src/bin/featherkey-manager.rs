@@ -115,12 +115,12 @@ fn run() -> Result<()> {
         Some(match args.get(at + 1).map(String::as_str) {
             Some("standard") => 1,
             Some("eten") => 2,
-            _ => return Err("--keyboard 請填 standard 或 eten。".into()),
+            Some("both") => 3,
+            _ => return Err("--keyboard 請填 standard、eten 或 both。".into()),
         })
     } else {
         None
     };
-    let choose = args.iter().any(|value| value == "--choose-keyboard");
     // Where the setup window downloaded the built-in models the package leaves out, by SHA-256.
     let downloads = match args.iter().position(|value| value == "--models") {
         Some(at) => Some(std::path::PathBuf::from(
@@ -147,15 +147,14 @@ fn run() -> Result<()> {
         .map_or(" --dialog".to_owned(), |name| format!(" --progress {name}"));
     if args.first().is_some_and(|s| s == "--elevate") {
         if args.get(1).is_some_and(|action| action == "install") {
-            let Some(mask) =
-                installer::choose_keyboard(&installer::install_root(), explicit, choose)?
-            else {
-                announce("已取消安裝，現有安裝及資料已保留。", true);
-                return Ok(());
+            let mask = installer::resolve_listed_keyboard(&installer::install_root(), explicit)?;
+            let keyboard = match mask {
+                2 => "eten",
+                3 => "both",
+                _ => "standard",
             };
             elevate(&format!(
-                "install --keyboard {}{forward_downloads}{report}",
-                if mask == 1 { "standard" } else { "eten" }
+                "install --keyboard {keyboard}{forward_downloads}{report}"
             ))?;
             after_update();
             return Ok(());
@@ -226,10 +225,8 @@ fn run() -> Result<()> {
         Some("profiles") => installer::profiles(args.iter().any(|s|s=="--remove"))?,
         Some("install") => {
             let package=std::env::current_exe()?.parent().unwrap().parent().unwrap().to_owned();
-            match installer::install(&package,&target,explicit,choose,downloads.as_deref())? {
-                Some(pending)=>announce(&format!("已更新輕羽輸入法，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。"),dialog),
-                None=>announce("已取消安裝，現有安裝及資料已保留。",dialog),
-            }
+            let pending = installer::install(&package, &target, explicit, downloads.as_deref())?;
+            announce(&format!("已更新輕羽輸入法，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。"),dialog);
         }
         Some("uninstall") => {
             let delete=args.iter().any(|s|s=="--delete-user-data");let keep=args.iter().any(|s|s=="--keep-user-data");
@@ -241,7 +238,7 @@ fn run() -> Result<()> {
                 None=>announce("已取消解除安裝，沒有修改任何資料。",dialog),
             }
         }
-        _=>return Err("用法：featherkey-manager [--elevate] install [--keyboard standard|eten|--choose-keyboard] [--models 下載資料夾]；models-needed；model-add 下載資料夾；model-remove 模型識別；uninstall [--keep-user-data|--delete-user-data]；可加 --progress 管道；另支援 install-status、verify-package、apply-profile、profiles、refresh-runtime。".into()),
+        _=>return Err("用法：featherkey-manager [--elevate] install [--keyboard standard|eten|both] [--models 下載資料夾]；models-needed；model-add 下載資料夾；model-remove 模型識別；uninstall [--keep-user-data|--delete-user-data]；可加 --progress 管道；另支援 install-status、verify-package、apply-profile、profiles、refresh-runtime。".into()),
     }
     Ok(())
 }

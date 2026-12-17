@@ -99,6 +99,26 @@ pub extern "C" fn sj_installed_keyboards() -> u32 {
     crate::installation::available()
 }
 #[no_mangle]
+pub extern "C" fn sj_listed_keyboards() -> u32 {
+    if std::env::var_os("SHANJIE_TEST_PROFILE").is_some() {
+        return 1;
+    }
+    crate::installer::listed_keyboards()
+}
+#[no_mangle]
+pub extern "C" fn sj_set_listed_keyboard(mask: u32) -> bool {
+    if std::env::var_os("SHANJIE_TEST_PROFILE").is_some() {
+        return true;
+    }
+    match crate::installer::set_listed_keyboard(mask) {
+        Ok(()) => true,
+        Err(e) => {
+            failure(e);
+            false
+        }
+    }
+}
+#[no_mangle]
 pub unsafe extern "C" fn sj_document_open(content: *const c_char) -> *mut Document {
     match Document::parse(text(content)) {
         Ok(d) => Box::into_raw(Box::new(d)),

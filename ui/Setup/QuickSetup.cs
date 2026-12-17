@@ -112,6 +112,8 @@ internal sealed partial class QuickSetupDraft
         ProfileStore.Save(Writable());
         trial.Keep();
         wrote = true;
+        int keyboard = Current.Number("input", "keyboard", 0);
+        if (keyboard is 1 or 2) Native.sj_set_listed_keyboard((uint)keyboard);
         return changed;
     }
     /// The try box types with the answers so far; <see cref="Abandon"/> takes that back.
@@ -130,17 +132,20 @@ internal sealed partial class QuickSetupDraft
     void Set(string section, string key, object value) => choices[(section, key)] = value;
 
     internal bool WindowsInteraction => Current.Read("profile", "interaction", "windows") == "windows";
-    /// Bit 1: the standard Zhuyin layout is in the Windows input list; bit 2: 倚天.
+    /// Bit 1: the standard Zhuyin layout is registered; bit 2: 倚天.
     static uint Installed => Native.sj_installed_keyboards();
+    /// Bit 1: Standard is in the user's Windows input list; bit 2: 倚天.
+    static uint Listed => Native.sj_listed_keyboards();
     internal static bool BothZhuyinInstalled => (Installed & 3) == 3;
+    internal static bool BothZhuyinListed => BothZhuyinInstalled && (Listed & 3) == 3;
     internal int Keyboard { get => Current.Number("input", "keyboard", 0); set => Set("input", "keyboard", value); }
     internal int ShuangpinScheme { get => Current.Number("input", "shuangpin_scheme", 0); set => Set("input", "shuangpin_scheme", value); }
     internal bool PinyinSpaceConverts { get => Current.Flag("input", "pinyin_space_converts", false); set => Set("input", "pinyin_space_converts", value); }
-    /// The Zhuyin layout keys go by; 跟隨清單 follows what is installed.
-    internal bool IsEten => Keyboard == 2 || (Keyboard == 0 && (Installed & 3) == 2);
+    /// The Zhuyin layout keys go by; 跟隨清單 follows what is listed (or installed if only one is).
+    internal bool IsEten => Keyboard == 2 || (Keyboard == 0 && (BothZhuyinInstalled ? (Listed & 3) == 2 : (Installed & 3) == 2));
     internal bool IsZhuyin => Keyboard < 3;
-    /// The upstream judgement works on the standard layout and Double Pinyin (`Document::mixing_choice_available`); 跟隨配置 follows what is installed.
-    internal bool SupportsAutomatic => IsShuangpin || Keyboard == 1 || (Keyboard == 0 && (Installed & 1) != 0);
+    /// The upstream judgement works on the standard layout and Double Pinyin (`Document::mixing_choice_available`); 跟隨配置 follows what is active.
+    internal bool SupportsAutomatic => IsShuangpin || Keyboard == 1 || (Keyboard == 0 && !IsEten);
 
     internal MixChoice Mix
     {

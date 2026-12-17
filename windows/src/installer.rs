@@ -11,7 +11,7 @@ use windows::{
     Win32::{
         Foundation::*,
         System::{Com::*, Registry::*},
-        UI::{Controls::*, TextServices::*, WindowsAndMessaging::*},
+        UI::{TextServices::*, WindowsAndMessaging::*},
     },
 };
 mod cleanup_task;
@@ -313,10 +313,30 @@ pub fn profiles(remove: bool) -> Result<()> {
     let mask = if remove {
         0
     } else {
-        crate::installation::load(&install_root())?
-            .and_then(|state| state.keyboards)
-            .ok_or("請先透過安裝工具選擇鍵盤配置。")?
+        resolve_listed_keyboard(&install_root(), None)?
     };
+    set_listed(mask)
+}
+/// Current Featherkey keyboards in the signed-in user's Windows input list (bit 1 Standard, bit 2 Eten).
+pub fn listed_keyboards() -> u32 {
+    language_list::read()
+        .map(|list| language_list::mask(&list))
+        .unwrap_or(0)
+}
+/// Syncs the signed-in user's Windows input list (HKCU, no elevation needed) to Standard (1) or Eten (2).
+/// Leaves both untouched when the user manually added both to Windows Settings.
+pub fn set_listed_keyboard(mask: u32) -> Result<()> {
+    reject_live_test_mutation()?;
+    if !matches!(mask, 1 | 2) {
+        return Err("請選擇標準注音或倚天注音。".into());
+    }
+    let listed = listed_keyboards();
+    if listed == 3 || listed == mask {
+        return Ok(());
+    }
+    if crate::installation::registered(KEY_WOW64_64KEY)? & mask == 0 {
+        return Ok(());
+    }
     set_listed(mask)
 }
 /// Leaves exactly `mask` of Shanjie's keyboards in the user's input list. Windows appends what
@@ -442,70 +462,27 @@ unsafe fn app_entry(target: &Path, binaries: &Path) -> Result<()> {
     RegCloseKey(key).ok()?;
     result
 }
-pub fn choose_keyboard(target: &Path, explicit: Option<u32>, choose: bool) -> Result<Option<u32>> {
+/// Decides which Featherkey TSF profile(s) should be listed in the user's Windows input list:
+/// explicit CLI choice wins, else preserve the current input list, else a prior single-keyboard install, else Standard.
+pub fn preferred_listed_keyboard(explicit: Option<u32>, listed: u32, saved: Option<u32>) -> Result<u32> {
     if let Some(mask) = explicit {
-        if !matches!(mask, 1 | 2) {
-            return Err("請選擇 standard 或 eten。".into());
+        if !matches!(mask, 1..=3) {
+            return Err("請選擇 standard、eten 或 both。".into());
         }
-        return Ok(Some(mask));
+        return Ok(mask);
     }
-    if !choose {
-        if let Some(mask) = installed_state(target)?
-            .and_then(|state| state.keyboards)
-            .filter(|mask| matches!(mask, 1 | 2))
-        {
-            return Ok(Some(mask));
-        }
+    if matches!(listed, 1..=3) {
+        return Ok(listed);
     }
-    let standard = crate::installation::registered(KEY_WOW64_64KEY)?;
-    let eten = crate::installation::registered(KEY_WOW64_32KEY)?;
-    let user = crate::registry_snapshot::capture(transaction::locations()[6].clone())?;
-    let listed = crate::installation::listed(&user);
-    let current = if standard != eten {
-        "目前鍵盤註冊不一致，這次會依你的選擇修復。"
-    } else if listed == 3 {
-        "目前清單有標準注音與倚天。"
-    } else if listed == 1 {
-        "目前清單有標準注音。"
-    } else if listed == 2 {
-        "目前清單有倚天。"
-    } else {
-        "請選擇要安裝的鍵盤配置。"
-    };
-    let content = wide(&format!(
-        "{current}\n只安裝選定的配置，個人詞庫與輸入偏好會保留。"
-    ));
-    let standard_label = wide("標準注音\n大千式排列，一般注音鍵盤");
-    let eten_label = wide("倚天注音\n倚天式排列");
-    let buttons = [
-        TASKDIALOG_BUTTON {
-            nButtonID: 101,
-            pszButtonText: PCWSTR(standard_label.as_ptr()),
-        },
-        TASKDIALOG_BUTTON {
-            nButtonID: 102,
-            pszButtonText: PCWSTR(eten_label.as_ptr()),
-        },
-    ];
-    let config = TASKDIALOGCONFIG {
-        cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
-        dwFlags: TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION,
-        dwCommonButtons: TDCBF_CANCEL_BUTTON,
-        pszWindowTitle: w!("安裝輕羽輸入法"),
-        pszMainInstruction: w!("選擇要安裝的鍵盤配置"),
-        pszContent: PCWSTR(content.as_ptr()),
-        cButtons: buttons.len() as u32,
-        pButtons: buttons.as_ptr(),
-        nDefaultButton: 101,
-        ..Default::default()
-    };
-    let mut pressed = 0;
-    unsafe { TaskDialogIndirect(&config, Some(&mut pressed), None, None)? };
-    Ok(match pressed {
-        101 => Some(1),
-        102 => Some(2),
-        _ => None,
-    })
+    if let Some(mask) = saved.filter(|mask| matches!(mask, 1 | 2)) {
+        return Ok(mask);
+    }
+    Ok(1)
+}
+pub fn resolve_listed_keyboard(target: &Path, explicit: Option<u32>) -> Result<u32> {
+    let listed = listed_keyboards();
+    let saved = installed_state(target)?.and_then(|state| state.keyboards);
+    preferred_listed_keyboard(explicit, listed, saved)
 }
 /// What the setup window shows before installing. Reads only, so it runs unelevated.
 pub fn status(target: &Path) -> Result<serde_json::Value> {
@@ -538,13 +515,35 @@ pub fn status(target: &Path) -> Result<serde_json::Value> {
         "listed": crate::installation::listed(&user),
     }))
 }
+fn stage_files(package: &Path, entries: &[PathBuf], binaries: &Path) -> Result<()> {
+    progress::step("Copy", "started", "");
+    let unchanged = unchanged_data(package, current_binaries().ok().flatten().as_deref());
+    for (done, relative) in entries.iter().enumerate() {
+        let destination = binaries.join(relative);
+        fs::create_dir_all(destination.parent().unwrap())?;
+        let linked = unchanged
+            .get(&*relative.to_string_lossy())
+            .is_some_and(|(previous, hash)| linked_copy(previous, &destination, hash));
+        if !linked {
+            fs::copy(package.join(relative), destination)?;
+        }
+        if done % 25 == 0 {
+            progress::count("Copy", done, entries.len());
+        }
+    }
+    fs::copy(
+        package.join("SHA256SUMS.txt"),
+        binaries.join("SHA256SUMS.txt"),
+    )?;
+    progress::step("Copy", "succeeded", "");
+    Ok(())
+}
 pub fn install(
     package: &Path,
     target: &Path,
     explicit: Option<u32>,
-    choose: bool,
     downloads: Option<&Path>,
-) -> Result<Option<usize>> {
+) -> Result<usize> {
     reject_live_test_mutation()?;
     if !unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() } {
         return Err("請以系統管理員身分安裝輕羽輸入法。".into());
@@ -553,9 +552,10 @@ pub fn install(
     progress::step("Verify", "started", "");
     let entries = verified_package(package)?;
     progress::step("Verify", "succeeded", "");
-    let Some(keyboards) = choose_keyboard(target, explicit, choose)? else {
-        return Ok(None);
-    };
+    // Register both Standard and Eten TSF profiles machine-wide so the user can switch keyboards
+    // in initial setup or settings without elevation; only list the preserved or default one.
+    let listed = resolve_listed_keyboard(target, explicit)?;
+    let keyboards = 3;
     safe_tree(target)?;
     safe_tree(&target.join("versions"))?;
     // Reject external registrations before staging any version.
@@ -577,32 +577,10 @@ pub fn install(
     );
     let binaries = target.join("versions").join(&version);
     fs::create_dir_all(&binaries)?;
-    progress::step("Copy", "started", "");
-    let unchanged = unchanged_data(package, current_binaries().ok().flatten().as_deref());
-    let staging = (|| -> Result<()> {
-        for (done, relative) in entries.iter().enumerate() {
-            let destination = binaries.join(relative);
-            fs::create_dir_all(destination.parent().unwrap())?;
-            let linked = unchanged.get(&*relative.to_string_lossy())
-                .is_some_and(|(previous, hash)| linked_copy(previous, &destination, hash));
-            if !linked {
-                fs::copy(package.join(relative), destination)?;
-            }
-            if done % 25 == 0 {
-                progress::count("Copy", done, entries.len());
-            }
-        }
-        fs::copy(
-            package.join("SHA256SUMS.txt"),
-            binaries.join("SHA256SUMS.txt"),
-        )?;
-        Ok(())
-    })();
-    if let Err(error) = staging {
+    if let Err(error) = stage_files(package, &entries, &binaries) {
         let _ = remove_tree(&binaries);
         return Err(error);
     }
-    progress::step("Copy", "succeeded", "");
     let placed = current_binaries()
         .and_then(|installed| models::place(package, downloads, installed.as_deref(), &binaries));
     if let Err(error) = placed {
@@ -620,6 +598,7 @@ pub fn install(
         binaries: &binaries,
         version: &version,
         keyboards,
+        listed,
         backup: &backup,
         previous: None,
     });
@@ -639,7 +618,7 @@ pub fn install(
     progress::step("Cleanup", "succeeded", "");
     // The downloaded packages' prediction indexes follow this version's lexicon.
     crate::model_store::reindex(&binaries.join("data"));
-    Ok(Some(pending))
+    Ok(pending)
 }
 /// What a cleanup could not delete yet: files open programs still hold, and the top-level
 /// paths that contain them.
@@ -1317,5 +1296,15 @@ mod tests {
         assert_eq!(names(target.join(".installer-recovery")), ["3"]);
         assert_eq!(names(target.clone()), [".installer-recovery", "installed.json", "versions"]);
         fs::remove_dir_all(&target).unwrap();
+    }
+    #[test]
+    fn preferred_listed_keyboard_preserves_existing_choice_and_defaults_to_standard() {
+        assert_eq!(preferred_listed_keyboard(None, 0, None).unwrap(), 1);
+        assert_eq!(preferred_listed_keyboard(None, 0, Some(3)).unwrap(), 1);
+        assert_eq!(preferred_listed_keyboard(None, 0, Some(2)).unwrap(), 2);
+        assert_eq!(preferred_listed_keyboard(None, 2, Some(1)).unwrap(), 2);
+        assert_eq!(preferred_listed_keyboard(None, 3, Some(1)).unwrap(), 3);
+        assert_eq!(preferred_listed_keyboard(Some(2), 1, Some(1)).unwrap(), 2);
+        assert!(preferred_listed_keyboard(Some(4), 1, None).is_err());
     }
 }

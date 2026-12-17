@@ -10,7 +10,7 @@ namespace Shanjie_UI;
 /// <summary>Install (from the package) or uninstall (from the installed copy) front end for featherkey-manager.</summary>
 public sealed partial class SetupWindow : UserControl
 {
-    internal enum Page { Welcome, Keyboard, Uninstall, Progress, Done }
+    internal enum Page { Welcome, Uninstall, Progress, Done }
     private readonly bool uninstalling;
     private readonly ObservableCollection<SetupStep> steps = [];
     private SetupStatus? status;
@@ -47,7 +47,6 @@ public sealed partial class SetupWindow : UserControl
     internal IReadOnlyList<SetupStep> StepsForVerification => steps;
     internal string PrimaryForVerification => PrimaryButton.Visibility == Visibility.Visible ? (string)PrimaryButton.Content : "";
     internal bool PrimaryEnabledForVerification => PrimaryButton.IsEnabled;
-    internal uint KeyboardForVerification => KeyboardChoice.SelectedIndex == 1 ? 2u : 1u;
     internal void ShowStatusErrorForVerification(string message) { StatusError.Message = message; StatusError.IsOpen = true; }
 
     internal async Task LoadStatus()
@@ -68,42 +67,37 @@ public sealed partial class SetupWindow : UserControl
             : value.InstalledVersion == value.PackageVersion ? $"已安裝相同版本 {value.InstalledVersion}，將重新安裝並修復註冊。"
             : $"已安裝 {value.InstalledVersion}，將更新到 {value.PackageVersion}。個人詞庫、選字學習與設定都會保留。";
         WelcomeTarget.Text = value.Target.Length == 0 ? "" : $"安裝位置：{value.Target}";
-        KeyboardSummary.Text = value.KeyboardSummary;
-        KeyboardChoice.SelectedIndex = value.SuggestedKeyboard == 2 ? 1 : 0;
         if (value.InstalledVersion is { } installed) UninstallTitle.Text = $"解除安裝輕羽輸入法 {installed}";
+        if (page == Page.Welcome) PrimaryButton.Content = InstallActionLabel();
         PrimaryButton.IsEnabled = true;
     }
+    private string InstallActionLabel() => status?.Installed != true ? "安裝" : status.InstalledVersion == status.PackageVersion ? "重新安裝" : "更新";
 
     internal void Show(Page next)
     {
         page = next;
-        foreach (var (panel, which) in new (StackPanel, Page)[] { (WelcomePage, Page.Welcome), (KeyboardPage, Page.Keyboard), (UninstallPage, Page.Uninstall), (ProgressPage, Page.Progress), (DonePage, Page.Done) })
+        foreach (var (panel, which) in new (StackPanel, Page)[] { (WelcomePage, Page.Welcome), (UninstallPage, Page.Uninstall), (ProgressPage, Page.Progress), (DonePage, Page.Done) })
             panel.Visibility = which == next ? Visibility.Visible : Visibility.Collapsed;
-        BackButton.Visibility = next == Page.Keyboard ? Visibility.Visible : Visibility.Collapsed;
         bool opensSettings = next == Page.Done && !uninstalling && result?.Outcome == SetupOutcome.Succeeded;
         SecondaryButton.Content = next == Page.Done ? "關閉" : "取消";
         SecondaryButton.Visibility = next == Page.Progress || (next == Page.Done && !opensSettings) ? Visibility.Collapsed : Visibility.Visible;
         PrimaryButton.Visibility = next == Page.Progress ? Visibility.Collapsed : Visibility.Visible;
         PrimaryButton.Content = next switch
         {
-            Page.Welcome => "下一步",
-            Page.Keyboard => "安裝",
+            Page.Welcome => InstallActionLabel(),
             Page.Uninstall => "解除安裝",
             _ => opensSettings ? "開啟設定" : "關閉",
         };
         PrimaryButton.IsEnabled = next != Page.Welcome || status is not null;
     }
 
-    private void Back(object sender, RoutedEventArgs args) => Show(Page.Welcome);
     private void Secondary(object sender, RoutedEventArgs args) => Close();
     private async void Primary(object sender, RoutedEventArgs args)
     {
         switch (page)
         {
-            case Page.Welcome: Show(Page.Keyboard); break;
-            case Page.Keyboard:
-                uint keyboard = KeyboardChoice.SelectedIndex == 1 ? 2u : 1u;
-                await Execute(() => InstallWithModels(keyboard));
+            case Page.Welcome:
+                await Execute(() => InstallWithModels());
                 break;
             case Page.Uninstall: await Execute(() => SetupRunner.Uninstall(DataChoice.SelectedIndex == 1, Apply)); break;
             case Page.Done when !uninstalling && result?.Outcome == SetupOutcome.Succeeded: OpenSettings(); break;
@@ -111,20 +105,19 @@ public sealed partial class SetupWindow : UserControl
         }
     }
 
-    /// <summary>The settings app's updater started this run: install with the keyboard already in use and reopen the
+    /// <summary>The settings app's updater started this run: install preserving the existing keyboard list and reopen the
     /// settings when it succeeds; a failure stays on the done page like a manual install.</summary>
     internal async Task InstallUpdate()
     {
         if (status is null) return;
         updating = true;
-        uint keyboard = status.SuggestedKeyboard == 2 ? 2u : 1u;
-        await Execute(() => InstallWithModels(keyboard));
+        await Execute(() => InstallWithModels());
         if (result?.Outcome == SetupOutcome.Succeeded) OpenSettings();
     }
 
     /// <summary>Downloads the built-in models the package leaves out and the current install lacks, then installs.
     /// The online installer carries none; an update usually needs none, since unchanged files are reused.</summary>
-    private async Task<SetupResult> InstallWithModels(uint keyboard)
+    private async Task<SetupResult> InstallWithModels()
     {
         await BundleExtraction.WaitReady(ShowExtraction);
         var needed = await SetupRunner.ModelsNeeded();
@@ -141,7 +134,7 @@ public sealed partial class SetupWindow : UserControl
             }
         }
         Apply(new(SetupStages.Download, "succeeded", "", null, null));
-        var outcome = await SetupRunner.Install(keyboard, Apply, needed.Count > 0 ? ModelCatalog.AssetsFolder : null);
+        var outcome = await SetupRunner.Install(Apply, needed.Count > 0 ? ModelCatalog.AssetsFolder : null);
         // Installed now; the copies under the user's folder are no longer needed.
         if (outcome.Outcome == SetupOutcome.Succeeded)
             foreach (var model in needed) { try { File.Delete(Path.Combine(ModelCatalog.AssetsFolder, model.Sha256)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }

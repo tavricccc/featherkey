@@ -98,6 +98,7 @@ pub struct Native<'a> {
     pub binaries: &'a Path,
     pub version: &'a str,
     pub keyboards: u32,
+    pub listed: u32,
     pub backup: &'a Path,
     pub previous: Option<Checkpoint>,
 }
@@ -250,11 +251,7 @@ impl Effects for Native<'_> {
         journal::event(self.backup, &format!("{phase:?}"), "started", "")?;
         match phase {
             Phase::Register64 | Phase::Register32 => {
-                let arch = if phase == Phase::Register64 {
-                    "x64"
-                } else {
-                    "x86"
-                };
+                let arch = if phase == Phase::Register64 { "x64" } else { "x86" };
                 // The checkpoint precedes the attempt, including partial regsvr failure.
                 regsvr_selected(
                     &self.binaries.join(arch).join("Featherkey.dll"),
@@ -263,7 +260,7 @@ impl Effects for Native<'_> {
                     self.keyboards,
                 )?;
             }
-            Phase::Profiles => set_listed(self.keyboards)?,
+            Phase::Profiles => set_listed(self.listed)?,
             Phase::LaunchPaths => {
                 atomic_file(
                     &self.target.join("ui-path.txt"),
@@ -304,7 +301,7 @@ impl Effects for Native<'_> {
                 atomic_file(
                     &self.backup.join("validation.json"),
                     &serde_json::to_vec_pretty(
-                        &serde_json::json!({"expected_keyboards":self.keyboards,"registered64":registered64,"registered32":registered32,"listed_keyboards":listed,"dll64":registry_dll(KEY_WOW64_64KEY)?,"dll32":registry_dll(KEY_WOW64_32KEY)?}),
+                        &serde_json::json!({"expected_keyboards":self.keyboards,"expected_listed":self.listed,"registered64":registered64,"registered32":registered32,"listed_keyboards":listed,"dll64":registry_dll(KEY_WOW64_64KEY)?,"dll32":registry_dll(KEY_WOW64_32KEY)?}),
                     )?,
                 )?;
                 for (arch, view) in [("x64", KEY_WOW64_64KEY), ("x86", KEY_WOW64_32KEY)] {
@@ -316,8 +313,8 @@ impl Effects for Native<'_> {
                         return Err(format!("{arch} 安裝註冊校驗失敗。").into());
                     }
                 }
-                if listed != self.keyboards {
-                    return Err(format!("Windows 輸入法清單校驗失敗：預期輕羽輸入法配置 {}，實際 {listed}。",self.keyboards).into());
+                if listed != self.listed {
+                    return Err(format!("Windows 輸入法清單校驗失敗：預期輕羽輸入法配置 {}，實際 {listed}。",self.listed).into());
                 }
                 let state = crate::installation::load(self.target)?.ok_or("安裝配置尚未保存。")?;
                 if state.version != self.version || state.keyboards != Some(self.keyboards) {

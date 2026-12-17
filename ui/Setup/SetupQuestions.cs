@@ -54,12 +54,12 @@ internal sealed partial class SetupQuestions(QuickSetupDraft draft)
         (4, "臺灣拼音（通用拼音）", "每個字後面按 1–5 選聲調。")];
     IEnumerable<SetupQuestion> Keyboards()
     {
-        // With one Zhuyin layout installed, following the list and naming that layout are the same; the list stays in charge.
-        bool both = QuickSetupDraft.BothZhuyinInstalled;
+        bool bothInstalled = QuickSetupDraft.BothZhuyinInstalled;
+        bool bothListed = QuickSetupDraft.BothZhuyinListed;
         int only = draft.IsEten ? 2 : 1;
-        int Shown() => !both && draft.IsZhuyin ? only : draft.Keyboard;
+        int Shown() => !bothListed && draft.IsZhuyin ? (draft.Keyboard == 0 ? only : draft.Keyboard) : draft.Keyboard;
         int started = Shown();
-        var offered = Layouts.Where(l => l.Value switch { 0 => both, 1 or 2 => both || l.Value == only, 4 => started == 4, _ => true }).ToArray();
+        var offered = Layouts.Where(l => l.Value switch { 0 => bothListed, 1 or 2 => bothInstalled || l.Value == only, 4 => started == 4, _ => true }).ToArray();
         yield return new SetupQuestion
         {
             Key = "keyboard",
@@ -71,8 +71,8 @@ internal sealed partial class SetupQuestions(QuickSetupDraft draft)
             Options = () => offered.Select(l => l.Name).ToArray(),
             Describe = i => offered[i].Description,
             Read = () => Array.FindIndex(offered, l => l.Value == Shown()),
-            Write = i => draft.Keyboard = !both && offered[i].Value is 1 or 2 ? 0 : offered[i].Value,
-            Note = () => both ? null : $"要用{(only == 1 ? "倚天" : "標準")}注音，先在 Windows 設定的輸入法清單加入它。",
+            Write = i => draft.Keyboard = !bothInstalled && offered[i].Value is 1 or 2 ? 0 : offered[i].Value,
+            Note = () => bothInstalled ? null : $"要用{(only == 1 ? "倚天" : "標準")}注音，先在 Windows 設定的輸入法清單加入它。",
             Script = () => QuickSetupDemos.Keyboard(Shown(), draft.IsEten ? KeyFace.Eten : KeyFace.Standard, draft.ShuangpinScheme),
         };
         if (draft.Keyboard == 5) yield return new SetupQuestion
