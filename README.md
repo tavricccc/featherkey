@@ -14,7 +14,7 @@
 [![下載次數](https://img.shields.io/github/downloads/tavricccc/featherkey/total?label=%E4%B8%8B%E8%BC%89)](https://github.com/tavricccc/featherkey/releases)
 <br>
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?logo=windows)](#安裝)
-[![核心](https://img.shields.io/badge/%E6%A0%B8%E5%BF%83-%E5%96%84%E8%A7%A3%20v1.1.0-b83a2e)](UPSTREAM-CHANGES.md)
+[![核心](https://img.shields.io/badge/%E6%A0%B8%E5%BF%83-%E5%96%84%E8%A7%A3%20v1.2.2-b83a2e)](UPSTREAM-CHANGES.md)
 [![授權](https://img.shields.io/github/license/tavricccc/featherkey?label=%E6%8E%88%E6%AC%8A)](#授權)
 
 [**下載安裝程式**](https://github.com/tavricccc/featherkey/releases/latest) · [版本歷程](Changelog.md) · [回報問題](https://github.com/tavricccc/featherkey/issues)
@@ -26,7 +26,7 @@
 
 ## 特色
 
-- **整句選字更準**：輸入核心、詞庫與模型配套全部來自上游善解輸入法 v1.1.0，出貨完整詞庫、詞包與上游指定的模型（含會意 SJ-SR-10-31M 與常談）。
+- **整句選字更準**：輸入核心、詞庫與模型配套全部來自上游善解輸入法 v1.2.2，出貨完整詞庫、詞包與上游指定的模型（含會意 SJ-SR-10-31M 與常談）。
 - **微軟注音的手感**：預設 Windows 範本照微軟注音按鍵習慣，↓ 開候選、Enter 只提交游標前、單按 Shift 切換中英；也可一鍵改用上游範本。對照見[微軟注音差異與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 - **中英混打**：上游判斷或原鍵混打二選一，按住 Shift 打英文、放開直接接中文，英文段可補全。
 - **會學你的選字**：選字立即記住、改選或取消會撤回；常改選的詞會變成預設。
@@ -104,7 +104,15 @@ main 每次合入程式變更後自動建置，版本號是 `X.Y.Z-nightly.N`，
 | 檔案清單校驗 | 同目錄 `validation.json` |
 | 早期失敗 | `%LOCALAPPDATA%\Featherkey\installer-logs\<識別碼>\` |
 
-錯誤對話框會附上紀錄位置。DLL 目前沒有數位簽章。
+錯誤對話框會附上紀錄位置。
+
+### 防毒軟體誤報
+
+輕羽注音的程式目前沒有數位簽章，卡巴斯基等防毒軟體可能會誤報並攔截，而且不一定會跳出通知。我們已向卡巴斯基回報，對方表示會處理；在那之前，安裝後如果不能打字，或一直出現「核心暫時無法回應」：
+
+1. 把 `C:\Program Files\Featherkey` 整個資料夾（含子資料夾）加入防毒軟體的排除清單。更新後程式路徑會變，不要只排除單一檔案。
+2. 檢查防毒軟體的隔離區，還原輕羽注音的檔案。
+3. 重新執行安裝程式，再重新開機。
 
 ## 開發
 
