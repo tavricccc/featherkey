@@ -429,9 +429,7 @@ pub fn windows_test_remove(path: impl AsRef<std::path::Path>) -> std::io::Result
     }
     # An explicit rerun that fails must invalidate a previous passing receipt too.
     if(Test-Path -LiteralPath $passed){Preserve-Output $passed}
-    # These suites assert per-key latency or process-wide deferred-trigram state
-    # (Windows LM_CACHE shares Arc<Lm> across concurrent test threads in engine_share).
-    $latency = @('engine_lm','engine_replay','engine_newword','engine_share')
+    $latency = @(Get-CoreSerialTests)
     $heavy = @('engine_cap','engine_mixed') + $latency
     $heavyLogs = @(foreach($name in $heavy) { "target/test-logs/$name.txt"; "target/test-logs/$name.txt.err" })
     $heavyReceipt = Join-Path $base "passed-heavy/$key.json"

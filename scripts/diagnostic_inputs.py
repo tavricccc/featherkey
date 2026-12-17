@@ -7,7 +7,8 @@ import posixpath
 import re
 import subprocess
 
-from release_ci import LATENCY_ORDER, declared_invocation, digest
+from release_ci import declared_invocation, digest
+from release_evidence import SERIAL_CORE
 
 CASE_SCHEMA = "case-input-v2"
 CATALOG_SCHEMA = "test-catalog-v1"
@@ -205,7 +206,7 @@ def fixture_dependencies(preset, names, rows):
 def core_invocation(name, env):
     return {"name": name, "target": "lib" if name == "core" else "test", "profile": "release", "arch": "x64",
             "arguments": ["--skip", "junction_and_symlink_defenses",
-                          f"--test-threads={1 if name in LATENCY_ORDER else env.get('logical_processors')}"]}
+                          f"--test-threads={1 if name in SERIAL_CORE else env.get('logical_processors')}"]}
 
 
 def native_inputs(inputs, row):
