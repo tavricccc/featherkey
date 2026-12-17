@@ -186,6 +186,15 @@ impl Document {
             include_str!("../../../profiles/upstream.ini")
         })
         .unwrap();
+        // An existing profile that only enabled upstream_english (without mixed_input) keeps upstream English
+        // rather than picking up the raw-key mixing default.
+        let has_mixed = self
+            .0
+            .get("input")
+            .is_some_and(|s| s.contains_key("mixed_input"));
+        if !has_mixed && self.flag("input", "upstream_english", false) {
+            self.set("input", "mixed_input", 0);
+        }
         for (s, fields) in defaults.0 {
             for (k, v) in fields {
                 self.0.entry(s.clone()).or_default().entry(k).or_insert(v);

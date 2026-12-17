@@ -45,8 +45,8 @@ internal static class SetupRunner
     }
 
     /// <param name="models">Where <see cref="ModelsNeeded"/> files were downloaded, named by SHA-256; null when nothing was.</param>
-    internal static Task<SetupResult> Install(uint keyboard, Action<SetupEvent> report, string? models = null) =>
-        Run($"--elevate install --keyboard {(keyboard == 2 ? "eten" : "standard")}{(models is null ? "" : $" --models \"{models}\"")}", report, true);
+    internal static Task<SetupResult> Install(Action<SetupEvent> report, string? models = null) =>
+        Run($"--elevate install{(models is null ? "" : $" --models \"{models}\"")}", report, true);
     internal static Task<SetupResult> Uninstall(bool deleteUserData, Action<SetupEvent> report) =>
         Run($"--elevate uninstall {(deleteUserData ? "--delete-user-data" : "--keep-user-data")}", report, false);
 

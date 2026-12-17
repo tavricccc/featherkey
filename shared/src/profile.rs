@@ -362,11 +362,10 @@ mod tests {
         }
     }
     #[test]
-    fn templates_default_to_upstream_mixing_without_the_reading_panel() {
+    fn templates_default_to_raw_key_mixing_with_stored_panel_off() {
         for windows in [true, false] {
             let doc = template(windows);
-            assert!(doc.flag("input", "upstream_english", false) && !doc.flag("input", "mixed_input", true));
-            assert!(!doc.flag("candidates", "reading_panel", true) && !doc.reading_panel());
+            assert!(doc.mixing_choice() == MixingChoice::RawKeys && !doc.flag("input", "upstream_english", true) && !doc.flag("candidates", "reading_panel", true) && doc.reading_panel());
         }
     }
     #[test]
@@ -416,10 +415,11 @@ mod tests {
                 assert_eq!(mode(&Document::parse(&import_preset("", &old).unwrap()).unwrap()), (true, false));
                 assert_eq!(mode(&Document::parse(&merge_preset(&Document::default(), Document::parse(&old).unwrap())).unwrap()), (true, false));
             }
-            // An off key beside a missing one still takes the template's default.
+            let mut explicit_upstream = Document::parse(&format!("[profile]\nschema=13\ninteraction={interaction}\n[input]\nmixed_input=0\nupstream_english=1\n")).unwrap();
+            explicit_upstream.migrate();
             let mut off = Document::parse(&format!("[profile]\nschema=9\ninteraction={interaction}\n[input]\nmixed_input=0\n")).unwrap();
             off.migrate();
-            assert_eq!(mode(&off), mode(&template(interaction == "windows")));
+            assert_eq!((mode(&explicit_upstream), mode(&off)), ((false, true), (false, false)));
         }
     }
     #[test]
@@ -503,7 +503,7 @@ mod tests {
         // Missing keys take the new defaults of the profile's own template.
         let mut empty = Document::parse("[profile]\nschema=9\ninteraction=windows\n").unwrap();
         empty.migrate();
-        assert!(empty.flag("input", "upstream_english", false) && !empty.reading_panel());
+        assert!(empty.flag("input", "mixed_input", false) && !empty.flag("input", "upstream_english", true) && empty.reading_panel());
     }
     #[test]
     fn the_panel_without_the_reading_row_closes_on_composition_alone() {

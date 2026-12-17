@@ -19,18 +19,6 @@
                     <TextBlock x:Name="WelcomeTarget" Style="{StaticResource HelpText}" TextAlignment="Center" IsTextSelectionEnabled="True"/>
                     <InfoBar x:Name="StatusError" Severity="Error" IsClosable="False" Title="無法讀取目前的安裝狀態"/>
                 </StackPanel>
-                <StackPanel x:Name="KeyboardPage" Spacing="10" Visibility="Collapsed">
-                    <controls:Icon Glyph="keyboard" Width="40" Height="40" Margin="0,8,0,6" Foreground="{ThemeResource SjText1Brush}"/>
-                    <TextBlock Text="選擇鍵盤配置" Style="{StaticResource SetupTitle}"/>
-                    <TextBlock x:Name="KeyboardSummary" Style="{StaticResource SetupBody}"/>
-                    <Border Style="{StaticResource OptionCard}" Margin="0,6,0,0">
-                        <RadioButtons x:Name="KeyboardChoice" SelectedIndex="0" AutomationProperties.Name="鍵盤配置">
-                            <RadioButton><StackPanel><TextBlock Text="標準注音"/><TextBlock Style="{StaticResource HelpText}" Text="大千式排列，一般注音鍵盤"/></StackPanel></RadioButton>
-                            <RadioButton><StackPanel><TextBlock Text="倚天注音"/><TextBlock Style="{StaticResource HelpText}" Text="倚天式排列"/></StackPanel></RadioButton>
-                        </RadioButtons>
-                    </Border>
-                    <TextBlock Style="{StaticResource HelpText}" Text="只安裝選定的配置。個人詞庫、選字學習與輸入偏好都會保留，之後重新執行安裝程式即可更換。"/>
-                </StackPanel>
                 <StackPanel x:Name="UninstallPage" Spacing="10" Visibility="Collapsed">
                     <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-48_altform-lightunplated.png" Width="72" Height="72" Margin="0,8,0,6"/>
                     <TextBlock x:Name="UninstallTitle" Text="解除安裝輕羽輸入法" Style="{StaticResource SetupTitle}"/>
@@ -77,9 +65,8 @@
             </Grid>
         </ScrollViewer>
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Padding="40,8,40,28">
-            <Button x:Name="BackButton" Content="上一步" Style="{StaticResource SjTextButton}" Click="Back" Visibility="Collapsed"/>
             <Button x:Name="SecondaryButton" Content="取消" Style="{StaticResource SjTextButton}" Click="Secondary"/>
-            <Button x:Name="PrimaryButton" Content="下一步" Style="{StaticResource SjPrimaryButton}" Click="Primary"/>
+            <Button x:Name="PrimaryButton" Content="安裝" Style="{StaticResource SjPrimaryButton}" Click="Primary"/>
         </StackPanel>
     </Grid>
 </UserControl>

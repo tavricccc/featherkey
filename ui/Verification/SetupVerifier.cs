@@ -251,10 +251,10 @@ internal static class SetupVerifier
             await Task.Delay(300);
             install.CaptureElement.UpdateLayout();
             install.ShowStatus(upgrade);
-            Check(install.PrimaryEnabledForVerification && install.PrimaryForVerification == "下一步", "Welcome page actions failed");
+            Check(install.PrimaryEnabledForVerification && install.PrimaryForVerification == "更新", "Welcome page actions failed for upgrade");
             install.CaptureElement.UpdateLayout();
-            install.Show(SetupWindow.Page.Keyboard);
-            Check(install.KeyboardForVerification == 2 && install.PrimaryForVerification == "安裝", "Keyboard page did not keep the installed choice");
+            install.ShowStatus(fresh);
+            Check(install.PrimaryEnabledForVerification && install.PrimaryForVerification == "安裝", "Welcome page actions failed for fresh install");
             install.CaptureElement.UpdateLayout();
 
             install.Show(SetupWindow.Page.Progress);
