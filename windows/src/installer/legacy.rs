@@ -1,14 +1,20 @@
 //! Removes an install from before the rename, which shares its folder with 善解輸入法 itself.
 use super::{delete_key, legacy_root, logon_task, purge_parked, safe_tree, Leftover};
-use crate::profile::Result;
+use crate::{
+    profile::Result,
+    registry_snapshot::{capture, Location, Tree},
+};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
-use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
+use windows::Win32::System::Registry::{
+    HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY, REG_SAM_FLAGS,
+};
 
-pub(super) const LEGACY_APP_KEY: &str =
-    "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Shanjie";
+/// 善解輸入法 itself registers its Installed Apps entry under the same name (`CArp` in
+/// upstream/shanjie/windows/installer/shanjie.wxs), so only an entry that `ours` accepts is removed.
+const LEGACY_APP_KEY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Shanjie";
 /// The logon, update-check and cleanup tasks of builds before the rename.
 const LEGACY_TASKS: [&str; 3] = ["\\ShanjieCore", "\\ShanjieUpdateCheck", "\\ShanjieCleanup"];
 
@@ -23,6 +29,19 @@ const LEGACY_FILES: [&str; 7] = [
     ".installer-recovery",
     ".deleted_files",
 ];
+/// Every build before the rename recorded `InstallLocation`; 善解輸入法's entry never has.
+/// Neither records a version or publisher that tells them apart.
+fn ours(entry: &Tree) -> bool {
+    entry.values.contains_key("InstallLocation")
+}
+
+/// The Installed Apps entry a build before the rename left in this registry view, if any.
+pub(super) fn app_entry(view: REG_SAM_FLAGS) -> Result<Option<Tree>> {
+    Ok(capture(Location::tree(false, view, LEGACY_APP_KEY))?
+        .tree
+        .filter(ours))
+}
+
 /// Retires an install from before the rename (`%ProgramFiles%\\Shanjie`) once this one is in place:
 /// its Installed Apps entry, scheduled tasks and files. Returns the folders to remove once empty;
 /// what open programs still hold is added to `left` for the cleanup task.
@@ -32,7 +51,9 @@ pub(super) fn retire(target: &Path, left: &mut Leftover) -> Result<Vec<PathBuf>>
         return Ok(Vec::new());
     }
     for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
-        delete_key(HKEY_LOCAL_MACHINE, LEGACY_APP_KEY, view)?;
+        if app_entry(view)?.is_some() {
+            delete_key(HKEY_LOCAL_MACHINE, LEGACY_APP_KEY, view)?;
+        }
     }
     for task in LEGACY_TASKS {
         logon_task::delete(task)?;
@@ -65,6 +86,53 @@ fn retire_files(legacy: &Path, left: &mut Leftover) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry_snapshot::Value;
+
+    fn entry(names: &[&str]) -> Tree {
+        Tree {
+            values: names
+                .iter()
+                .map(|name| {
+                    (
+                        name.to_string(),
+                        Value {
+                            kind: 1,
+                            bytes: vec![0, 0],
+                        },
+                    )
+                })
+                .collect(),
+            children: Default::default(),
+            security: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_the_old_installs_app_entry_is_ours() {
+        // The values of `CArp` in upstream/shanjie/windows/installer/shanjie.wxs.
+        let official = [
+            "DisplayName",
+            "DisplayVersion",
+            "Publisher",
+            "UninstallString",
+            "ModifyPath",
+            "QuietUninstallString",
+            "NoRepair",
+            "NoModify",
+        ];
+        // What `app_entry` in installer.rs wrote before the rename.
+        let old = [
+            "DisplayName",
+            "DisplayVersion",
+            "InstallLocation",
+            "DisplayIcon",
+            "UninstallString",
+            "NoModify",
+            "NoRepair",
+        ];
+        assert!(!ours(&entry(&official)));
+        assert!(ours(&entry(&old)));
+    }
 
     #[test]
     fn retiring_the_old_install_keeps_official_shanjie() {

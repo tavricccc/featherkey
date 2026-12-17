@@ -510,13 +510,12 @@ pub fn choose_keyboard(target: &Path, explicit: Option<u32>, choose: bool) -> Re
 /// What the setup window shows before installing. Reads only, so it runs unelevated.
 pub fn status(target: &Path) -> Result<serde_json::Value> {
     let locations = transaction::locations();
-    let mut app = crate::registry_snapshot::capture(locations[7].clone())?;
-    if app.tree.is_none() {
-        // An update from before the rename still counts as an update.
-        app = crate::registry_snapshot::capture(crate::registry_snapshot::Location::tree(false, KEY_WOW64_64KEY, legacy::LEGACY_APP_KEY))?;
-    }
+    let app = match crate::registry_snapshot::capture(locations[7].clone())?.tree {
+        Some(tree) => Some(tree),
+        // An update from before the rename still counts as an update; 善解輸入法 itself does not.
+        None => legacy::app_entry(KEY_WOW64_64KEY)?,
+    };
     let installed = app
-        .tree
         .as_ref()
         .and_then(|tree| tree.values.get("DisplayVersion"))
         .map(|value| {
