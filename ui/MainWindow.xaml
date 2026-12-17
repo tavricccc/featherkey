@@ -250,12 +250,12 @@
                         <TextBlock Text="詞包" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
                             <controls:SettingToggle x:Name="AcgPackToggle" Label="動漫與遊戲詞" Description="{x:Bind Vm.AcgPackDescription, Mode=OneTime}" IsOn="{x:Bind Vm.AcgPack, Mode=TwoWay}"/>
-                            <controls:SettingToggle Label="經典台詞" Description="經典電影台詞，預設關閉；變更會重新載入核心。" IsOn="{x:Bind Vm.QuotePack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="經典台詞" Description="經典電影與動畫台詞；變更會重新載入核心。" IsOn="{x:Bind Vm.QuotePack, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="資訊與 AI 詞" Description="約一千個程式、軟體與 AI 相關的詞；變更會重新載入核心。" IsOn="{x:Bind Vm.ItPack, Mode=TwoWay}"/>
-                            <controls:SettingToggle x:Name="BeautyPackToggle" Label="美妝與保養詞" Description="539 個保養、彩妝、香水與美髮相關詞，預設開啟；變更會重新載入核心。" IsOn="{x:Bind Vm.BeautyPack, Mode=TwoWay}"/>
-                            <controls:SettingToggle x:Name="MemePackToggle" Label="迷因與直播用語" Description="139 個迷因、網路及直播用語，預設開啟；變更會重新載入核心。" IsOn="{x:Bind Vm.MemePack, Mode=TwoWay}"/>
-                            <controls:SettingToggle Label="醫學與藥品詞" Description="17,294 個醫學、藥品與醫療院所相關詞，預設關閉；變更會重新載入核心。" IsOn="{x:Bind Vm.MedicalPack, Mode=TwoWay}"/>
-                            <controls:SettingToggle Label="法律與法規詞" Description="669 個法律、法規與常見法律用語，預設關閉；變更會重新載入核心。" IsOn="{x:Bind Vm.LegalPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle x:Name="BeautyPackToggle" Label="美妝與保養詞" Description="539 個保養、彩妝、香水與美髮相關詞；變更會重新載入核心。" IsOn="{x:Bind Vm.BeautyPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle x:Name="MemePackToggle" Label="迷因與直播用語" Description="139 個迷因、網路及直播用語；變更會重新載入核心。" IsOn="{x:Bind Vm.MemePack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="醫學與藥品詞" Description="17,294 個醫學、藥品與醫療院所相關詞；變更會重新載入核心。" IsOn="{x:Bind Vm.MedicalPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="法律與法規詞" Description="669 個法律、法規與常見法律用語；變更會重新載入核心。" IsOn="{x:Bind Vm.LegalPack, Mode=TwoWay}"/>
                         </controls:SettingCard>
                         <TextBlock Text="模糊輸入" Style="{StaticResource SjGroupTitle}"/>
                         <TextBlock Style="{StaticResource SjNote}" Text="勾選的注音互相通用，例如開啟 ㄣ／ㄥ 後打 ㄅㄣ 也找得到 ㄅㄥ 的詞。變調與口語讀音預設開啟，其餘預設關閉；變更會重新載入核心。"/>
