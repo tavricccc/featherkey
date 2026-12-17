@@ -108,7 +108,7 @@ function Get-RunCoverage([string]$Worktree,[datetime]$Started,[string]$Log,$Repo
             elseif($crate -and $line -match '^test (\S+) \.\.\. ok\s*$'){[void]$ids.Add("rust:$crate`:$($Matches[1])")}
             if($line -match '^TSF composition, caret, commit, cancel, candidates, and COM lifetime passed\s*$'){[void]$ids.Add('tsf:standard:x64:windows')}
             if($line -match '^PASS: activation and system shortcuts require no model or lexicon\s*$'){[void]$ids.Add('tsf:cold:x64')}
-            if($line -match '^PASS: pure Zhuyin, literal Space, both layouts, both interactions and mode reload\s*$'){[void]$ids.Add('tsf:zhuyin-only:x64')}
+            if($line -match '^PASS: pure Zhuyin, literal Space, both interactions and mode reload\s*$'){[void]$ids.Add('tsf:zhuyin-only:x64')}
             if($line -match '^Upstream data coverage ok: (.+)$'){[void]$ids.Add("data:$($Matches[1].Trim())")}
         }
     }
@@ -126,7 +126,7 @@ function Get-RunCoverage([string]$Worktree,[datetime]$Started,[string]$Log,$Repo
         foreach($file in Get-ChildItem -LiteralPath $caseRoot.FullName -File -Recurse | Where-Object { $_.LastWriteTimeUtc -ge $Started -and $_.Name -in @('result.log','results.json') }){
             $files.Add($file)
             if($file.Name -eq 'result.log'){
-                if($file.Directory.Name -match '^mode\d+-layout\d+-(.+)$'){
+                if($file.Directory.Name -match '^mode\d+-(.+)$'){
                     $scenario=$Matches[1]
                     $profile=@{}
                     $profileFile=Get-Item -LiteralPath (Join-Path $file.Directory.FullName 'profile/Featherkey/profile.ini')
@@ -134,7 +134,7 @@ function Get-RunCoverage([string]$Worktree,[datetime]$Started,[string]$Log,$Repo
                     foreach($line in Get-Content -LiteralPath $profileFile.FullName){if($line -match '^(\w+)=(.*)$'){$profile[$Matches[1]]=$Matches[2]}}
                     if((Get-Content -LiteralPath $file.FullName -Raw) -match 'PASS'){
                         $mode=[int]$profile.mixed_input+2*[int]$profile.upstream_english
-                        [void]$ids.Add("english:x64:$scenario`:mode$mode`:keyboard$($profile.keyboard):enter$($profile.enter_to_cursor)")
+                        [void]$ids.Add("english:x64:$scenario`:mode$mode`:enter$($profile.enter_to_cursor)")
                     }
                 }elseif($file.Directory.Name -match '^x64-theme(\d+)$'){
                     $theme=$Matches[1]
@@ -142,8 +142,8 @@ function Get-RunCoverage([string]$Worktree,[datetime]$Started,[string]$Log,$Repo
                 }
             }else{
                 foreach($case in @(Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable)){
-                    if($case.ContainsKey('keyboard') -and $case.passed){
-                        $configuration=[ordered]@{architecture=$case.architecture;keyboard=$case.keyboard;mode=$case.mode;mix=$case.mix;keys=$case.keys;expected=$case.expected}
+                    if($case.ContainsKey('keys') -and $case.passed){
+                        $configuration=[ordered]@{architecture=$case.architecture;mode=$case.mode;mix=$case.mix;keys=$case.keys;expected=$case.expected}
                         [void]$ids.Add('submission:'+($configuration|ConvertTo-Json -Compress))
                     }elseif($case.ContainsKey('scenario') -and $case.exit -eq 0){
                         $suite=if($file.FullName -match 'tsf_compat|private-tsf'){'compat'}else{'popup'}

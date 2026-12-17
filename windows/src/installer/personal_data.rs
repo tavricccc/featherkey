@@ -94,7 +94,7 @@ mod tests {
     fn profile_naming(folder: &Path, dictionary: &str, english: &str) {
         fs::write(
             folder.join("profile.ini"),
-            format!("[profile]\nschema=12\n[input]\nkeyboard=2\ndictionary={dictionary}\nenglish_writings={english}\n"),
+            format!("[profile]\nschema=12\n[input]\ncjk_spacing=1\ndictionary={dictionary}\nenglish_writings={english}\n"),
         )
         .unwrap();
     }
@@ -120,7 +120,7 @@ mod tests {
         let doc = profile::load(&folder.join("profile.ini")).unwrap();
         assert_eq!(words::current(&folder, &doc).unwrap(), rows);
         assert_eq!(writings::current(&folder, &doc).unwrap(), "Foo Works\n");
-        assert_eq!(doc.number("input", "keyboard", 9), 0);
+        assert_eq!(doc.number("input", "cjk_spacing", 9), 0);
         for (name, stays) in [
             ("profile.ini.schema5.bak", false),
             ("quick-setup.txt", false),

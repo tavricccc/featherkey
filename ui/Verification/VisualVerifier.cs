@@ -64,8 +64,7 @@ internal static class VisualVerifier
         foreach (bool windows in new[] { true, false })
         {
             settings.LoadProfile(windows);
-            var installed = settings.InstalledOptionsForVerification;
-            settings.Vm.Keyboard = 0; settings.Vm.Save(); settings.Vm.Load();
+            settings.Vm.Save(); settings.Vm.Load();
             settings.ShowSection(MainWindow.Pages.English); await Task.Delay(100);
             if (selector.SelectedIndex != 0 || settings.Vm.ZhuyinOnly) throw new InvalidDataException("Text output did not default to the normal mode");
             var saved = File.ReadAllBytes(Models.ProfileStore.Path);
@@ -73,16 +72,8 @@ internal static class VisualVerifier
             await Task.Delay(60);
             if (!settings.Vm.ZhuyinOnly || !settings.Vm.HasChanges || !File.ReadAllBytes(Models.ProfileStore.Path).SequenceEqual(saved))
                 throw new InvalidDataException("Pure Zhuyin choice did not remain an unsaved draft");
-            foreach (int keyboard in new[] { 0, 1, 2, 3, 4, 0 }.Where(k => (k != 1 || installed.standard) && (k != 2 || installed.eten)))
-            {
-                settings.Vm.Keyboard = keyboard; await Task.Delay(60);
-                if (selector.IsOptionEnabled(1) != (keyboard < 3) || !selector.IsOptionEnabled(2)
-                    || selector.SelectedIndex != (keyboard < 3 ? 1 : 0))
-                    throw new InvalidDataException("The output selector did not reflect the current keyboard");
-                if (keyboard >= 3 && selector.TrySelect(1)) throw new InvalidDataException("Pinyin allowed the pure Zhuyin option");
-                settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
-                if (!settings.Vm.ZhuyinOnly) throw new InvalidDataException("Reload lost the pure Zhuyin preference");
-            }
+            settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
+            if (!settings.Vm.ZhuyinOnly) throw new InvalidDataException("Reload lost the pure Zhuyin preference");
             if (!settings.Vm.ExportPreset("純注音").Contains("zhuyin_only=1")) throw new InvalidDataException("Shared preset lost pure Zhuyin");
             if (windows) foreach (int theme in new[] { 1, 2 })
             {
@@ -90,28 +81,22 @@ internal static class VisualVerifier
                 settings.CaptureElement.UpdateLayout();
             }
 
-            settings.Vm.Keyboard = 3; await Task.Delay(60);
-            if (!selector.TrySelect(2)) throw new InvalidDataException("Pinyin could not select simplified output");
+            if (!selector.TrySelect(2)) throw new InvalidDataException("Could not select simplified output");
             settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
             var profile = Models.ProfileStore.Load();
             if (selector.SelectedIndex != 2 || profile.Flag("input", "zhuyin_only", true) || !profile.Flag("input", "simplified_output", false))
                 throw new InvalidDataException("Simplified output did not save as the only selected mode");
 
-            // Older test builds could save both output flags. Read the effective choice for the keyboard.
-            foreach (int keyboard in new[] { 0, 3 })
-            {
-                profile.Set("input", "keyboard", keyboard);
-                profile.Set("input", "zhuyin_only", true);
-                profile.Set("input", "simplified_output", true);
-                Models.ProfileStore.Save(profile.ToString());
-                settings.Vm.Load(); await Task.Delay(60);
-                if (selector.SelectedIndex != (keyboard == 0 ? 1 : 2)) throw new InvalidDataException("Conflicting old output settings loaded the wrong mode");
-                settings.Vm.Save();
-                var resolved = Models.ProfileStore.Load();
-                if (resolved.Flag("input", "zhuyin_only", false) != (keyboard == 0)
-                    || resolved.Flag("input", "simplified_output", false) != (keyboard == 3))
-                    throw new InvalidDataException("Saving retained both old output flags");
-            }
+            // Older test builds could save both output flags; Zhuyin wins on load and saving clears the other.
+            profile.Set("input", "zhuyin_only", true);
+            profile.Set("input", "simplified_output", true);
+            Models.ProfileStore.Save(profile.ToString());
+            settings.Vm.Load(); await Task.Delay(60);
+            if (selector.SelectedIndex != 1) throw new InvalidDataException("Conflicting old output settings loaded the wrong mode");
+            settings.Vm.Save();
+            var resolved = Models.ProfileStore.Load();
+            if (!resolved.Flag("input", "zhuyin_only", false) || resolved.Flag("input", "simplified_output", true))
+                throw new InvalidDataException("Saving retained both old output flags");
 
             if (!selector.TrySelect(0)) throw new InvalidDataException("Default output could not be selected");
             settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
@@ -126,8 +111,7 @@ internal static class VisualVerifier
         foreach (bool windows in new[] { true, false })
         {
             settings.LoadProfile(windows);
-            var installed = settings.InstalledOptionsForVerification;
-            settings.Vm.Keyboard = 0; settings.Vm.Save(); settings.Vm.Load();
+            settings.Vm.Save(); settings.Vm.Load();
             settings.ShowSection(MainWindow.Pages.English); await Task.Delay(100);
             if (!settings.Vm.MixedEnglishWriting || !toggle.IsOn) throw new InvalidDataException("Raw-key mixing official writing is not enabled by default");
             foreach (int mode in new[] { 0, 2, 1 })
@@ -140,14 +124,9 @@ internal static class VisualVerifier
             toggle.SetToggleForVerification(false); await Task.Delay(60);
             if (settings.Vm.MixedEnglishWriting || toggle.IsOn || !settings.Vm.HasChanges || !File.ReadAllBytes(Models.ProfileStore.Path).SequenceEqual(saved))
                 throw new InvalidDataException("Raw-key mixing official writing toggle did not remain an unsaved draft");
-            foreach (int keyboard in new[] { 0, 1, 2, 3, 4, 0 }.Where(k => (k != 1 || installed.standard) && (k != 2 || installed.eten)))
-            {
-                settings.Vm.Keyboard = keyboard; await Task.Delay(60);
-                if (toggle.IsEnabled != (keyboard < 3)) throw new InvalidDataException($"Raw-key mixing official writing availability failed for keyboard {keyboard}");
-                settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
-                if (settings.Vm.MixedEnglishWriting || toggle.IsOn || Models.ProfileStore.Load().Flag("input", "mixed_english_writing", true))
-                    throw new InvalidDataException("Reload lost raw-key mixing official writing opt-out preference");
-            }
+            settings.Vm.Save(); settings.Vm.Load(); await Task.Delay(60);
+            if (settings.Vm.MixedEnglishWriting || toggle.IsOn || Models.ProfileStore.Load().Flag("input", "mixed_english_writing", true))
+                throw new InvalidDataException("Reload lost raw-key mixing official writing opt-out preference");
             string exported = settings.Vm.ExportPreset("原鍵混打保留原樣");
             if (!exported.Contains("mixed_english_writing=0")) throw new InvalidDataException("Shared preset lost mixed_english_writing=0");
             if (windows)
@@ -323,12 +302,11 @@ internal static class VisualVerifier
         var options = (Expander)settings.FindName("HalfPunctuationOptions");
         var keys = (ItemsControl)settings.FindName("HalfPunctuationKeys");
         var vm = settings.Vm;
-        var original = (vm.Keyboard, vm.HalfPunct, vm.Theme, vm.Interaction, vm.HasChanges, settings.AppWindow.Size);
+        var original = (vm.HalfPunct, vm.Theme, vm.Interaction, vm.HasChanges, settings.AppWindow.Size);
         var stock = (Controls.Segmented)settings.FindName("StockPunctuationLayout");
         var layoutRow = (Controls.SettingRow)settings.FindName("PunctuationLayoutRow");
 
         // Microsoft keys use the stock marks: the page still shows the settings, fixed and explained, never empty.
-        vm.Keyboard = 0;
         vm.Interaction = 0;
         vm.HalfPunct = true;
         settings.ShowSection(MainWindow.Pages.Punctuation);
@@ -341,7 +319,6 @@ internal static class VisualVerifier
         await Task.Delay(80);
         if (stock.Visibility != Visibility.Collapsed || !string.IsNullOrEmpty(layoutRow.Description) || !toggle.IsEnabled)
             throw new InvalidDataException("Space-selection keys must offer the punctuation choices");
-        vm.Keyboard = 0;
         vm.HalfPunct = false;
         vm.Theme = 2;
         settings.AppWindow.Resize(new SizeInt32(840, 860));
@@ -365,12 +342,8 @@ internal static class VisualVerifier
             throw new InvalidDataException("The half-width punctuation grid must fit the settings card");
         settings.CaptureElement.UpdateLayout();
 
-        vm.Keyboard = 3;
-        await Task.Delay(80);
-        if (toggle.IsEnabled || options.Visibility != Visibility.Collapsed || !vm.HalfPunct)
-            throw new InvalidDataException("Pinyin must hide the Zhuyin-only options and retain the setting");
         options.IsExpanded = false;
-        (vm.Keyboard, vm.HalfPunct, vm.Theme, vm.Interaction, vm.HasChanges) = (original.Keyboard, original.HalfPunct, original.Theme, original.Interaction, original.HasChanges);
+        (vm.HalfPunct, vm.Theme, vm.Interaction, vm.HasChanges) = (original.HalfPunct, original.Theme, original.Interaction, original.HasChanges);
         settings.AppWindow.Resize(original.Size);
         settings.ShowSection(MainWindow.Pages.General);
     }
@@ -488,11 +461,6 @@ internal static class VisualVerifier
             settings.Vm.Save(); settings.Vm.Load();
             if (!settings.Vm.FuzzyOneSym || !oneSymbolToggle.IsOn)
                 throw new InvalidDataException("One-symbol tolerance did not survive save and reload");
-            settings.Vm.Keyboard = 3; await Task.Delay(60);
-            if (oneSymbolToggle.IsEnabled || !settings.Vm.FuzzyOneSym)
-                throw new InvalidDataException("Pinyin must disable one-symbol tolerance while retaining its value");
-            settings.Vm.Keyboard = 0; await Task.Delay(60);
-            if (!oneSymbolToggle.IsEnabled) throw new InvalidDataException("Zhuyin must restore one-symbol tolerance");
             oneSymbolToggle.SetToggleForVerification(false);
             settings.Vm.Save();
         }
@@ -512,10 +480,6 @@ internal static class VisualVerifier
             string abbreviationPreset = settings.Vm.ExportPreset("縮寫輸入");
             if (!abbreviationPreset.Contains("abbreviation=1"))
                 throw new InvalidDataException("Abbreviation was lost from the shared preset");
-            settings.Vm.Keyboard = 3; await Task.Delay(60);
-            if (abbreviationToggle.IsEnabled || settings.Vm.AbbreviationEnabled || !settings.Vm.Abbreviation)
-                throw new InvalidDataException("Pinyin must retain and deactivate abbreviation");
-            settings.Vm.Keyboard = 0;
             abbreviationToggle.SetToggleForVerification(false); await Task.Delay(60);
             if (!mixedSelector.IsEnabled || settings.Vm.MixedMode != 1)
                 throw new InvalidDataException("Disabling abbreviation must restore the selected mixing mode");
@@ -651,7 +615,7 @@ internal static class VisualVerifier
         bool rejected = false;
         try { settings.Vm.ImportPreset("[candidates]\nenter_to_cursor=2\n", "bad"); } catch (InvalidDataException) { rejected = true; }
         if (!rejected) throw new InvalidDataException("Invalid preset was accepted");
-        settings.LoadProfile(true); settings.Vm.Save(); settings.Vm.Load(); ShuangpinVerifier.RemoveCustom(settings.Vm);
+        settings.LoadProfile(true); settings.Vm.Save(); settings.Vm.Load();
         settings.ShowSection(MainWindow.Pages.Candidates); settings.SetPredictionForVerification(true); await Task.Delay(60);
         if (!settings.Vm.Prediction) throw new InvalidDataException("Native toggle did not update the shared draft");
         settings.SetPredictionForVerification(false); await Task.Delay(60);

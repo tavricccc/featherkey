@@ -43,7 +43,7 @@ impl Data {
         self: &Rc<Self>,
         current: Document,
         rebuild: bool,
-        built: Option<(Engine, Pinyin)>,
+        built: Option<Engine>,
     ) -> Result<()> {
         let old = self.state.borrow().prefs.clone();
         let mode_changed = current.get("input", "chinese", "") != old.get("input", "chinese", "");
@@ -62,9 +62,8 @@ impl Data {
         {
             let mut s = self.state.borrow_mut();
             s.prefs = current.clone();
-            if let Some((engine, pinyin)) = built {
+            if let Some(engine) = built {
                 retired = Some(std::mem::replace(&mut s.engine, engine));
-                s.pinyin = pinyin;
                 s.snapshot = Snapshot::default();
                 s.raw_reading.clear();
                 s.associated.clear();
@@ -74,7 +73,6 @@ impl Data {
                 }
             } else if rebuild {
                 s.retire_core();
-                s.pinyin = Pinyin::default();
             }
             if width_changed {
                 s.full_width = current.flag("input", "full_width", false);
@@ -147,7 +145,6 @@ impl Data {
         {
             let mut s = self.state.borrow_mut();
             s.retire_core();
-            s.pinyin = Pinyin::default();
         }
         resident::invalidate();
         self.refresh()
@@ -170,7 +167,7 @@ impl Data {
     ) -> Result<()> {
         let path = profile::path();
         match profile::update(&path, |doc| {
-            super::mode::apply_profile_cmd(doc, cmd, app_name, crate::installation::available())
+            super::mode::apply_profile_cmd(doc, cmd, app_name)
         }) {
             Ok(true) => self.refresh(),
             Ok(false) => Ok(()),
@@ -205,9 +202,8 @@ impl Data {
         if !s.engine.is_open() {
             // Activation already started the load. An unusually early key joins
             // that same job; it never starts another copy on the input thread.
-            let (engine, pinyin) = s.preload.take().and_then(|p| p.take()).ok_or(E_FAIL)?;
+            let engine = s.preload.take().and_then(|p| p.take()).ok_or(E_FAIL)?;
             s.engine = engine;
-            s.pinyin = pinyin;
             configure_options(&mut s)?;
             let demote = s.prefs.flag("engine", "demote", true);
             output(s.engine.perform(crate::broker::Op::Demote(demote)))?;
@@ -248,10 +244,8 @@ fn configure_options(s: &mut State) -> Result<()> {
     Ok(())
 }
 pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] {
-    let zhuyin = p.number("input", "keyboard", 0) < 3;
     let upstream = p.upstream_english();
-    // Keep upstream's key order and reversal guard; Windows defaults overwrite to off. The core applies these three
-    // and the raw preedit to Standard Zhuyin only.
+    // Keep upstream's key order and reversal guard; Windows defaults overwrite to off.
     let english = upstream as u32
         | (p.flag("input", "english_overwrite", false) as u32) << 1
         | (p.flag("input", "english_key_order", true) as u32) << 2
@@ -263,9 +257,9 @@ pub(in crate::tsf) fn option_operations(p: &Document) -> [crate::broker::Op; 8] 
         crate::broker::Op::HalfPunct(p.half_punct_mask()),
         crate::broker::Op::WindowsFullPunct(p.windows_full_punct_mask()),
         crate::broker::Op::English(english),
-        crate::broker::Op::RawPreedit(upstream && zhuyin && p.flag("input", "raw_preedit", false)),
+        crate::broker::Op::RawPreedit(upstream && p.flag("input", "raw_preedit", false)),
         crate::broker::Op::Mixed(mixed),
-        crate::broker::Op::Tolerance(zhuyin && p.flag("input", "mixed_tolerance", false)),
+        crate::broker::Op::Tolerance(p.flag("input", "mixed_tolerance", false)),
         crate::broker::Op::MixedEnglishWriting(
             mixed && p.flag("input", "mixed_english_writing", true),
         ),

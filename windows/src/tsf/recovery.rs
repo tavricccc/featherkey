@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     engine::{Engine, Failure, Snapshot},
-    input::{Associated, Pinyin, Special},
+    input::{Associated, Special},
 };
 use std::{
     cell::Cell,
@@ -60,7 +60,6 @@ impl Recovery {
     }
 }
 struct Checkpoint {
-    pinyin: Pinyin,
     special: Special,
     associated: Associated,
     caret: Option<ITfRange>,
@@ -71,7 +70,6 @@ struct Checkpoint {
 impl Checkpoint {
     fn capture(s: &State) -> Self {
         Self {
-            pinyin: s.pinyin.clone(),
             special: s.special.clone(),
             associated: s.associated.clone(),
             caret: s.association_caret.clone(),
@@ -81,7 +79,6 @@ impl Checkpoint {
         }
     }
     fn restore(self, s: &mut State) {
-        s.pinyin = self.pinyin;
         s.special = self.special;
         s.associated = self.associated;
         s.association_caret = self.caret;
@@ -319,7 +316,6 @@ impl Data {
             {
                 let mut state = self.state.borrow_mut();
                 state.engine = Engine::default();
-                state.pinyin.clear();
                 state.special.clear();
                 state.associated.clear();
                 state.raw_reading.clear();

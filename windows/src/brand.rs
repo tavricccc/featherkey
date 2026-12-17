@@ -1,9 +1,8 @@
-//! Names the product shows and installs under. Only the shown name changed from 輕羽注音 to
-//! 輕羽輸入法; folders, files and GUIDs stayed. Builds before 輕羽注音 installed as 善解注音
+//! Names the product shows and installs under. Builds before 輕羽注音 installed as 善解注音
 //! under `Shanjie`; the `LEGACY_*` names only find and retire that install. Internal identifiers
 //! (pipe, mutex, window class and message names, SHANJIE_* variables, the upstream C ABI) keep
 //! the original spelling on purpose, so old and new builds still find each other during an update.
-pub const NAME: &str = "輕羽輸入法";
+pub const NAME: &str = "輕羽注音";
 /// The folder under Program Files and under the user's local app data.
 pub const FOLDER: &str = "Featherkey";
 pub const LEGACY_FOLDER: &str = "Shanjie";

@@ -53,7 +53,7 @@ public sealed partial class QuickSetupView
         var logo = new Image { Source = new BitmapImage(new Uri("ms-appx:///Assets/Square150x150Logo.scale-200.png")), Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(logo, AccessibilityView.Raw);
         hero.Children.Add(logo);
-        string title = reopened ? "初始設定" : "歡迎使用輕羽輸入法";
+        string title = reopened ? "初始設定" : "歡迎使用輕羽注音";
         string lead = reopened ? "直接套用預設設定，或按「自訂」從已儲存的設定一步一步挑選。按「取消」不會改動任何東西。"
             : "按下「使用預設設定」就能立刻開始打字；想依習慣逐項挑選，可以按「自訂」。";
         var heading = Line(title, 32, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
@@ -142,7 +142,7 @@ public sealed partial class QuickSetupView
         var aside = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0) };
         aside.Children.Add((UIElement?)demo ?? preview!);
         aside.Children.Add(TryBox());
-        aside.Children.Add(new TextBlock { Text = "試打用的是左邊選的設定。沒看到注音的話，按 Win＋空白鍵切換到輕羽輸入法。", Style = (Style)Application.Current.Resources["SjNote"], Margin = new Thickness(2, 0, 2, 0) });
+        aside.Children.Add(new TextBlock { Text = "試打用的是左邊選的設定。沒看到注音的話，按 Win＋空白鍵切換到輕羽注音。", Style = (Style)Application.Current.Resources["SjNote"], Margin = new Thickness(2, 0, 2, 0) });
         var grid = new Grid { ColumnSpacing = 40, Padding = new Thickness(44, 26, 36, 4) };
         grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
         grid.Children.Add(left); Grid.SetColumn(aside, 1); grid.Children.Add(aside);

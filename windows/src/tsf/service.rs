@@ -13,7 +13,7 @@ pub(super) use settings::option_operations;
 use super::{candidates::{self, CandidateAction}, mode, reload::IFeatherkeyReloadV1, resident, Count};
 use crate::{
     engine::{Engine, Snapshot},
-    input::{Associated, Pinyin, Special},
+    input::{Associated, Special},
     native::{ControlChannel, Indicator},
     profile::{self, Document},
 };
@@ -79,7 +79,6 @@ pub struct State {
     pub(super) watcher: Option<Box<ControlChannel>>,
     pub engine: Engine,
     preload: Option<resident::Pending>,
-    pub pinyin: Pinyin,
     pub special: Special,
     pub associated: Associated,
     pub association_caret: Option<ITfRange>,
@@ -87,7 +86,6 @@ pub struct State {
     pub prefs: Document,
     pub data: PathBuf,
     binary: PathBuf,
-    pub(super) profile_layout: u32,
     pub full_width: bool,
     pub shift_tap: bool,
     pub shift_used: bool,
@@ -118,7 +116,6 @@ impl Default for State {
             watcher: None,
             engine: Engine::default(),
             preload: None,
-            pinyin: Pinyin::default(),
             special: Special::default(),
             associated: Associated::default(),
             association_caret: None,
@@ -126,7 +123,6 @@ impl Default for State {
             prefs: Document::default(),
             data: PathBuf::new(),
             binary: PathBuf::new(),
-            profile_layout: 0,
             full_width: false,
             shift_tap: false,
             shift_used: false,
@@ -153,24 +149,19 @@ impl State {
         }
     }
     fn phonetic_shift(&self) -> bool {
-        self.prefs.number("input", "keyboard", 0) < 3
-            && !self.prefs.zhuyin_only()
+        !self.prefs.zhuyin_only()
             && self.special.mode == 0
             && self.engine.privacy_allowed()
     }
     pub(super) fn core_config(&self) -> resident::Config {
-        resident::Config::new(&self.data, &self.prefs, self.profile_layout)
+        resident::Config::new(&self.data, &self.prefs)
     }
     fn retire_core(&mut self) {
         resident::retire((std::mem::take(&mut self.engine), self.preload.take()));
     }
     fn park_engine(&mut self) {
         if self.engine.is_open() {
-            resident::park(
-                self.core_config(),
-                std::mem::take(&mut self.engine),
-                std::mem::take(&mut self.pinyin),
-            );
+            resident::park(self.core_config(), std::mem::take(&mut self.engine));
         } else if let Some(pending) = self.preload.take() {
             pending.park();
         }
@@ -485,17 +476,6 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 .parent()
                 .unwrap()
                 .to_owned();
-            let mut layout = 0;
-            let profiles: ITfInputProcessorProfileMgr =
-                CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
-            let mut active = TF_INPUTPROCESSORPROFILE::default();
-            if profiles
-                .GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut active)
-                .is_ok()
-                && active.guidProfile == GUID::from_u128(0x338145b4047a4564a0de223dc22c1ae1)
-            {
-                layout = 1;
-            }
             {
                 let mut s = self.data.state.borrow_mut();
                 s.thread = Some(thread.clone());
@@ -503,7 +483,6 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 s.prefs = preferences.clone();
                 s.binary = binary.clone();
                 s.data = binary.join("data");
-                s.profile_layout = layout;
                 s.full_width = preferences.flag("input", "full_width", false);
                 s.observer = super::modifiers::Observer::new().ok();
             }

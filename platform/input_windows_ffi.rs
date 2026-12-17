@@ -37,16 +37,15 @@ pub unsafe extern "C" fn shanjie_windows_associate(engine: *mut ShanjieEngine, p
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn shanjie_windows_engine_new(data: *const c_char, personal: *const c_char, layout: u32, packs: u32, out: *mut *mut ShanjieEngine) -> i32 {
+pub unsafe extern "C" fn shanjie_windows_engine_new(data: *const c_char, personal: *const c_char, packs: u32, out: *mut *mut ShanjieEngine) -> i32 {
     guard(|| {
         if !unsafe { clear_out(out) } || data.is_null() { return SHANJIE_ERR_NULL; }
         let Ok(data) = unsafe { CStr::from_ptr(data) }.to_str() else { return SHANJIE_ERR_NULL; };
-        let layout = match layout { 0 => Layout::Standard, 1 => Layout::Eten, _ => return SHANJIE_ERR_NULL };
         let personal = if personal.is_null() { None } else {
             let Ok(text) = unsafe { CStr::from_ptr(personal) }.to_str() else { return SHANJIE_ERR_NULL; };
             Some(Path::new(text))
         };
-        match Engine::new_with_personal(Path::new(data),layout,personal,packs) {
+        match Engine::new_with_personal(Path::new(data),Layout::Standard,personal,packs) {
             Ok(engine) => { unsafe { *out = Box::into_raw(Box::new(ShanjieEngine(engine))); } SHANJIE_OK },
             Err(_) => SHANJIE_ERR_LOAD,
         }
@@ -55,10 +54,9 @@ pub unsafe extern "C" fn shanjie_windows_engine_new(data: *const c_char, persona
 
 // Internal Rust bridge. The upstream C constructor has no Windows personal dictionary argument.
 pub fn windows_engine_new_shared(
-    shared: &ShanjieShared, model: &Path, personal: Option<&Path>, layout: u32, packs: u32,
+    shared: &ShanjieShared, model: &Path, personal: Option<&Path>, packs: u32,
 ) -> Option<*mut ShanjieEngine> {
-    let layout = match layout { 0 => Layout::Standard, 1 => Layout::Eten, _ => return None };
-    Engine::new_with_personal_shared(&shared.0, model, layout, personal, packs)
+    Engine::new_with_personal_shared(&shared.0, model, Layout::Standard, personal, packs)
         .ok().map(|engine| Box::into_raw(Box::new(ShanjieEngine(engine))))
 }
 // Internal Rust bridge. The upstream C entry has no writing style, and loading before choosing one

@@ -17,9 +17,9 @@ if($PayloadRoot){
  foreach($arch in $Architectures){New-Item -ItemType Directory "$payload/$arch" -Force|Out-Null;Copy-Item "$root/dist/$arch/Featherkey.dll" "$payload/$arch" -Force}
   New-Item -ItemType Junction -Path "$payload/data" -Target "$root/dist/data"|Out-Null
   Copy-TestTools -Source "$root/dist/tools" -Destination "$payload/tools"
- Set-Content "$payload/installed.json" '{"version":"test","keyboards":3}' -Encoding utf8NoBOM
+ Set-Content "$payload/installed.json" '{"version":"test"}' -Encoding utf8NoBOM
 }
-$saved=@{};foreach($name in 'LOCALAPPDATA','SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS','SHANJIE_CORE_LOCAL','SHANJIE_TEST_PINYIN','SHANJIE_TEST_ETEN','SHANJIE_TEST_UPSTREAM_ENGLISH'){$saved[$name]=[Environment]::GetEnvironmentVariable($name)}
+$saved=@{};foreach($name in 'LOCALAPPDATA','SHANJIE_TEST_PROFILE','SHANJIE_HEADLESS','SHANJIE_CORE_LOCAL','SHANJIE_TEST_UPSTREAM_ENGLISH'){$saved[$name]=[Environment]::GetEnvironmentVariable($name)}
 $cases=Get-EnglishKeyCases
 $caseFailures=[Collections.Generic.List[string]]::new()
 try{
@@ -44,13 +44,13 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
   foreach($case in $cases){
    if($Scenarios -and $case[1] -notin $Scenarios){continue}
    if($PSBoundParameters.ContainsKey('MixedModes') -and $case[0] -notin $MixedModes){continue}
-   $mixedWriting=if($case.Count -gt 4){$case[4]}else{1}
-   $suffix=if($case.Count -gt 4){if($mixedWriting){'-official-writing'}else{'-verbatim-writing'}}else{''}
-   $folder=Join-Path $out "mode$($case[0])-layout$($case[2])-$($case[1])$suffix";if(Test-Path $folder){throw 'Use a fresh result directory'}
+   $mixedWriting=if($case.Count -gt 3){$case[3]}else{1}
+   $suffix=if($case.Count -gt 3){if($mixedWriting){'-official-writing'}else{'-verbatim-writing'}}else{''}
+   $folder=Join-Path $out "mode$($case[0])-$($case[1])$suffix";if(Test-Path $folder){throw 'Use a fresh result directory'}
    New-Item -ItemType Directory "$folder/profile/Featherkey" -Force|Out-Null
    $preset=if($case[1] -eq 'mixed-words-shanjie'){'shanjie'}else{'windows'}
-   $text=(Get-Content "$root/profiles/$(if($preset -eq 'shanjie'){'upstream'}else{$preset}).ini" -Raw) -replace '(?m)^learning=.*','learning=0' -replace '(?m)^keyboard=.*',"keyboard=$($case[2])"
-   $text=$text -replace '(?m)^mixed_input=.*',"mixed_input=$([int](($case[0]-band 1)-ne 0))" -replace '(?m)^enter_to_cursor=.*',"enter_to_cursor=$($case[3])"
+   $text=(Get-Content "$root/profiles/$(if($preset -eq 'shanjie'){'upstream'}else{$preset}).ini" -Raw) -replace '(?m)^learning=.*','learning=0'
+   $text=$text -replace '(?m)^mixed_input=.*',"mixed_input=$([int](($case[0]-band 1)-ne 0))" -replace '(?m)^enter_to_cursor=.*',"enter_to_cursor=$($case[2])"
    $text=$text -replace '(?m)^mixed_english_writing=.*',"mixed_english_writing=$mixedWriting"
    $text=$text -replace '(?m)^upstream_english=.*',"upstream_english=$([int](($case[0]-band 2)-ne 0))" -replace '(?m)^caps_lock_english=.*','caps_lock_english=0' -replace '(?m)^right_action=.*','right_action=none'
    $text=$text -replace '(?m)^standalone_tones=.*',"standalone_tones=$([int]($case[1] -in 'standalone-tones','standalone-tones-shanjie'))"
@@ -65,8 +65,6 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
       $text=$text -replace '(?m)^symbols_in_composition=.*','symbols_in_composition=0'
    }
    if($case[1] -eq 'backquote-disabled'){$text=$text -replace '(?m)^backquote_symbols=.*','backquote_symbols=0'}
-   $env:SHANJIE_TEST_PINYIN=if($case[2] -ge 3){'1'}else{$null}
-   $env:SHANJIE_TEST_ETEN=if($case[2] -eq 2){'1'}else{$null}
    $env:SHANJIE_TEST_UPSTREAM_ENGLISH=if(($case[0]-band 2)-ne 0){'1'}else{$null}
    if($case[1] -eq 'fullwidth-english'){$text=$text -replace '(?m)^chinese=.*','chinese=0'}
    if($case[1] -eq 'fullwidth-disabled'){$text=$text -replace '(?m)^shift_space_toggle=.*','shift_space_toggle=0'}
@@ -77,7 +75,7 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
    catch{Complete-TestStage -Stage $start -Status 'failed' -Details @{architecture=$arch;profile="$folder/profile"} -ErrorMessage $_.Exception.Message;throw}
    try{
     Wait-TestCoreReady -CorePath "$payload/tools/featherkey-core.exe" -OutputDirectory $folder | Out-Null
-    Invoke-Timed -Name "English-key regression ($arch $($case[1]))" -Category 'english.keys' -Details @{architecture=$arch;scenario=$case[1];mode=$case[0];keyboard=$case[2];enter_to_cursor=$case[3];mixed_english_writing=$mixedWriting} -Action { & $exe "$payload/$arch/Featherkey.dll" $case[1] *> "$folder/result.log";if($LASTEXITCODE){throw "Feature failed: $arch $($case -join ',') ($folder/result.log)"} }
+    Invoke-Timed -Name "English-key regression ($arch $($case[1]))" -Category 'english.keys' -Details @{architecture=$arch;scenario=$case[1];mode=$case[0];enter_to_cursor=$case[2];mixed_english_writing=$mixedWriting} -Action { & $exe "$payload/$arch/Featherkey.dll" $case[1] *> "$folder/result.log";if($LASTEXITCODE){throw "Feature failed: $arch $($case -join ',') ($folder/result.log)"} }
     Write-Output "PASS $arch $($case -join ',')"
    } catch {
     if($env:SHANJIE_DIAGNOSTIC_RUN -ne '1'){throw}

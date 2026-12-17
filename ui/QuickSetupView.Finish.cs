@@ -17,11 +17,11 @@ public sealed partial class QuickSetupView
         const string title = "都好了，試打看看";
         var mark = new FinishMark { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 4) };
         var heading = Line(title, 28, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
-        string saved = applied ? "設定已經存好，輕羽輸入法馬上套用。" : draft.HadSettings ? "你的設定維持原樣。" : "你選的就是預設值，輕羽輸入法已經照這樣運作。";
+        string saved = applied ? "設定已經存好，輕羽注音馬上套用。" : draft.HadSettings ? "你的設定維持原樣。" : "你選的就是預設值，輕羽注音已經照這樣運作。";
         var body = Line(saved, 14, "SjText2Brush"); body.TextAlignment = TextAlignment.Center;
         var tasks = practice = new PracticeList(SetupPractice.Tasks(draft)) { Margin = new Thickness(2, 10, 0, 0) };
         var box = practiceBox = PracticeBox(tasks);
-        var tip = new TextBlock { Text = "這裡打的字不會被儲存。沒看到注音的話，按 Win＋空白鍵切換到輕羽輸入法。", Style = (Style)Application.Current.Resources["SjNote"] };
+        var tip = new TextBlock { Text = "這裡打的字不會被儲存。沒看到注音的話，按 Win＋空白鍵切換到輕羽注音。", Style = (Style)Application.Current.Resources["SjNote"] };
         var column = new StackPanel { Spacing = 8, Padding = new Thickness(0, 0, 6, 12) };
         column.Children.Add(mark);
         foreach (var part in new UIElement[] { heading, body, box, tip, tasks }) column.Children.Add(part);

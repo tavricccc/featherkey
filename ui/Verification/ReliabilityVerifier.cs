@@ -28,22 +28,11 @@ internal static class ReliabilityVerifier
         settings.Vm.DictionaryText = "ㄋㄧˇ 你\rㄏㄠˇ 好"; settings.Vm.HasChanges = true;
         string draft = settings.Vm.DictionaryText;
         settings.ShowSection(0);
-        foreach (uint mask in new uint[] { 1, 2 }) {
-            settings.SetInstalledForVerification(3); settings.Vm.Keyboard = mask == 1 ? 2 : 1;
-            settings.SetInstalledForVerification(mask); await Task.Delay(80);
-            var options = settings.InstalledOptionsForVerification;
-            if (options.standard != (mask == 1) || options.eten != (mask == 2) || settings.Vm.Keyboard != 0)
-                throw new InvalidDataException("Unavailable keyboard option or fallback binding is incorrect");
-            if (!settings.Vm.HasChanges || !settings.Vm.Status.Contains("尚未安裝")) throw new InvalidDataException("Fallback was not explained");
-            foreach (int theme in new[] { 1, 2 }) {
-                settings.Vm.Theme = theme; await Task.Delay(180);
-                settings.CaptureElement.UpdateLayout();
-            }
-            settings.Vm.Keyboard = mask == 1 ? 2 : 1;
-            bool rejected = false; try { settings.Vm.Save(); } catch (InvalidDataException) { rejected = true; }
-            if (!rejected) throw new InvalidDataException("Unavailable keyboard preference was saved");
+        foreach (int theme in new[] { 1, 2 }) {
+            settings.Vm.Theme = theme; await Task.Delay(180);
+            settings.CaptureElement.UpdateLayout();
         }
-        settings.SetInstalledForVerification(3); settings.ShowDictionary();
+        settings.ShowDictionary();
         var learning = Path.Combine(folder, "learning.tsv");
         File.WriteAllText(learning, "public fixture learning data");
         string name = "Local\\ShanjieLearning-" + folder.ToUpperInvariant().Replace('\\', '_');
@@ -67,7 +56,7 @@ internal static class ReliabilityVerifier
             throw new InvalidDataException("Clear retry did not complete or update the epoch");
         settings.CaptureElement.UpdateLayout();
         await DictionaryVerifier.Run(settings, Path.Combine(output, "dictionary"), null);
-        File.WriteAllText(Path.Combine(output, "checks.txt"), "PASS keyboard masks and fallback; native learning timeout; partial clear and retry; draft and profile preservation; actual multiline TextBox round trip");
+        File.WriteAllText(Path.Combine(output, "checks.txt"), "PASS native learning timeout; partial clear and retry; draft and profile preservation; actual multiline TextBox round trip");
         void CheckDraft() {
             if (settings.Vm.DictionaryText != draft || !settings.Vm.HasChanges || !File.ReadAllBytes(ProfileStore.Path).SequenceEqual(profile))
                 throw new InvalidDataException("Learning operation changed the unsaved draft or profile");

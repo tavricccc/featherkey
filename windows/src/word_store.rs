@@ -38,8 +38,6 @@ fn save_settings_at(path:&Path, text:&str, draft:&str, base:&str) -> Result<Stri
     let english = merge(&writings::parse(&base_english)?, &writings::parse(&draft_english)?,
         &writings::parse(&writings::current(folder, &latest)?)?)?;
     let mut doc = Document::parse(text)?;
-    let keyboard=doc.number("input","keyboard",0);
-    if crate::installation::keyboard(keyboard,crate::installation::available())!=keyboard { return Err("此鍵盤配置尚未安裝，請選擇可用配置。".into()); }
     let name = profile::save_dictionary(&content(&rows), folder)?;
     doc.set("input", "dictionary", &name);
     doc.set("input", "english_writings", profile::save_english_writings(&english, folder)?);

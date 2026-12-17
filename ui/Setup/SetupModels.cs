@@ -3,26 +3,18 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Shanjie_UI.Setup;
 
 /// <summary>`featherkey-manager install-status`: read unelevated before anything changes.</summary>
-internal sealed record SetupStatus(string PackageVersion, string? InstalledVersion, uint? Keyboards, uint Registered64, uint Registered32, uint Listed, string Target)
+internal sealed record SetupStatus(string PackageVersion, string? InstalledVersion, bool Registered64, bool Registered32, bool Listed, string Target)
 {
     internal static SetupStatus Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        static uint? Number(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetUInt32() : null;
+        static bool Flag(JsonElement root, string name) => root.TryGetProperty(name, out var value) && (value.ValueKind == JsonValueKind.True || (value.ValueKind == JsonValueKind.Number && value.GetUInt32() != 0));
         static string? Text(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-        return new(Text(root, "package_version") ?? throw new InvalidDataException("安裝狀態缺少版本。"), Text(root, "installed_version"), Number(root, "keyboards"),
-            Number(root, "registered64") ?? 0, Number(root, "registered32") ?? 0, Number(root, "listed") ?? 0, Text(root, "target") ?? "");
+        return new(Text(root, "package_version") ?? throw new InvalidDataException("安裝狀態缺少版本。"), Text(root, "installed_version"),
+            Flag(root, "registered64"), Flag(root, "registered32"), Flag(root, "listed"), Text(root, "target") ?? "");
     }
     internal bool Installed => InstalledVersion is not null;
-    /// <summary>The keyboard to preselect: the recorded choice, else what is listed, else standard.</summary>
-    internal uint SuggestedKeyboard => Keyboards is 1 or 2 ? Keyboards.Value : Listed == 2 ? 2u : 1u;
-    internal string KeyboardSummary =>
-        Registered64 != Registered32 ? "目前鍵盤註冊不一致，這次會依你的選擇修復。"
-        : Listed == 3 ? "目前清單有標準注音與倚天。"
-        : Listed == 1 ? "目前清單有標準注音。"
-        : Listed == 2 ? "目前清單有倚天。"
-        : "請選擇要安裝的鍵盤配置。";
 }
 
 /// <summary>A built-in model file to download before installing (`featherkey-manager models-needed`).</summary>

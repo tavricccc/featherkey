@@ -79,7 +79,7 @@ internal sealed partial class AppearancePreview : UserControl
         bool dark = Motion.Theme == ElementTheme.Dark;
         Color light = CandidateLook.Argb(Luminosity, dark ? 0x0a0a0c : 0xffffff), tint = CandidateLook.Argb(TintFloor + (1 - TintFloor) * Math.Clamp(density, 0, 1), dark ? 0x1c1c20 : 0xf6f6f8);
         var rows = new StackPanel { Spacing = 10, Margin = new Thickness(18, 16, 18, 18) };
-        rows.Children.Add(new TextBlock { Text = "輕羽輸入法設定", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4), Foreground = Motion.Resource("SjText1Brush") });
+        rows.Children.Add(new TextBlock { Text = "輕羽注音設定", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4), Foreground = Motion.Resource("SjText1Brush") });
         foreach (bool on in new[] { true, false, true })
         {
             var row = new Grid { Height = 42, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 0, 12, 0), Background = Motion.Resource("SjFillControlBrush") };

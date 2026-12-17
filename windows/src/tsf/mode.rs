@@ -105,7 +105,7 @@ impl ITfLangBarItem_Impl for Button_Impl {
                 dwStyle: TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY,
                 ..Default::default()
             };
-            let text: Vec<_> = "輕羽輸入法中英切換".encode_utf16().collect();
+            let text: Vec<_> = "輕羽注音中英切換".encode_utf16().collect();
             (&mut (*out).szDescription)[..text.len()].copy_from_slice(&text);
         }
         Ok(())
@@ -132,9 +132,9 @@ impl ITfLangBarItem_Impl for Button_Impl {
                 .try_borrow()
                 .is_ok_and(|s| s.snapshot.learning_unavailable)
         }) {
-            return Ok("輕羽輸入法：選字學習暫時無法儲存；輸入仍可使用".into());
+            return Ok("輕羽注音：選字學習暫時無法儲存；輸入仍可使用".into());
         }
-        Ok("輕羽輸入法：點一下切換中英；右鍵開啟快捷選單".into())
+        Ok("輕羽注音：點一下切換中英；右鍵開啟快捷選單".into())
     }
 }
 impl Button_Impl {
@@ -184,7 +184,6 @@ impl Button_Impl {
             learning_unavailable,
             can_edit_profile,
             can_open_settings,
-            installed_keyboards: crate::installation::available(),
         };
         menu::build_menu_spec(&prefs, &inputs)
     }
@@ -539,7 +538,7 @@ mod tests {
                 assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::WidthFull.id() && t == "全形"));
                 assert!(recorded.iter().any(|(id, flags, t)| *id == simplified
                     && flags & TF_LBMENUF_GRAYED == 0 && t == "簡體中文輸出"));
-                assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::OpenSettings.id() && t == "輕羽輸入法設定…"));
+                assert!(recorded.iter().any(|(id, _, t)| *id == MenuCmd::OpenSettings.id() && t == "輕羽注音設定…"));
                 assert!(recorded.iter().all(|(_, _, t)| t != "語意校正" && t != "已開啟的詞包"));
 
                 // Session toggles via OnMenuSelect.

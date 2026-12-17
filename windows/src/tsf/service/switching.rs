@@ -137,12 +137,10 @@ impl Data {
                 .context
                 .clone()
                 .filter(|_| s.composition.is_some() || !self.recovery.borrow().is_empty());
-            let keyboard = s.prefs.number("input", "keyboard", 0);
             let retained_shift = source == ModeSwitch::Shift
                 && (s.shift_ascii
                     || (!chinese
                         && s.phonetic_shift()
-                        && (keyboard == 1 || keyboard == 0 && s.profile_layout == 0)
                         && !s.prefs.raw_key_mixing()
                         && !s.prefs.flag("input", "upstream_english", false)));
             (context, retained_shift)
@@ -193,12 +191,11 @@ impl Data {
                 } else {
                     output(s.engine.reset(false))?
                 };
-                if !s.pinyin.pending.is_empty() || [1, 2, 3].contains(&s.special.mode) {
+                if [1, 2, 3].contains(&s.special.mode) {
                     out.commit = s.snapshot.preedit.clone();
                 }
                 s.shift_ascii = phonetic_shift && !chinese && !out.preedit.is_empty();
                 s.special.clear();
-                s.pinyin.clear();
                 s.raw_reading.clear();
                 out
             };

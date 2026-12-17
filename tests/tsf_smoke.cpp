@@ -157,7 +157,7 @@ LRESULT CALLBACK testProcedure(HWND window, UINT message, WPARAM key, LPARAM fla
     if (message == WM_PAINT && visibleStore) {
         PAINTSTRUCT paint{}; HDC dc = BeginPaint(window,&paint);
         SetBkMode(dc,TRANSPARENT);
-        const wchar_t* label = L"輕羽輸入法原生 TSF 測試：方向鍵、數字、空白、Enter、Esc";
+        const wchar_t* label = L"輕羽注音原生 TSF 測試：方向鍵、數字、空白、Enter、Esc";
         TextOutW(dc,24,24,label,(int)wcslen(label));
         TextOutW(dc,24,80,visibleStore->text.data(),(int)visibleStore->text.size());
         EndPaint(window,&paint); return 0;
@@ -193,7 +193,7 @@ int wmain(int argc, wchar_t** argv) {
         WNDCLASSW wc{}; wc.lpfnWndProc = testProcedure; wc.hInstance = GetModuleHandleW(nullptr);
         wc.lpszClassName = L"ShanjieVisualTest"; wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
         RegisterClassW(&wc); visibleStore = store.Get();
-        store->window = CreateWindowW(wc.lpszClassName,L"輕羽輸入法候選窗測試",WS_OVERLAPPEDWINDOW,120,120,1000,400,nullptr,nullptr,wc.hInstance,nullptr);
+        store->window = CreateWindowW(wc.lpszClassName,L"輕羽注音候選窗測試",WS_OVERLAPPEDWINDOW,120,120,1000,400,nullptr,nullptr,wc.hInstance,nullptr);
         require(store->window != nullptr,60); ShowWindow(store->window,SW_SHOW);
     }
     ComPtr<ITfContext> context; TfEditCookie cookie;
@@ -325,25 +325,24 @@ int wmain(int argc, wchar_t** argv) {
             waitPreload();
             for (wchar_t key : std::wstring(L"SU3")) press(key,1224);
             require(store->text==prefix+L"你",1226); press(VK_RETURN,1227);
-            require(WritePrivateProfileStringW(L"input",L"keyboard",L"2",profile.c_str()),1229);
             require(WritePrivateProfileStringW(L"input",L"zhuyin_only",L"1",profile.c_str()),1230);
             auto queued=residentStatus();
             localNotify(L"Shanjie.ProfileChanged.v2");
             // Wait for the worker without pumping messages, so the poll timer cannot adopt
-            // the build: the next key itself must switch to the new layout.
+            // the build: the next key itself must switch to the new mode.
             for (auto start=Clock::now();;Sleep(5)) {
                 auto now=residentStatus();
                 if ((now & 0xffffffffULL) != (queued & 0xffffffffULL) && (now >> 32) == (now & 0xffffffffULL)) break;
                 require(Clock::now()-start < std::chrono::seconds(15),1252);
             }
             prefix+=L"你";
-            for (wchar_t key : std::wstring(L"NE3HZ3")) press(key,1231);
+            for (wchar_t key : std::wstring(L"SU3CL3")) press(key,1231);
             require(store->text==prefix+L"ㄋㄧˇㄏㄠˇ",1233);
             press(VK_BACK,1234); require(store->text==prefix+L"ㄋㄧˇㄏㄠ",1236);
             press('3',1237); press(VK_RETURN,1239);
             require(store->text==prefix+L"ㄋㄧˇㄏㄠˇ",1241);
         }
-        std::puts("PASS: pure Zhuyin, literal Space, both layouts, both interactions and mode reload");
+        std::puts("PASS: pure Zhuyin, literal Space, both interactions and mode reload");
     } else {
     // Release a service while its background job may still be running; the next
     // service must acquire that job, not launch a second model load.
@@ -539,21 +538,16 @@ int wmain(int argc, wchar_t** argv) {
         BOOL enterReady = FALSE; keys->OnTestKeyDown(context.Get(),VK_RETURN,0,&enterReady); require(enterReady,321);
         press(VK_RETURN,322);
         press('S',325); press('U',327); press('3',329); press(VK_SPACE,331); require(noCandidates(),333);
-        press(VK_RETURN,1286);
-        require(WritePrivateProfileStringW(L"input",L"keyboard",L"3",profile.c_str()),334);
-        localNotify(L"Shanjie.ProfileChanged.v2");
-        waitPreload();
-        press('Z',335); press('H',337); press('U',339); auto beforePinyinReload = store->text;
+        beforeReload = store->text;
         require(WritePrivateProfileStringW(L"engine",L"rerank_level",L"conservative",profile.c_str()),341);
         localNotify(L"Shanjie.ProfileChanged.v2");
-        require(store->text == beforePinyinReload && noCandidates(),342);
-        require(WritePrivateProfileStringW(L"input",L"keyboard",L"1",profile.c_str()),380);
+        require(store->text == beforeReload && noCandidates(),342);
         const auto restartLoad = static_cast<unsigned>(residentStatus())+1;
         localNotify(L"Shanjie.Restart.v2");
-        require(store->text == beforePinyinReload && noCandidates(),381);
+        require(store->text == beforeReload && noCandidates(),381);
         waitPreload(restartLoad);
         press('S',382); press('U',384); press('3',386); press(VK_DOWN,388); press(VK_RETURN,390);
-        require(noCandidates(),392); // Explicit restart reloads the directly edited keyboard and preserves pending pinyin.
+        require(noCandidates(),392); // Explicit restart reloads the profile and preserves committed text.
         press(VK_RETURN,391); // With Enter-to-select, the second Enter submits the composition.
         const auto mixedLoad = static_cast<unsigned>(residentStatus())+1;
         require(WritePrivateProfileStringW(L"input",L"mixed_input",L"1",profile.c_str()),400);

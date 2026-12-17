@@ -7,7 +7,7 @@ namespace Shanjie_UI.Verification;
 /// The answers about symbols, choosing words and the look: what they write, what they leave alone and what they preview.
 internal static partial class QuickSetupVerifier
 {
-    const string Own = "[profile]\nschema=13\ninteraction=windows\n[engine]\nacg_pack=0\nfuzzy_zh_z=1\nfuzzy_adjacent=1\n[input]\nkeyboard=0\nzhuyin_only=1\nsimplified_output=0\n[punctuation]\nwindows_custom_punct=1\nwindows_full_punct_mask=4\nhalf_punct_mask=5\n[shortcuts]\nshift_toggle=1\nshift_side=2\n[appearance]\ntheme=2\naccent=custom\naccent_color=#123456\nfont_size=22\nglass_tint=70\n";
+    const string Own = "[profile]\nschema=13\ninteraction=windows\n[engine]\nacg_pack=0\nfuzzy_zh_z=1\nfuzzy_adjacent=1\n[input]\nzhuyin_only=1\nsimplified_output=0\n[punctuation]\nwindows_custom_punct=1\nwindows_full_punct_mask=4\nhalf_punct_mask=5\n[shortcuts]\nshift_toggle=1\nshift_side=2\n[appearance]\ntheme=2\naccent=custom\naccent_color=#123456\nfont_size=22\nglass_tint=70\n";
 
     static async Task VerifyChoices(MainWindow settings)
     {
@@ -32,9 +32,6 @@ internal static partial class QuickSetupVerifier
         Check(!d.Flag("punctuation", "windows_custom_punct", true) && d.Number("punctuation", "windows_full_punct_mask", 0) == 4, "half-width marks lost the ticked keys");
         draft.Fuzzy = FuzzyChoice.Own; draft.PackUse = PackChoice.Own; draft.Output = OutputChoice.Zhuyin; draft.MarksFull = true;
         Check(draft.Current.Number("punctuation", "windows_full_punct_mask", 0) == 4 && !draft.Changed, "going back to what it was should leave nothing changed");
-        // A pinyin keyboard never runs Zhuyin-only output, so answering there leaves that choice for later.
-        draft.Keyboard = 3; draft.Output = OutputChoice.Simplified;
-        Check(draft.Current.Flag("input", "zhuyin_only", false) && draft.Output == OutputChoice.Simplified, "simplified output on pinyin touched the Zhuyin-only choice");
     }
     static void VerifyWritten()
     {
@@ -56,7 +53,7 @@ internal static partial class QuickSetupVerifier
         fresh.Accent = ("windows", "");
         Check(fresh.Apply() && ProfileStore.Load().Read("appearance", "accent", "") == "windows", "the Windows accent");
     }
-    /// Which questions apply to which keyboard.
+    /// Which questions are asked.
     static async Task VerifyQuestions(MainWindow settings)
     {
         File.WriteAllText(ProfileStore.Path, Own); settings.Vm.Load();
@@ -67,13 +64,6 @@ internal static partial class QuickSetupVerifier
             Check(view.QuestionForVerification(key).Shown.StartsWith("維持", StringComparison.Ordinal), key + " should start from keeping the person's own value");
         view.SelectForVerification("shift", 1);
         Check(!Asked("shift-side"), "a Shift that does not switch has no side to choose");
-        Pick(view, "漢語拼音，加聲調");
-        Check(!Asked("mix") && !Asked("punctuation") && Asked("fuzzy") && Asked("associations"), "the questions of toned pinyin");
-        Pick(view, "漢語拼音，連著打");
-        Check(!Asked("mix") && !Asked("punctuation") && !Asked("fuzzy") && !Asked("associations"), "the questions of continuous pinyin");
-        Pick(view, "雙拼");
-        Check(view.QuestionForVerification("mix").Options().Length == 2 && Asked("fuzzy") && !Asked("associations"), "the questions of Double Pinyin");
-        view.SelectForVerification("mix", 1); Check(view.QuestionForVerification("mix").Read() == 1, "Double Pinyin should be able to leave English out");
         view.SkipForVerification(); await Closed(settings);
         Check(File.ReadAllText(ProfileStore.Path) == Own, "leaving the questions changed the file");
     }

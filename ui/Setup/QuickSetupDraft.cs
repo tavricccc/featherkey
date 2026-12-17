@@ -21,26 +21,22 @@ internal sealed partial class QuickSetupDraft
 
     void Forget(string section, params string[] keys) { foreach (string key in keys) choices.Remove((section, key)); }
 
-    internal bool IsShuangpin => Keyboard == 5;
-    /// Double Pinyin and continuous pinyin keep their list open while typing and send what is picked from it.
-    internal bool ListStaysOpen => Keyboard is 5 or 6;
-
     /// `shortcuts.shift_side`: both, left only, right only.
     internal int ShiftSide { get => Math.Clamp(Current.Number("shortcuts", "shift_side", 0), 0, 2); set => Set("shortcuts", "shift_side", value); }
     internal bool CjkSpacing { get => Current.Flag(Input, "cjk_spacing", false); set => Set(Input, "cjk_spacing", value); }
 
-    /// `Document::text_output`: Zhuyin-only output works on the Zhuyin keyboards and wins there.
+    /// `Document::text_output`: Zhuyin-only output wins when stored.
     internal OutputChoice Output
     {
         get => OutputOf(Current);
         set
         {
             if (value == OutputChoice.Zhuyin) { Forget(Input, "zhuyin_only", "simplified_output"); return; }
-            if (IsZhuyin) Set(Input, "zhuyin_only", false);
+            Set(Input, "zhuyin_only", false);
             Set(Input, "simplified_output", value == OutputChoice.Simplified);
         }
     }
-    OutputChoice OutputOf(ProfileDocument d) => IsZhuyin && d.Flag(Input, "zhuyin_only", false) ? OutputChoice.Zhuyin : d.Flag(Input, "simplified_output", false) ? OutputChoice.Simplified : OutputChoice.Traditional;
+    OutputChoice OutputOf(ProfileDocument d) => d.Flag(Input, "zhuyin_only", false) ? OutputChoice.Zhuyin : d.Flag(Input, "simplified_output", false) ? OutputChoice.Simplified : OutputChoice.Traditional;
     internal bool StartsZhuyinOnly => OutputOf(Starting) == OutputChoice.Zhuyin;
 
     /// The symbol widths are the Zhuyin keyboards' (`half_punct_mask` and `windows_full_punct_mask` in shared/src/profile.rs):

@@ -438,7 +438,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
 }
 impl ITfUIElement_Impl for Element_Impl {
     fn GetDescription(&self) -> Result<BSTR> {
-        Ok("輕羽輸入法候選".into())
+        Ok("輕羽注音候選".into())
     }
     fn GetGUID(&self) -> Result<GUID> {
         Ok(crate::registration::SERVICE)

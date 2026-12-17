@@ -2,53 +2,44 @@
 #[ignore = "Reads the built data and model in dist/data; the mixed-input CTest delegate runs it"]
 fn raw_decimal_fuzzy_and_standalone_tone_combinations_keep_literal_input() {
     let data = test_data_root();
-    for layout in [Layout::Standard, Layout::Eten] {
-        for fuzzy in [0, 32] {
-            for standalone in [false, true] {
-                let mut e = Engine::new_with_personal(&data, layout, None, 0).unwrap();
-                e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
-                e.set_prediction(false).unwrap();
-                e.set_windows_input_options(
-                    (1 << 20) | (1 << 21) | (1 << 23) | (1 << 24) | u32::from(standalone),
-                );
-                e.set_upstream_english(false, true, true, true).unwrap();
-                e.set_mixed_input(true);
-                e.set_fuzzy(fuzzy).unwrap();
-                for number in [
-                    "3.14", "0.5", "13.14", "34.6", "6.7", "7.3", "3.14159", "1.3",
-                ] {
-                    let out = type_decimal(&mut e, number);
-                    assert_eq!(
-                        out.preedit,
-                        number,
-                        "eten={} fuzzy={fuzzy} standalone={standalone}",
-                        layout == Layout::Eten
-                    );
-                    assert!(out.commit.is_empty());
-                    assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, number);
-                    assert!(e.key(Key::new(KeyKind::Enter)).unwrap().commit.is_empty());
-                }
-                type_decimal(&mut e, "3.14");
-                assert_eq!(e.key(Key::new(KeyKind::Backspace)).unwrap().preedit, "3.1");
-                assert_eq!(e.key(Key::new(KeyKind::Left)).unwrap().cursor_utf16, 2);
-                assert_eq!(e.key(Key::new(KeyKind::Backspace)).unwrap().preedit, "31");
-                e.key(Key::new(KeyKind::End)).unwrap();
-                assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "31");
-                check_decimal_alternatives(&mut e, layout);
-                if layout == Layout::Standard {
-                    for (keys, expected) in
-                        [("184", "爸"), ("3.14su3", "3.14你"), ("su33.14", "你3.14")]
-                    {
-                        assert_eq!(
-                            type_decimal(&mut e, keys).preedit,
-                            expected,
-                            "fuzzy={fuzzy} standalone={standalone} {keys}"
-                        );
-                        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, expected);
-                    }
-                }
-                check_standalone_tones(&mut e, layout, standalone);
+    let layout = Layout::Standard;
+    for fuzzy in [0, 32] {
+        for standalone in [false, true] {
+            let mut e = Engine::new_with_personal(&data, layout, None, 0).unwrap();
+            e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
+            e.set_prediction(false).unwrap();
+            e.set_windows_input_options(
+                (1 << 20) | (1 << 21) | (1 << 23) | (1 << 24) | u32::from(standalone),
+            );
+            e.set_upstream_english(false, true, true, true).unwrap();
+            e.set_mixed_input(true);
+            e.set_fuzzy(fuzzy).unwrap();
+            for number in [
+                "3.14", "0.5", "13.14", "34.6", "6.7", "7.3", "3.14159", "1.3",
+            ] {
+                let out = type_decimal(&mut e, number);
+                assert_eq!(out.preedit, number, "fuzzy={fuzzy} standalone={standalone}");
+                assert!(out.commit.is_empty());
+                assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, number);
+                assert!(e.key(Key::new(KeyKind::Enter)).unwrap().commit.is_empty());
             }
+            type_decimal(&mut e, "3.14");
+            assert_eq!(e.key(Key::new(KeyKind::Backspace)).unwrap().preedit, "3.1");
+            assert_eq!(e.key(Key::new(KeyKind::Left)).unwrap().cursor_utf16, 2);
+            assert_eq!(e.key(Key::new(KeyKind::Backspace)).unwrap().preedit, "31");
+            e.key(Key::new(KeyKind::End)).unwrap();
+            assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "31");
+            check_decimal_alternatives(&mut e);
+            for (keys, expected) in [("184", "爸"), ("3.14su3", "3.14你"), ("su33.14", "你3.14")]
+            {
+                assert_eq!(
+                    type_decimal(&mut e, keys).preedit,
+                    expected,
+                    "fuzzy={fuzzy} standalone={standalone} {keys}"
+                );
+                assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, expected);
+            }
+            check_standalone_tones(&mut e, standalone);
         }
     }
 }
@@ -161,50 +152,29 @@ fn raw_decimal_prefix_can_complete_a_han_syllable() {
 
 #[test]
 fn raw_decimal_priority_requires_an_exact_han_reading() {
-    for layout in [Layout::Standard, Layout::Eten] {
-        for fuzzy in [0, 32] {
-            for standalone in [false, true] {
-                let lex = Arc::new(Lexicon::parse("ㄉㄡˇ 抖 -1\nㄔㄢˇ 產 -1\n").unwrap());
-                let mut e = Engine::with_lexicon(lex, layout);
-                e.set_mixed_input(true);
-                e.set_windows_input_options(
-                    (1 << 20) | (1 << 23) | (1 << 24) | u32::from(standalone),
-                );
-                e.set_fuzzy(fuzzy).unwrap();
-                for ch in "1.3".chars() {
-                    e.key(Key::ch(ch, 0)).unwrap();
-                }
-                assert_eq!(
-                    e.key(Key::new(KeyKind::Enter)).unwrap().commit,
-                    "1.3",
-                    "fuzzy={fuzzy} standalone={standalone}"
-                );
-                if layout == Layout::Eten {
-                    for ch in "8.3".chars() {
-                        e.key(Key::ch(ch, 0)).unwrap();
-                    }
-                    let row = e.key(Key::new(KeyKind::Down)).unwrap();
-                    assert!(row.candidates.iter().any(|s| s == "產"));
-                    let numeric = row
-                        .candidates
-                        .iter()
-                        .position(|s| s == "8.3")
-                        .expect("ETen numeric alternative");
-                    e.pick(numeric).unwrap();
-                    assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "8.3");
-                }
+    let layout = Layout::Standard;
+    for fuzzy in [0, 32] {
+        for standalone in [false, true] {
+            let lex = Arc::new(Lexicon::parse("ㄉㄡˇ 抖 -1\nㄔㄢˇ 產 -1\n").unwrap());
+            let mut e = Engine::with_lexicon(lex, layout);
+            e.set_mixed_input(true);
+            e.set_windows_input_options((1 << 20) | (1 << 23) | (1 << 24) | u32::from(standalone));
+            e.set_fuzzy(fuzzy).unwrap();
+            for ch in "1.3".chars() {
+                e.key(Key::ch(ch, 0)).unwrap();
             }
+            assert_eq!(
+                e.key(Key::new(KeyKind::Enter)).unwrap().commit,
+                "1.3",
+                "fuzzy={fuzzy} standalone={standalone}"
+            );
         }
     }
 }
 
-fn check_decimal_alternatives(e: &mut Engine, layout: Layout) {
-    let ambiguous: &[(&str, &str)] = if layout == Layout::Standard {
-        &[("2.3", "抖"), ("2.4", "豆"), ("5.3", "肘")]
-    } else {
-        &[("8.3", "產")]
-    };
-    for &(keys, word) in ambiguous {
+fn check_decimal_alternatives(e: &mut Engine) {
+    let ambiguous = [("2.3", "抖"), ("2.4", "豆"), ("5.3", "肘")];
+    for (keys, word) in ambiguous {
         let out = type_decimal(e, keys);
         assert_ne!(
             out.preedit, keys,
@@ -237,12 +207,8 @@ fn type_decimal(e: &mut Engine, keys: &str) -> shanjie_core::engine::Output {
         .unwrap()
 }
 
-fn check_standalone_tones(e: &mut Engine, layout: Layout, standalone: bool) {
-    let tones = if layout == Layout::Standard {
-        [('3', "ˇ"), ('4', "ˋ"), ('6', "ˊ"), ('7', "˙")]
-    } else {
-        [('3', "ˇ"), ('4', "ˋ"), ('2', "ˊ"), ('1', "˙")]
-    };
+fn check_standalone_tones(e: &mut Engine, standalone: bool) {
+    let tones = [('3', "ˇ"), ('4', "ˋ"), ('6', "ˊ"), ('7', "˙")];
     for (digit, tone) in tones {
         let expected = if standalone {
             tone.to_string()

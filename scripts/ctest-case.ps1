@@ -5,7 +5,6 @@ param(
     [ValidateSet('windows','shanjie')][string]$Interaction='windows',
     [string]$Scenario,
     [string]$Mode,
-    [int[]]$Keyboards=@(1,2),
     [string]$HarnessPath,
     [string]$PayloadRoot,
     [string]$TestName
@@ -123,7 +122,7 @@ try {
             }
             'submission' {
                 if (!$Mode) { throw 'Submission CTest rows require a mode name.' }
-                & "$PSScriptRoot/verify-submission.ps1" -Architectures $Architecture -Modes $Mode -Keyboards $Keyboards -ResultRoot $resultRoot -HarnessPath $HarnessPath -PayloadRoot $PayloadRoot
+                & "$PSScriptRoot/verify-submission.ps1" -Architectures $Architecture -Modes $Mode -ResultRoot $resultRoot -HarnessPath $HarnessPath -PayloadRoot $PayloadRoot
             }
             'private-tsf' {
                 if (!$Scenario -or !$HarnessPath -or !$PayloadRoot) { throw 'Private TSF test row is missing its case, harness, or payload.' }
@@ -149,7 +148,7 @@ try {
             'ui-verify' { & "$PSScriptRoot/verify-ui.ps1" @uiArguments -SkipCandidateHost -Scenario general -OutputRoot (Join-Path $resultRoot 'ui') }
             'ui-setup' { & "$PSScriptRoot/verify-ui.ps1" @uiArguments -SkipCandidateHost -Scenario setup -OutputRoot (Join-Path $resultRoot 'ui') }
             'ui-startup' { & "$PSScriptRoot/verify-ui.ps1" @uiArguments -SkipCandidateHost -Scenario startup -Phases $Scenario -OutputRoot (Join-Path $resultRoot 'ui') }
-            'ui-disabled' { & "$PSScriptRoot/verify-ui.ps1" @uiArguments -SkipCandidateHost -Scenario disabled -Keyboards $Keyboards -OutputRoot (Join-Path $resultRoot 'ui') }
+            'ui-disabled' { & "$PSScriptRoot/verify-ui.ps1" @uiArguments -SkipCandidateHost -Scenario disabled -OutputRoot (Join-Path $resultRoot 'ui') }
             'package' {
                 if(!$snapshot){throw 'RELEASE packaging requires the sealed snapshot and both architectures test evidence; use package.ps1 for a development candidate.'}
                 & "$PSScriptRoot/package.ps1" -UseExistingBuild -CandidateId $runId -SnapshotHash $snapshot.sha256 -PackagingPermitPath $env:SHANJIE_RELEASE_PACKAGING_PERMIT

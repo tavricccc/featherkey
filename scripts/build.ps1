@@ -150,7 +150,7 @@ rc /nologo /I"$root/ui/Assets" /fo "$objects/setup.res.tmp" "$root/windows/setup
         if(!$DiagnosticTargets){
             # Package-root launcher and build-time installer bundling tool.
             New-Item -ItemType Directory "$root/dist/setup" -Force | Out-Null
-            Copy-Item "$root/windows/target/$target/release/featherkey-setup.exe" "$root/dist/setup/安裝輕羽輸入法.exe" -Force
+            Copy-Item "$root/windows/target/$target/release/featherkey-setup.exe" "$root/dist/setup/安裝輕羽注音.exe" -Force
             Copy-Item "$root/windows/target/$target/release/shanjie-pack.exe" "$root/dist/setup" -Force
         }
     }

@@ -1,6 +1,5 @@
 use crate::{protocol::Snapshot, profile::Document};
 use shanjie_core::ffi::ShanjieKey;
-use std::{collections::HashMap, fs, path::Path};
 /// Visible columns in a top-to-bottom expanded grid.
 pub const GRID_COLUMNS: usize = 3;
 /// Nine items a page, numbered 1–9 on every page, as Microsoft Bopomofo.
@@ -98,7 +97,6 @@ pub fn is_punctuation(k: ShanjieKey) -> bool {
 pub struct IdleKeys {
     /// Key scheme 1, the Windows interaction.
     pub scheme1: bool,
-    pub eten: bool,
     /// `[punctuation] symbols_in_composition`.
     pub idle_symbols: bool,
     /// Raw-key mixing or upstream English: Shift with a letter starts a composition.
@@ -108,13 +106,11 @@ pub struct IdleKeys {
     pub mcbopomofo: bool,
 }
 impl IdleKeys {
-    pub fn from_profile(p: &Document, eten: bool) -> Self {
-        let english = !eten && p.upstream_english();
+    pub fn from_profile(p: &Document) -> Self {
         Self {
             scheme1: p.get("profile", "interaction", "windows") == "windows",
-            eten,
             idle_symbols: p.flag("punctuation", "symbols_in_composition", false),
-            letters: p.raw_key_mixing() || english,
+            letters: p.raw_key_mixing() || p.upstream_english(),
             half_mask: p.half_punct_mask(),
             windows_full_punct_mask: p.windows_full_punct_mask(),
             mcbopomofo: p.get("punctuation", "style", "apple") == "mcbopomofo",
@@ -131,8 +127,7 @@ impl IdleKeys {
             return false;
         }
         match k.modifiers {
-            0 if self.eten && "56".contains(ch) => !self.letters,
-            0 => self.scheme1 && !self.idle_symbols && if self.eten { "[]\\" } else { "=[]\\'" }.contains(ch),
+            0 => self.scheme1 && !self.idle_symbols && "=[]\\'".contains(ch),
             1 if ch.is_ascii_lowercase() => !self.letters,
             1 if self.scheme1 => !self.idle_symbols,
             // Scheme 0 types the other Shift symbols as Chinese punctuation, or half-width when their bit is set.
@@ -402,239 +397,6 @@ impl Associated {
             _ => {}
         }
         self.view()
-    }
-}
-#[derive(Clone)]
-struct Entry {
-    keys: String,
-    score: f64,
-}
-#[derive(Clone, Default)]
-pub struct Pinyin {
-    index: std::sync::Arc<HashMap<String, Entry>>,
-    pub pending: String,
-    base: Snapshot,
-}
-impl Pinyin {
-    pub fn load(data: &Path, taiwan: bool) -> std::io::Result<Self> {
-        let mut out = Self::default();
-        let mut spellings = HashMap::new();
-        for line in fs::read_to_string(data.join("pinyin-map.tsv"))?.lines() {
-            let f: Vec<_> = line.split_whitespace().collect();
-            if f.len() != 3 {
-                continue;
-            }
-            let mut roman = f[if taiwan { 2 } else { 1 }].to_owned();
-            if !taiwan && (f[0].starts_with("ㄋㄩ") || f[0].starts_with("ㄌㄩ")) {
-                roman = format!("{}v{}", &roman[..1], &roman[2..]);
-            }
-            spellings.insert(f[0].to_owned(), roman);
-        }
-        let symbols: Vec<_> =
-            "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ"
-                .chars()
-                .collect();
-        let keys = b"1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/-";
-        for file in ["mcbpmf-data.txt", "overlay-add.tsv", "sandhi-add.tsv"] {
-            for line in fs::read_to_string(data.join(file))?.lines() {
-                if line.starts_with(['#', '_']) {
-                    continue;
-                }
-                let f: Vec<_> = line.split_whitespace().collect();
-                if f.len() < 3 {
-                    continue;
-                }
-                let Ok(score) = f[2].parse::<f64>() else {
-                    continue;
-                };
-                let mut plain = String::new();
-                let mut toned = String::new();
-                let mut sequence = String::new();
-                let mut valid = true;
-                for part in f[0].split('-') {
-                    let mut tone = 1;
-                    let sound: String = part
-                        .chars()
-                        .filter(|c| {
-                            if let Some(i) = "ˊˇˋ˙".chars().position(|m| m == *c) {
-                                tone = i + 2;
-                                false
-                            } else {
-                                true
-                            }
-                        })
-                        .collect();
-                    let Some(spelling) = spellings.get(&sound) else {
-                        valid = false;
-                        break;
-                    };
-                    plain += spelling;
-                    toned += &format!("{spelling}{tone}");
-                    for symbol in sound.chars() {
-                        let Some(i) = symbols.iter().position(|c| *c == symbol) else {
-                            valid = false;
-                            break;
-                        };
-                        sequence.push(keys[i] as char);
-                    }
-                    sequence.push([' ', '6', '3', '4', '7'][tone - 1]);
-                }
-                if valid {
-                    for roman in [plain.clone(), toned.clone()] {
-                        out.add(roman, &sequence, score);
-                    }
-                    if !taiwan {
-                        out.add(
-                            plain.replace("nve", "nue").replace("lve", "lue"),
-                            &sequence,
-                            score,
-                        );
-                        out.add(
-                            toned.replace("nve", "nue").replace("lve", "lue"),
-                            &sequence,
-                            score,
-                        );
-                    }
-                }
-            }
-        }
-        Ok(out)
-    }
-    fn add(&mut self, roman: String, keys: &str, score: f64) {
-        if !self.index.get(&roman).is_some_and(|e| e.score >= score) {
-            std::sync::Arc::make_mut(&mut self.index).insert(
-                roman,
-                Entry {
-                    keys: keys.into(),
-                    score,
-                },
-            );
-        }
-    }
-    pub fn enabled(&self) -> bool {
-        !self.index.is_empty()
-    }
-    pub fn clear(&mut self) {
-        self.pending.clear();
-        self.base = Snapshot::default();
-    }
-    pub fn handles(&self, k: ShanjieKey) -> bool {
-        self.enabled()
-            && k.modifiers & 30 == 0
-            && (!self.pending.is_empty()
-                || (k.kind == 1 && (97..=122).contains(&k.ch) && k.modifiers == 0))
-    }
-    fn preview(&self) -> Snapshot {
-        let mut s = self.base.clone();
-        s.handled = true;
-        s.commit.clear();
-        s.candidates.clear();
-        s.selected = None;
-        let units: Vec<u16> = s.preedit.encode_utf16().collect();
-        let (left, right) = units.split_at(s.cursor as usize);
-        s.preedit = format!(
-            "{}{}{}",
-            String::from_utf16(left).unwrap(),
-            self.pending,
-            String::from_utf16(right).unwrap()
-        );
-        s.cursor += self.pending.len() as u32;
-        s
-    }
-    fn convert(&mut self, e: &mut impl Core, ascii: bool) -> Option<Snapshot> {
-        let roman = self.pending.replace(' ', "");
-        if roman.is_empty() {
-            self.pending.clear();
-            return Some(self.base.clone());
-        }
-        let mut plans = vec![(f64::NEG_INFINITY, String::new()); roman.len() + 1];
-        plans[0].0 = 0.0;
-        for end in 1..=roman.len() {
-            for start in 0..end {
-                if let Some(entry) = self.index.get(&roman[start..end]) {
-                    let score = plans[start].0 + entry.score - 0.5;
-                    if score > plans[end].0 {
-                        plans[end] = (score, format!("{}{}", plans[start].1, entry.keys));
-                    }
-                }
-            }
-        }
-        if plans.last()?.1.is_empty() {
-            if !ascii {
-                return Some(self.preview());
-            }
-            let mut s = e.reset(false)?;
-            s.commit += &self.pending;
-            s.handled = true;
-            self.clear();
-            return Some(s);
-        }
-        let mut committed = String::new();
-        let mut s = Snapshot::default();
-        for ch in plans.last()?.1.bytes() {
-            s = e.key(ShanjieKey {
-                kind: if ch == b' ' { 2 } else { 1 },
-                ch: ch as u32,
-                modifiers: 0,
-            })?;
-            committed += &s.commit;
-        }
-        s.commit = committed;
-        self.pending.clear();
-        self.base = s.clone();
-        Some(s)
-    }
-    pub fn key(
-        &mut self,
-        k: ShanjieKey,
-        e: &mut impl Core,
-        current: Snapshot,
-        ascii: bool,
-        space: bool,
-    ) -> Option<Snapshot> {
-        if self.pending.is_empty() {
-            self.base = current;
-            self.base.commit.clear();
-            if !self.base.candidates.is_empty() {
-                self.base = e.key(ShanjieKey {
-                    kind: 6,
-                    ch: 0,
-                    modifiers: 0,
-                })?;
-            }
-        }
-        if k.kind == 1 && (97..=122).contains(&k.ch) && k.modifiers == 0 {
-            if self.pending.len() < 64 {
-                self.pending.push(k.ch as u8 as char);
-            }
-            return Some(self.preview());
-        }
-        if k.kind == 1 && (49..=53).contains(&k.ch) && k.modifiers == 0 {
-            self.pending.push(k.ch as u8 as char);
-            return self.convert(e, ascii);
-        }
-        if k.kind == 4 {
-            self.pending.pop();
-            return Some(self.preview());
-        }
-        if k.kind == 6 {
-            self.pending.clear();
-            let mut s = self.base.clone();
-            s.handled = true;
-            return Some(s);
-        }
-        if k.kind == 2 && !space && !self.pending.ends_with(' ') {
-            self.pending.push(' ');
-            return Some(self.preview());
-        }
-        let s = self.convert(e, ascii)?;
-        if !self.pending.is_empty() || k.kind == 2 {
-            return Some(s);
-        }
-        let committed = s.commit;
-        let mut s = e.key(k)?;
-        s.commit = committed + &s.commit;
-        Some(s)
     }
 }
 

@@ -19,76 +19,78 @@ fn school_word_boost_reaches_windows_models_without_changing_general_phrases() {
     let data = test_data_root();
     let rows = std::fs::read_to_string(data.join("word-boost.tsv")).unwrap();
     let schools = school_readings(&rows);
-    for layout in [Layout::Standard, Layout::Eten] {
-        for profile in [Profile::Chat, Profile::Formal] {
-            // The ordinary constructor gives the evaluation-only off switch its own capped lexicon;
-            // production sessions intentionally share their immutable default-on cached state.
-            let packs = data.join("packs");
-            let mut off = Engine::new_with_packs(&data, layout, Some((&packs, 29))).unwrap();
-            let mut on = Engine::new_with_personal(&data, layout, None, 29).unwrap();
-            for engine in [&mut off, &mut on] {
-                engine
-                    .load_lm(&data.join("models/builtin/bigram.sjlm"))
-                    .unwrap();
-                engine
-                    .load_tinylm(&data.join("models/builtin/tinylm.sjtl"))
-                    .unwrap();
-                engine
-                    .load_colloquial(&data.join("models/builtin/colloquial.sjlm"))
-                    .unwrap();
-                engine.set_profile(profile).unwrap();
-                engine.set_prediction(false).unwrap();
-                engine.set_english(false).unwrap();
+    let layout = Layout::Standard;
+    for profile in [Profile::Chat, Profile::Formal] {
+        // The ordinary constructor gives the evaluation-only off switch its own capped lexicon;
+        // production sessions intentionally share their immutable default-on cached state.
+        let packs = data.join("packs");
+        let mut off = Engine::new_with_packs(&data, layout, Some((&packs, 29))).unwrap();
+        let mut on = Engine::new_with_personal(&data, layout, None, 29).unwrap();
+        for engine in [&mut off, &mut on] {
+            engine
+                .load_lm(&data.join("models/builtin/bigram.sjlm"))
+                .unwrap();
+            engine
+                .load_tinylm(&data.join("models/builtin/tinylm.sjtl"))
+                .unwrap();
+            engine
+                .load_colloquial(&data.join("models/builtin/colloquial.sjlm"))
+                .unwrap();
+            engine.set_profile(profile).unwrap();
+            engine.set_prediction(false).unwrap();
+            engine.set_english(false).unwrap();
+        }
+        off.set_word_boost(false, shanjie_core::lm::WORD_BOOST);
+        assert!(on.word_boost_loaded());
+        assert!(on.word_boost_tag().starts_with("+wb:"));
+        assert!(off.word_boost_tag().is_empty());
+        let decode = |engine: &mut Engine, reading: &str| {
+            engine.reset(ResetMode::Discard);
+            for syllable in reading.split(' ') {
+                let mut toned = false;
+                for symbol in syllable.chars() {
+                    let key = if let Some(tone) = layout.key_of_tone(symbol) {
+                        toned = true;
+                        tone
+                    } else {
+                        layout.key_of_symbol(symbol).unwrap()
+                    };
+                    engine.key(Key::ch(key, 0)).unwrap();
+                }
+                if !toned {
+                    engine.key(Key::new(KeyKind::Space)).unwrap();
+                }
             }
-            off.set_word_boost(false, shanjie_core::lm::WORD_BOOST);
-            assert!(on.word_boost_loaded());
-            assert!(on.word_boost_tag().starts_with("+wb:"));
-            assert!(off.word_boost_tag().is_empty());
-            let decode = |engine: &mut Engine, reading: &str| {
-                engine.reset(ResetMode::Discard);
-                for syllable in reading.split(' ') {
-                    let mut toned = false;
-                    for symbol in syllable.chars() {
-                        let key = if let Some(tone) = layout.key_of_tone(symbol) {
-                            toned = true;
-                            tone
-                        } else {
-                            layout.key_of_symbol(symbol).unwrap()
-                        };
-                        engine.key(Key::ch(key, 0)).unwrap();
-                    }
-                    if !toned {
-                        engine.key(Key::new(KeyKind::Space)).unwrap();
-                    }
-                }
-                if let Some(job) = engine.take_rerank_job() {
-                    engine.apply_rerank(job.run()).unwrap();
-                }
-                engine.key(Key::new(KeyKind::Enter)).unwrap().commit
-            };
-            for rerank in [false, true] {
-                off.set_rerank(rerank).unwrap();
-                on.set_rerank(rerank).unwrap();
-                let (mut before, mut after) = (0, 0);
-                for &(word, reading) in &schools {
-                    let a = decode(&mut off, reading);
-                    let b = decode(&mut on, reading);
-                    before += usize::from(a == word);
-                    after += usize::from(b == word);
-                    assert!(
-                        a != word || b == word,
-                        "school regression: {word}, {a} -> {b}"
-                    );
-                }
-                assert!(after >= before);
-                println!("WORD_BOOST layout={} profile={profile:?} rerank={rerank} top1={before}->{after}/{}", if layout == Layout::Eten {"eten"} else {"standard"}, schools.len());
-                for reading in GENERAL_READINGS {
-                    assert_eq!(
-                        decode(&mut off, reading),
-                        decode(&mut on, reading),
-                        "general phrase changed: {reading}"
-                    );
-                }
+            if let Some(job) = engine.take_rerank_job() {
+                engine.apply_rerank(job.run()).unwrap();
+            }
+            engine.key(Key::new(KeyKind::Enter)).unwrap().commit
+        };
+        for rerank in [false, true] {
+            off.set_rerank(rerank).unwrap();
+            on.set_rerank(rerank).unwrap();
+            let (mut before, mut after) = (0, 0);
+            for &(word, reading) in &schools {
+                let a = decode(&mut off, reading);
+                let b = decode(&mut on, reading);
+                before += usize::from(a == word);
+                after += usize::from(b == word);
+                assert!(
+                    a != word || b == word,
+                    "school regression: {word}, {a} -> {b}"
+                );
+            }
+            assert!(after >= before);
+            println!(
+                "WORD_BOOST profile={profile:?} rerank={rerank} top1={before}->{after}/{}",
+                schools.len()
+            );
+            for reading in GENERAL_READINGS {
+                assert_eq!(
+                    decode(&mut off, reading),
+                    decode(&mut on, reading),
+                    "general phrase changed: {reading}"
+                );
             }
         }
     }
@@ -216,38 +218,43 @@ fn expanded_names_are_available_at_their_readings() {
             "{word}"
         );
     }
-    for layout in [Layout::Standard, Layout::Eten] {
-        for profile in [Profile::Chat, Profile::Formal] {
-            let mut engine = Engine::new_with_personal(&test_data_root(), layout, None, 0).unwrap();
-            engine
-                .load_lm(&test_data_root().join("models/builtin/bigram.sjlm"))
+    let layout = Layout::Standard;
+    for profile in [Profile::Chat, Profile::Formal] {
+        let mut engine = Engine::new_with_personal(&test_data_root(), layout, None, 0).unwrap();
+        engine
+            .load_lm(&test_data_root().join("models/builtin/bigram.sjlm"))
+            .unwrap();
+        engine.set_profile(profile).unwrap();
+        engine.set_prediction(false).unwrap();
+        let mut decoded = String::new();
+        for symbol in "ㄧˋㄉㄚˋ".chars() {
+            let key = layout
+                .key_of_tone(symbol)
+                .or_else(|| layout.key_of_symbol(symbol))
                 .unwrap();
-            engine.set_profile(profile).unwrap();
-            engine.set_prediction(false).unwrap();
-            let mut decoded = String::new();
-            for symbol in "ㄧˋㄉㄚˋ".chars() {
-                let key = layout
-                    .key_of_tone(symbol)
-                    .or_else(|| layout.key_of_symbol(symbol))
-                    .unwrap();
-                decoded = engine.key(Key::ch(key, 0)).unwrap().preedit;
-            }
-            let row = engine.key(Key::new(KeyKind::Down)).unwrap();
-            assert!(row.candidates.iter().any(|word| word == "藝大"), "school abbreviation must be selectable: eten={} formal={} text={} cursor={} candidates={:?}", layout == Layout::Eten, profile == Profile::Formal, row.preedit, row.cursor_utf16, row.candidates);
-            let choice = row
-                .candidates
-                .iter()
-                .position(|word| word == "藝大")
-                .unwrap();
-            assert_eq!(engine.pick(choice).unwrap().unwrap().preedit, "藝大");
-            println!(
-                "school-list eten={} formal={} decoded={} candidate_first={} picked=藝大",
-                layout == Layout::Eten,
-                profile == Profile::Formal,
-                decoded,
-                row.candidates[0]
-            );
+            decoded = engine.key(Key::ch(key, 0)).unwrap().preedit;
         }
+        let row = engine.key(Key::new(KeyKind::Down)).unwrap();
+        assert!(
+            row.candidates.iter().any(|word| word == "藝大"),
+            "school abbreviation must be selectable: formal={} text={} cursor={} candidates={:?}",
+            profile == Profile::Formal,
+            row.preedit,
+            row.cursor_utf16,
+            row.candidates
+        );
+        let choice = row
+            .candidates
+            .iter()
+            .position(|word| word == "藝大")
+            .unwrap();
+        assert_eq!(engine.pick(choice).unwrap().unwrap().preedit, "藝大");
+        println!(
+            "school-list formal={} decoded={} candidate_first={} picked=藝大",
+            profile == Profile::Formal,
+            decoded,
+            row.candidates[0]
+        );
     }
 }
 

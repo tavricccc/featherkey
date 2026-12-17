@@ -50,7 +50,7 @@ pub fn definition(remove: &[PathBuf], empty: &[PathBuf]) -> Result<String> {
     let arguments = escape(&command(remove, empty)?);
     Ok(format!(
         r#"<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Author>輕羽輸入法</Author><Description>刪除輕羽輸入法更新或解除安裝時仍在使用中的檔案，完成後自動移除這個排程。</Description><URI>{PATH}</URI></RegistrationInfo>
+  <RegistrationInfo><Author>輕羽注音</Author><Description>刪除輕羽注音更新或解除安裝時仍在使用中的檔案，完成後自動移除這個排程。</Description><URI>{PATH}</URI></RegistrationInfo>
   <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
   <Principals><Principal id="System"><UserId>{SYSTEM}</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings>

@@ -378,7 +378,6 @@ pub(super) mod tests {
             learning_unavailable: false,
             can_edit_profile: true,
             can_open_settings: true,
-            installed_keyboards: 3,
         };
         let entries = build_menu_spec(&doc, &inp);
         assert!(entries
@@ -413,10 +412,13 @@ pub(super) mod tests {
                 );
             }
         }
-        let keyboard = recorded
+        let output = recorded
             .iter()
-            .position(|(_, _, t)| t == "鍵盤配置")
+            .position(|(_, _, t)| t == "輸出模式")
             .unwrap();
-        assert_eq!(recorded[keyboard + 1].0, MenuCmd::Keyboard(0).id());
+        assert_eq!(
+            recorded[output + 1].0,
+            MenuCmd::Output(shanjie_shell::profile::TextOutput::Default).id()
+        );
     }
 }

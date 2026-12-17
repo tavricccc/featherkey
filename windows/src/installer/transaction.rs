@@ -1,5 +1,7 @@
 //! Checkpoint every install effect before touching registration or launch paths.
 use super::*;
+#[path = "rollback.rs"]
+mod rollback;
 use crate::registry_snapshot::{self, Location, Saved};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,8 +85,8 @@ struct FileState {
 pub struct Checkpoint {
     registry: Vec<Saved>,
     files: Vec<FileState>,
-    /// Shanjie's keyboards in the user's input list (the list itself is in `registry`).
-    languages: u32,
+    /// Featherkey's profile GUIDs in the user's input list (the list itself is in `registry`).
+    languages: Vec<String>,
     /// Task Scheduler XML of the logon task, absent in checkpoints written before it existed.
     #[serde(default)]
     task: Option<String>,
@@ -97,8 +99,7 @@ pub struct Native<'a> {
     pub package: &'a Path,
     pub binaries: &'a Path,
     pub version: &'a str,
-    pub keyboards: u32,
-    pub listed: u32,
+    pub list_standard: bool,
     pub backup: &'a Path,
     pub previous: Option<Checkpoint>,
 }
@@ -230,7 +231,7 @@ impl Effects for Native<'_> {
         let checkpoint = Checkpoint {
             registry,
             files: save_files(self.target)?,
-            languages: language_list::mask(&language_list::read()?),
+            languages: language_list::our_profiles(&language_list::read()?),
             task: logon_task::read()?,
             update_task: update_task::read()?,
         };
@@ -253,14 +254,9 @@ impl Effects for Native<'_> {
             Phase::Register64 | Phase::Register32 => {
                 let arch = if phase == Phase::Register64 { "x64" } else { "x86" };
                 // The checkpoint precedes the attempt, including partial regsvr failure.
-                regsvr_selected(
-                    &self.binaries.join(arch).join("Featherkey.dll"),
-                    arch,
-                    false,
-                    self.keyboards,
-                )?;
+                regsvr(&self.binaries.join(arch).join("Featherkey.dll"), arch, false)?;
             }
-            Phase::Profiles => set_listed(self.listed)?,
+            Phase::Profiles => set_listed(self.list_standard)?,
             Phase::LaunchPaths => {
                 atomic_file(
                     &self.target.join("ui-path.txt"),
@@ -275,7 +271,6 @@ impl Effects for Native<'_> {
                 }
                 let installed = crate::installation::Installed {
                     version: self.version.into(),
-                    keyboards: Some(self.keyboards),
                 };
                 atomic_file(
                     &self.target.join("installed.json"),
@@ -295,29 +290,34 @@ impl Effects for Native<'_> {
                 unsafe { remove_run_entry()? };
             }
             Phase::Validate => {
-                let listed = language_list::mask(&language_list::read()?);
-                let registered64 = crate::installation::registered(KEY_WOW64_64KEY)?;
-                let registered32 = crate::installation::registered(KEY_WOW64_32KEY)?;
+                let listed = language_list::our_profiles(&language_list::read()?);
+                let registered64 = crate::installation::registered_profiles(KEY_WOW64_64KEY)?;
+                let registered32 = crate::installation::registered_profiles(KEY_WOW64_32KEY)?;
                 atomic_file(
                     &self.backup.join("validation.json"),
                     &serde_json::to_vec_pretty(
-                        &serde_json::json!({"expected_keyboards":self.keyboards,"expected_listed":self.listed,"registered64":registered64,"registered32":registered32,"listed_keyboards":listed,"dll64":registry_dll(KEY_WOW64_64KEY)?,"dll32":registry_dll(KEY_WOW64_32KEY)?}),
+                        &serde_json::json!({"expected_listed":self.list_standard,"registered64":registered64,"registered32":registered32,"listed":listed,"dll64":registry_dll(KEY_WOW64_64KEY)?,"dll32":registry_dll(KEY_WOW64_32KEY)?}),
                     )?,
                 )?;
                 for (arch, view) in [("x64", KEY_WOW64_64KEY), ("x86", KEY_WOW64_32KEY)] {
                     let dll = self.binaries.join(arch).join("Featherkey.dll");
                     if registry_dll(view)?.as_ref() != Some(&dll)
-                        || crate::installation::registered(view)? != self.keyboards
+                        || !crate::installation::registered_only_standard(view)?
                         || digest(&dll)? != digest(&self.package.join(arch).join("Featherkey.dll"))?
                     {
                         return Err(format!("{arch} 安裝註冊校驗失敗。").into());
                     }
                 }
-                if listed != self.listed {
-                    return Err(format!("Windows 輸入法清單校驗失敗：預期輕羽輸入法配置 {}，實際 {listed}。",self.listed).into());
+                let expected: Vec<String> = if self.list_standard {
+                    vec![crate::installation::STANDARD.to_owned()]
+                } else {
+                    Vec::new()
+                };
+                if listed != expected {
+                    return Err(format!("Windows 輸入法清單校驗失敗：預期 {:?}，實際 {:?}。", expected, listed).into());
                 }
                 let state = crate::installation::load(self.target)?.ok_or("安裝配置尚未保存。")?;
-                if state.version != self.version || state.keyboards != Some(self.keyboards) {
+                if state.version != self.version {
                     return Err("安裝配置校驗失敗。".into());
                 }
                 for (name, expected) in [
@@ -385,29 +385,15 @@ impl Effects for Native<'_> {
         Ok(())
     }
     fn restore(&mut self, checkpoint: &Checkpoint) -> Result<()> {
-        let mut failures = Vec::new();
         journal::event(self.backup, "Rollback", "started", "")?;
-        // Take out what this install added while its TIPs are still registered: a language added
-        // only for Shanjie goes with them.
-        let added = language_list::mask(&language_list::read().unwrap_or_default()) & !checkpoint.languages;
-        if let Err(error) = profiles_selected(added, true) {
-            failures.push(format!("移除新加入的輸入法：{error}"));
-        }
-        // Restore available machine profiles before notifying the language service.
-        for saved in &checkpoint.registry[..6] {
-            if let Err(error) = registry_snapshot::restore(saved) {
-                failures.push(format!("{}：{error}", saved.location.path));
-            }
-        }
-        if let Err(error) = profiles_selected(checkpoint.languages, false) {
-            failures.push(format!("原清單通知：{error}"));
-        }
-        // Preserve exact registry metadata, the input list included, after the notification.
-        for saved in &checkpoint.registry[6..] {
-            if let Err(error) = registry_snapshot::restore(saved) {
-                failures.push(format!("{}：{error}", saved.location.path));
-            }
-        }
+        let (mut failures, exact) = rollback::entries(
+            checkpoint.languages.is_empty(),
+            || rollback::all(&checkpoint.registry[..rollback::LIST], rollback::keeping_added),
+            || language_list::restore(&checkpoint.languages, &mut || Ok(language_list::our_profiles(&language_list::read()?)), &mut install_tips),
+        );
+        // Exact metadata comes last, after the list notification.
+        let from = if exact { 0 } else { rollback::LIST + 1 };
+        failures.extend(rollback::all(&checkpoint.registry[from..], registry_snapshot::restore));
         if let Err(error) = logon_task::restore(checkpoint.task.as_deref()) {
             failures.push(format!("登入啟動排程：{error}"));
         }
@@ -420,7 +406,7 @@ impl Effects for Native<'_> {
             }
         }
         match language_list::read() {
-            Ok(actual) if language_list::mask(&actual) == checkpoint.languages => {}
+            Ok(actual) if language_list::our_profiles(&actual) == checkpoint.languages => {}
             Ok(_) => failures.push("回復後 Windows 輸入法清單仍與安裝前不同。".into()),
             Err(error) => failures.push(format!("回復後輸入法清單校驗：{error}")),
         }
@@ -473,7 +459,6 @@ mod tests {
         manager: Option<String>,
         apps: Option<String>,
         run: Option<String>,
-        choice: Option<u32>,
     }
     #[derive(Clone, Copy, PartialEq)]
     enum Fault {
@@ -486,7 +471,6 @@ mod tests {
         state: State,
         fail: Option<Fault>,
         restore_fails: bool,
-        mask: u32,
         errors: Vec<String>,
     }
     impl Effects for Fake {
@@ -502,7 +486,7 @@ mod tests {
                     if self.fail == Some(Fault::Com(arch)) {
                         return Err("injected after COM write".into());
                     }
-                    self.state.profiles[arch] = self.mask;
+                    self.state.profiles[arch] = 1;
                     if self.fail == Some(Fault::Profile(arch)) {
                         return Err("injected during profile registration".into());
                     }
@@ -515,14 +499,11 @@ mod tests {
                 }
                 Phase::Profiles => {
                     self.state.listed.retain(|s| s != "standard" && s != "eten");
-                    self.state
-                        .listed
-                        .push(if self.mask == 1 { "standard" } else { "eten" }.into());
+                    self.state.listed.push("standard".into());
                 }
                 Phase::LaunchPaths => {
                     self.state.ui = Some("new ui".into());
                     self.state.manager = Some("new manager".into());
-                    self.state.choice = Some(self.mask);
                 }
                 Phase::AppEntry => self.state.apps = Some("new app".into()),
                 Phase::Login => self.state.run = Some("new core".into()),
@@ -568,7 +549,6 @@ mod tests {
                     }
                     list
                 },
-                choice: previous.filter(|mask| *mask != 3),
                 ui: previous.map(|_| "old ui".into()),
                 manager: previous.map(|_| "old manager".into()),
                 apps: previous.map(|_| "old app".into()),
@@ -582,46 +562,32 @@ mod tests {
                     faults.push(Fault::Category(arch, category));
                 }
             }
-            for mask in [1, 2] {
-                for fault in &faults {
-                    let mut fake = Fake {
-                        state: old.clone(),
-                        fail: Some(*fault),
-                        restore_fails: false,
-                        mask,
-                        errors: Vec::new(),
-                    };
-                    assert!(execute(&mut fake).is_err());
-                    assert_eq!(fake.state, old);
-                    assert_eq!(fake.errors.len(), 1);
-                    assert!(fake.errors[0].contains("injected"));
-                }
+            for fault in faults {
+                let mut fake = Fake {
+                    state: old.clone(),
+                    fail: Some(fault),
+                    restore_fails: false,
+                    errors: Vec::new(),
+                };
+                assert!(execute(&mut fake).is_err());
+                assert_eq!(fake.state, old);
+                assert_eq!(fake.errors.len(), 1);
+                assert!(fake.errors[0].contains("injected"));
             }
         }
     }
     #[test]
     fn successful_install_changes_only_requested_membership_and_launchers() {
-        for mask in [1, 2] {
-            let mut fake = Fake {
-                state: State {
-                    listed: vec![
-                        "other one".into(),
-                        "other two".into(),
-                        "standard".into(),
-                        "eten".into(),
-                    ],
-                    ..Default::default()
-                },
-                fail: None,
-                restore_fails: false,
-                mask,
-                errors: Vec::new(),
-            };
-            execute(&mut fake).unwrap();
-            assert_eq!(fake.state.profiles, [mask; 2]);
-            assert_eq!(&fake.state.listed[..2], &["other one", "other two"]);
-            assert_eq!(fake.state.choice, Some(mask));
-        }
+        let listed = ["other one", "other two", "standard", "eten"].map(String::from).to_vec();
+        let mut fake = Fake {
+            state: State { listed, ..Default::default() },
+            fail: None,
+            restore_fails: false,
+            errors: Vec::new(),
+        };
+        execute(&mut fake).unwrap();
+        assert_eq!(fake.state.profiles, [1; 2]);
+        assert_eq!(fake.state.listed, ["other one", "other two", "standard"]);
     }
     #[test]
     fn failed_rollback_reports_incomplete_state_instead_of_success() {
@@ -629,7 +595,6 @@ mod tests {
             state: State::default(),
             fail: Some(Fault::Com(0)),
             restore_fails: true,
-            mask: 1,
             errors: Vec::new(),
         };
         let error = execute(&mut fake).unwrap_err().to_string();

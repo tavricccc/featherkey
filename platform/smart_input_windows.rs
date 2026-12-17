@@ -22,7 +22,6 @@ mod windows_smart_tests {
     include!("smart_input/test_mixing.rs");
     include!("smart_input/test_writing.rs");
     include!("smart_input/test_custom_writing.rs");
-    include!("smart_input/test_shuangpin.rs");
 }
 
 // The selection-learning overlay also patches the public key boundary here.

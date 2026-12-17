@@ -8,7 +8,7 @@ namespace Shanjie_UI.Verification;
 internal static partial class QuickSetupVerifier
 {
     static void Check(bool condition, string what) { if (!condition) throw new InvalidDataException("Quick Setup: " + what); }
-    const string Tuned = "[profile]\nschema=9\ninteraction=windows\n[engine]\nranking=formal\nmodel_id=builtin\nacg_pack=0\nchat_apps=line.exe\nfuzzy_zh_z=1\n[input]\nlearning=0\nkeyboard=0\ndictionary=my-words.tsv\ncontext=0\nmixed_input=0\nupstream_english=1\n[candidates]\nlayout=horizontal\nreading_panel=0\n[shortcuts]\nshift_toggle=0\n[appearance]\ntheme=2\nfont_size=22\nglass_tint=70\n";
+    const string Tuned = "[profile]\nschema=9\ninteraction=windows\n[engine]\nranking=formal\nmodel_id=builtin\nacg_pack=0\nchat_apps=line.exe\nfuzzy_zh_z=1\n[input]\nlearning=0\ndictionary=my-words.tsv\ncontext=0\nmixed_input=0\nupstream_english=1\n[candidates]\nlayout=horizontal\nreading_panel=0\n[shortcuts]\nshift_toggle=0\n[appearance]\ntheme=2\nfont_size=22\nglass_tint=70\n";
 
     /// One process per phase, like reopening the settings app: the first open is due, and so is the first one after the
     /// flow was made anew. The flow phase runs every check below.
@@ -161,14 +161,14 @@ internal static partial class QuickSetupVerifier
         Check(QuickSetupGate.Seen, "opening did not write the marker");
         Check(view.StepForVerification == "welcome" && view.NextTextForVerification == "使用預設設定" && view.CustomizeOfferedForVerification && view.CustomizeTextForVerification == "自訂", "it should open on the express welcome");
         Check(view.SkipTextForVerification.Contains("保留"), "an upgrader should be offered keeping");
-        Check(view.StepsForVerification.SequenceEqual(new[] { "welcome", "sentence", "mixing", "learn", "local", "keyboard", "template", "mix", "shift", "spacing", "punctuation", "simplified",
+        Check(view.StepsForVerification.SequenceEqual(new[] { "welcome", "sentence", "mixing", "learn", "local", "template", "mix", "shift", "spacing", "punctuation", "simplified",
             "learning", "panel", "layout", "associations", "fuzzy", "packs", "theme", "accent", "font-size", "glass", "finish" }), "the screens of the full way");
         view.CustomizeForVerification(); await Task.Delay(60);
         Check(view.StepForVerification == "sentence" && !view.CustomizeOfferedForVerification, "Customize should enter the chapter flow");
         view.KeyForVerification(VirtualKey.Escape); await Task.Delay(60);
         Check(view.StepForVerification == "welcome", "Esc should go back");
         view.ShortWayForVerification(true); view.CustomizeForVerification(); await Task.Delay(60);
-        Check(view.StepForVerification == "keyboard" && !view.StepsForVerification.Contains("panel"), "the short way should start with the first question and ask fewer");
+        Check(view.StepForVerification == "template" && !view.StepsForVerification.Contains("panel"), "the short way should start with the first question and ask fewer");
         // Trying an answer puts it in charge; leaving puts the file back byte for byte.
         view.SelectForVerification("shift", 0); view.TryForVerification();
         Check(ProfileStore.Load().Flag("shortcuts", "shift_toggle", false) && SetupTrial.Pending, "the try box did not use the answer");
@@ -227,20 +227,18 @@ internal static partial class QuickSetupVerifier
     {
         (string, DemoScript)[] scripts = [
             ("template", QuickSetupDemos.Template(false)), ("template", QuickSetupDemos.Template(true)), ("keep", QuickSetupDemos.Keep()),
-            ("mix", QuickSetupDemos.MixAutomatic()), ("mix", QuickSetupDemos.MixRawKeys()), ("mix", QuickSetupDemos.Unchanged("維持")), ("mix", QuickSetupDemos.MixShuangpin(true)), ("mix", QuickSetupDemos.MixShuangpin(false)),
+            ("mix", QuickSetupDemos.MixAutomatic()), ("mix", QuickSetupDemos.MixRawKeys()), ("mix", QuickSetupDemos.Unchanged("維持")),
             ("shift", QuickSetupDemos.Shift(true)), ("shift", QuickSetupDemos.Shift(false)),
-            ("sentence", QuickSetupDemos.WholeSentence(KeyFace.Standard)), ("mixing", QuickSetupDemos.Mixing(KeyFace.Eten)), ("sentence", QuickSetupDemos.WholeSentence(null)),
-            .. new[] { 0, 1, 2, 3, 4, 5, 6 }.Select(k => ("keyboard", QuickSetupDemos.Keyboard(k, KeyFace.Standard, 0))), ("keyboard", QuickSetupDemos.Keyboard(5, KeyFace.Latin, 1)),
-            ("pinyin-space", QuickSetupDemos.PinyinSpace(true)), ("pinyin-space", QuickSetupDemos.PinyinSpace(false)),
+            ("sentence", QuickSetupDemos.WholeSentence(KeyFace.Standard)), ("mixing", QuickSetupDemos.Mixing(KeyFace.Standard)), ("sentence", QuickSetupDemos.WholeSentence(null)),
             ("learning", QuickSetupDemos.Learning(true)), ("learning", QuickSetupDemos.Learning(false)),
             ("panel", QuickSetupDemos.Panel(true, true)), ("panel", QuickSetupDemos.Panel(true, false)), ("panel", QuickSetupDemos.Panel(false, true)),
             .. new[] { 0, 1, 2 }.Select(side => ("shift-side", QuickSetupDemos.ShiftSide(side))),
             .. new[] { (true, true), (true, false), (false, true), (false, false) }.SelectMany(b => new[] {
                 ("spacing", QuickSetupDemos.Spacing(b.Item1, b.Item2)), ("punctuation", QuickSetupDemos.Punctuation(b.Item1, b.Item2)), ("simplified", QuickSetupDemos.Output(b.Item1)),
                 ("associations", QuickSetupDemos.Associations(b.Item1, b.Item2, false)), ("learning", QuickSetupDemos.Learning(b.Item1, b.Item2)),
-                ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2, 0)), ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2, 5)), ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2, 6)) }),
-            .. Enum.GetValues<FuzzyChoice>().SelectMany(f => new[] { ("fuzzy", QuickSetupDemos.Fuzzy(f, false)), ("fuzzy", QuickSetupDemos.Fuzzy(f, true)) }),
-            .. new[] { 0, 5, 6 }.SelectMany(k => new[] { ("packs", QuickSetupDemos.WordPack(true, k)), ("packs", QuickSetupDemos.WordPack(false, k)) })];
+                ("layout", QuickSetupDemos.Layout(b.Item1, b.Item2)) }),
+            .. Enum.GetValues<FuzzyChoice>().Select(f => ("fuzzy", QuickSetupDemos.Fuzzy(f))),
+            ("packs", QuickSetupDemos.WordPack(true)), ("packs", QuickSetupDemos.WordPack(false))];
         foreach (var (name, script) in scripts)
         {
             Check(script.Keyframe >= 0 && script.Keyframe < script.Frames.Count && script.Frames.All(f => f.Ms > 0), name + " demo frames");
@@ -272,9 +270,8 @@ internal static partial class QuickSetupVerifier
             view.ChooseForVerification(option == 0 ? QuickTemplate.Shanjie : QuickTemplate.Windows); await Task.Delay(20);
         }
         // Every answer of every question, the ones an answer brings up included.
-        foreach (string key in new[] { "keyboard", "shuangpin", "pinyin-space", "mix", "shift", "shift-side", "spacing", "punctuation", "simplified", "learning", "panel", "layout", "associations", "fuzzy", "packs", "theme", "accent", "font-size", "glass" })
+        foreach (string key in new[] { "mix", "shift", "shift-side", "spacing", "punctuation", "simplified", "learning", "panel", "layout", "associations", "fuzzy", "packs", "theme", "accent", "font-size", "glass" })
         {
-            if (key == "shuangpin") Pick(view, "雙拼"); else if (key == "pinyin-space") Pick(view, "漢語拼音，加聲調"); else if (key == "mix") view.SelectForVerification("keyboard", 0);
             if (key == "shift-side") view.SelectForVerification("shift", 0);
             view.ActivateForVerification(key); await Task.Delay(40);
             Check(view.StepForVerification == key, key + " is not asked");
@@ -289,5 +286,4 @@ internal static partial class QuickSetupVerifier
         view.SkipForVerification(); await Closed(settings);
         Check(!File.Exists(ProfileStore.Path), "skipping after trying every option wrote settings");
     }
-    static void Pick(QuickSetupView view, string keyboard) => view.SelectForVerification("keyboard", Array.IndexOf(view.QuestionForVerification("keyboard").Options(), keyboard));
 }

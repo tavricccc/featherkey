@@ -28,7 +28,7 @@ class Engine {
 public:
     void* native() { return handle_; }
     ~Engine();
-    bool open(const std::filesystem::path& data, unsigned layout, unsigned ranking = 0, bool windowsKeys = false, bool learning = false, const std::wstring& dictionary = L"dictionary.tsv", bool prediction = false);
+    bool open(const std::filesystem::path& data, unsigned ranking = 0, bool windowsKeys = false, bool learning = false, const std::wstring& dictionary = L"dictionary.tsv", bool prediction = false);
     bool key(ShanjieKey key, Snapshot& output);
     bool pick(unsigned index, Snapshot& output);
     bool reset(bool discard, Snapshot& output);

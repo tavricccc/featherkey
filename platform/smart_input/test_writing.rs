@@ -373,27 +373,6 @@ fn raw_key_mixing_official_writing_switch_respects_default_and_preserves_behavio
     plain.set_mixed_english_writing(true);
     assert_eq!(plain.mixed_english_writing("chatgpt"), "chatgpt");
     assert!(!plain.windows_english_word("chatgpt"));
-
-    // Eten raw-key mixing works with the switch too.
-    let mut eten = Engine::with_lexicon(lex, Layout::Eten);
-    eten.set_windows_input_options(0);
-    eten.set_mixed_input(true);
-    eten.set_mixed_english_writing(true);
-    for (typed, want) in [
-        ("Chatgpt", "ChatGPT"),
-        ("Github", "GitHub"),
-        ("Macos", "macOS"),
-        ("CHATGPT", "CHATGPT"),
-    ] {
-        type_word(&mut eten, typed);
-        assert_eq!(
-            eten.key(Key::new(KeyKind::Enter)).unwrap().commit,
-            want,
-            "eten {typed}"
-        );
-    }
-    assert_eq!(type_keys(&mut eten, "ox3").preedit, "我");
-    assert_eq!(eten.key(Key::new(KeyKind::Enter)).unwrap().commit, "我");
 }
 
 #[test]
@@ -422,7 +401,6 @@ fn names_of_several_words_are_written_with_their_spaces() {
     mixed.set_windows_input_options(0);
     mixed.set_mixed_input(true);
     mixed.set_mixed_english_writing(true);
-    let mut shuangpin = shuangpin_engine(true);
     let type_word = |engine: &mut Engine, word: &str| {
         for ch in word.chars() {
             let mods = if ch.is_ascii_uppercase() {
@@ -434,11 +412,7 @@ fn names_of_several_words_are_written_with_their_spaces() {
         }
     };
     let mut check = |typed: &str, want: &str| {
-        for (mode, engine) in [
-            ("upstream", &mut upstream),
-            ("mixed", &mut mixed),
-            ("shuangpin", &mut shuangpin),
-        ] {
+        for (mode, engine) in [("upstream", &mut upstream), ("mixed", &mut mixed)] {
             type_word(engine, typed);
             let commit = engine.key(Key::new(KeyKind::Enter)).unwrap().commit;
             assert_eq!(commit, want, "{mode} {typed}");

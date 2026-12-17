@@ -1,6 +1,6 @@
 # 核心整合
 
-給維護者：輕羽輸入法怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
+給維護者：輕羽注音怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 
 核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.2.2（`312689af`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
 
@@ -29,9 +29,9 @@ Windows 在準備出貨資料時，將 `data/packs/` 的「蟹堡王」與 143 �
 | `core/src/engine.rs` 確認詞 | 選字標記 `picked`；確認詞參與組字解碼、候選窗與預測列排序；改選過的單字依選字記錄往第一頁移；學習開啟、清除與忘記時一併處理確認詞檔 | `prepare-selection-learning.ps1`、`platform/selection_learning_windows.rs`、`platform/confirmed_words_windows.rs` |
 | `core/src/engine.rs` 候選 | 上游開好的詞庫候選窗後面補 Windows 項目：讀音項（`reading_item`）放最後；原鍵混打時，原始按鍵接在反白項之後。Windows 以預設表補充符號家族，可編輯的全形標點沿用上游的候選、去重及選取規則 | `prepare-candidates.ps1`、`platform/input_windows.rs`、`platform/key_options_windows.rs` |
 | `core/src/engine.rs` 目前詞段 | 候選窗沒開時，上游 `active_span` 以游標前一字找解碼詞段；方案 1（Windows 互動）改以游標上的字找，與組字列反白一致，不再在詞首時底線落到前一個詞。方案 0 與上游一致 | `prepare-candidates.ps1` |
-| `core/src/engine.rs` 微軟注音符號 | 方案 1 的直接符號鍵可依 Windows 設定指定全形。空組字的直送規則會送出指定的全形符號，倚天的注音鍵與快捷鍵沿用各自的路徑 | `prepare-candidates.ps1`、`platform/input_windows.rs`、`shared/src/input.rs` |
+| `core/src/engine.rs` 微軟注音符號 | 方案 1 的直接符號鍵可依 Windows 設定指定全形。空組字的直送規則會送出指定的全形符號 | `prepare-candidates.ps1`、`platform/input_windows.rs`、`shared/src/input.rs` |
 | `core/src/engine.rs` 按鍵 | `key` 改為 Windows 入口（上游原函式改名 `key_original`），兩種按鍵方案都經過它：字面數字、可關閉的單獨聲調、純注音輸出、「標點保留未完成讀音」（掛在上游 `insert_punct`／`insert_half_punct`）、原鍵混打與容錯、Enter 只提交游標前。原鍵混打用的英文詞表由 Windows 以上游工具產生，核對 v0.6.0 記錄的雜湊後編進核心 | `prepare-keys.ps1`、`prepare-smart-input.ps1`、`platform/key_options_windows.rs`、`platform/smart_input_windows.rs`、`platform/smart_input/`、`platform/composition_windows.rs` |
-| `core/src/engine.rs` 英文正式寫法 | 上游的表查不到時，再查一份多字產品名（如 `claudecode` → `Claude Code`）；使用者自訂的寫法排在兩者之前，開啟引擎時一次載入。上游英文、雙拼與原鍵混打都經同一個查詢。英文詞的候選寫法去掉空格再產生，可選回原本打的字 | `prepare-smart-input.ps1`、`platform/smart_input/official.rs`、`platform/smart_input/multiword-names.txt` |
+| `core/src/engine.rs` 英文正式寫法 | 上游的表查不到時，再查一份多字產品名（如 `claudecode` → `Claude Code`）；使用者自訂的寫法排在兩者之前，開啟引擎時一次載入。上游英文與原鍵混打都經同一個查詢。英文詞的候選寫法去掉空格再產生，可選回原本打的字 | `prepare-smart-input.ps1`、`platform/smart_input/official.rs`、`platform/smart_input/multiword-names.txt` |
 | `core/src/engine.rs` 字根提示與預測 | 字根提示顯示時，組字左右移動保留原預測列。選取預測仍以原讀音範圍取代，從組字中間開一般候選時使用游標所在詞段。上游的預測列只在游標位於結尾時存在，所以這兩條只在字根提示保留預測列時起作用 | `prepare-smart-input.ps1`、`platform/smart_input_windows.rs`、`windows/src/tsf/keys.rs` |
 | `core/src/engine.rs` 組字上限 | Windows 選項位元 30 把方案 1 的逐段送出上限從 31 提高到 `MAX_SYLLABLES`（128） | `prepare-smart-input.ps1` |
 | `core/src/engine.rs` 資源 | 常駐快取共用不可變詞庫、詞包、數字表、英文比較表、模型、會意與常談，快取鍵包含所選詞包、各詞表與模型配套。正式與聊天文體的工作階段共用同一份模型，載入時先定文體，另一文體的 trigram 在用到時才補載；直接呼叫上游 `load_lm` 則維持「只載入目前文體」的契約。個人詞典按「讀音＋字詞」替換相同的內建列，保留 `manual` 保護與詞包標記；建好的個人核心以上游 SJLX 格式寫到詞典旁 `lexicon-cache\personal-<內容雜湊>.sjlx` 再映射，它的預測索引也以上游 SJPI 格式寫在同資料夾（檔名含模型雜湊），寫入或檢查失敗就照舊留在記憶體；換詞典後下次載入刪掉其他個人快取。模型資料夾內的 `predidx-core.sjpi` 若是替其他詞庫、模型或推導版本建的（例如更新後的下載配套），改在記憶體建表，不讓載入失敗；資料夾在 data 以外時另在背景重建該檔，下次直接映射；安裝目錄 `models\` 裡的配套核心寫不進去，改由 manager 在加入配套與每次更新時建好。損壞的索引仍照上游載入失敗 | `prepare-resident.ps1`、`platform/resident_windows.rs`、`platform/resident_rerank_windows.rs`、`platform/resident_predidx_windows.rs`、`platform/input_windows.rs`、`platform/lexicon_windows.rs` |

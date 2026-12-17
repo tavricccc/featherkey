@@ -12,15 +12,13 @@ foreach($architecture in 'x64','x86') {
     Copy-Item "$root/dist/$architecture/Featherkey.dll" "$payload/$architecture" -Force
 }
 Copy-Item "$root/dist/data","$root/dist/tools" $payload -Recurse -Force
-# A portable fixture must expose both layouts independently of the real install.
-Set-Content "$payload/installed.json" '{"version":"test","keyboards":3}' -Encoding utf8NoBOM
+Set-Content "$payload/installed.json" '{"version":"test"}' -Encoding utf8NoBOM
 $profile = Join-Path $ResultRoot 'profile'
 New-Item -ItemType Directory -Path "$profile/Featherkey" -Force | Out-Null
 $previousLocal = $env:LOCALAPPDATA
 $previousHeadless = $env:SHANJIE_HEADLESS
 $previousTest = $env:SHANJIE_TEST_PROFILE
 $previousCore = $env:SHANJIE_CORE_LOCAL
-$previousEten = $env:SHANJIE_TEST_ETEN
 $previousExplicit = $env:SHANJIE_TEST_EXPLICIT_CORE
 $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 $cases = @()
@@ -69,7 +67,7 @@ try {
     Initialize-TestModels $profile
     Copy-Item "$root/profiles/windows.ini" "$profile/Featherkey/profile.ini" -Force
     $content = Get-Content "$profile/Featherkey/profile.ini" -Raw
-    $content = $content -replace '(?m)^mixed_input=.*','mixed_input=1' -replace '(?m)^upstream_english=.*','upstream_english=0' -replace '(?m)^learning=.*','learning=0' -replace '(?m)^caps_lock_english=.*','caps_lock_english=0' -replace '(?m)^keyboard=.*','keyboard=1'
+    $content = $content -replace '(?m)^mixed_input=.*','mixed_input=1' -replace '(?m)^upstream_english=.*','upstream_english=0' -replace '(?m)^learning=.*','learning=0' -replace '(?m)^caps_lock_english=.*','caps_lock_english=0'
     Set-Content "$profile/Featherkey/profile.ini" $content -Encoding utf8NoBOM
     $brokerLog = Invoke-Check "$root/windows/target/x86_64-pc-windows-msvc/release/shanjie-core-check.exe" @("$payload/data")
     Set-Content "$ResultRoot/resident.log" $brokerLog -Encoding utf8NoBOM
@@ -86,11 +84,8 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /I"$r
         Set-Content "$output/compile.cmd" $command -Encoding utf8NoBOM
         & cmd.exe /d /c "$output/compile.cmd" | Out-File "$output/compile.log"
         if ($LASTEXITCODE) { throw "$arch regression probe build failed." }
-        foreach ($keyboard in 1,2) {
-          $env:SHANJIE_TEST_ETEN = if ($keyboard -eq 2) { '1' } else { $null }
-          foreach ($case in $cases) {
+        foreach ($case in $cases) {
             $modified = $content -replace '(?m)^caps_lock_english=.*',("caps_lock_english=" + $case[3])
-            $modified = $modified -replace '(?m)^keyboard=.*',("keyboard=" + $keyboard)
             Set-Content "$profile/Featherkey/profile.ini" $modified -Encoding utf8NoBOM
             if ($case[0] -eq 'first-keys-immediate') {
                 Invoke-Check "$payload/tools/featherkey-core.exe" @('--stop') | Out-Null
@@ -101,11 +96,10 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /I"$r
             }
             $arguments = @("$payload/$arch/Featherkey.dll") + $case[1..($case.Count-1)]
             $log = Invoke-Check "$output/input-probe.exe" $arguments
-            Set-Content "$output/keyboard$keyboard-$($case[0]).log" $log -Encoding utf8NoBOM
+            Set-Content "$output/$($case[0]).log" $log -Encoding utf8NoBOM
             $json = (($log -split "`r?`n") | Where-Object { $_ -like 'RESULT *' }) -replace '^RESULT ','' | ConvertFrom-Json
             if (!$json.matches) { throw "$arch $($case[0]) output mismatch: $log" }
-            $results += [pscustomobject]@{architecture=$arch;keyboard=$keyboard;case=$case[0];result=$json}
-          }
+            $results += [pscustomobject]@{architecture=$arch;case=$case[0];result=$json}
         }
     }
     $status = (Invoke-Check "$payload/tools/featherkey-core.exe" @('--status') | ConvertFrom-Json)
@@ -121,6 +115,5 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /I"$r
     $env:SHANJIE_HEADLESS=$previousHeadless
     $env:SHANJIE_TEST_PROFILE=$previousTest
     $env:SHANJIE_CORE_LOCAL=$previousCore
-    $env:SHANJIE_TEST_ETEN=$previousEten
     $env:SHANJIE_TEST_EXPLICIT_CORE=$previousExplicit
 }

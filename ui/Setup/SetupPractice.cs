@@ -24,13 +24,11 @@ internal static partial class SetupPractice
         if (profile.Flag("shortcuts", "add_word", true)) tasks.Add(new("word", "加入自己的詞", $"反白剛打好的詞，{AddWord(profile)}，再按「加入」。", null));
         return tasks;
     }
-    static string Open(QuickSetupDraft draft) => !draft.IsZhuyin ? "" : draft.WindowsInteraction ? "先按 Home 再按 ↓，" : "按空白";
-    static string Mix(QuickSetupDraft draft)
-    {
-        // Double Pinyin only judges words like CP值; a whole English word still needs the switch.
-        bool judged = draft.Mix switch { MixChoice.RawKeys => draft.IsZhuyin, MixChoice.Automatic => draft.IsZhuyin && draft.SupportsAutomatic, _ => false };
-        return judged ? "不用切換，直接打「我在用 notion」。" : draft.ShiftToggle ? "打幾個中文字，單按一下 Shift，再打 hello。" : "打幾個中文字，點一下工作列的「中／A」，再打 hello。";
-    }
+    static string Open(QuickSetupDraft draft) => draft.WindowsInteraction ? "先按 Home 再按 ↓，" : "按空白";
+    static string Mix(QuickSetupDraft draft) =>
+        draft.Mix != MixChoice.Off ? "不用切換，直接打「我在用 notion」。"
+        : draft.ShiftToggle ? "打幾個中文字，單按一下 Shift，再打 hello。"
+        : "打幾個中文字，點一下工作列的「中／A」，再打 hello。";
     static string AddWord(ProfileDocument profile) => profile.Number("shortcuts", "add_word_shortcut", 0) == 1 ? "按 Ctrl＋Shift＋F12"
         : profile.Number("shortcuts", "add_word_side", 0) switch { 1 => "連按兩下左 Ctrl", 2 => "連按兩下右 Ctrl", _ => "連按兩下 Ctrl" };
     [GeneratedRegex(@"\p{IsCJKUnifiedIdeographs}")] private static partial Regex Han();

@@ -21,17 +21,6 @@ internal static partial class QuickSetupDemos
     }
     internal static DemoScript Unchanged(string caption) => new(new DemoFrame[] { new("", caption, 2000) }, 0);
 
-    internal static DemoScript MixShuangpin(bool on)
-    {
-        // `cpvi` on 微軟雙拼: 2 sends CP值 while the judgement is on.
-        DemoFrame Letter(string key, string composing, int ms, params string[] words) => new(key, "照常打雙拼", ms) { Composing = composing, List = new(words, 0, DemoLayout.Rows) };
-        string[] last = on ? ["寸止", "CP值", "存置"] : ["寸止", "存置", "村枝"];
-        var frames = new List<DemoFrame> {
-            Letter("c", "c", 420, "從", "次", "才"), Letter("p", "村", 420, "村", "存", "吋"), Letter("v", "村v", 420, "村莊", "村長", "存摺"),
-            Letter("i", "寸止", 1900, last) with { Caption = on ? "清單裡也有英文詞" : "清單裡只有中文" } };
-        if (on) frames.Add(new("2", "選起來就送出", 1800) { Done = "CP值" });
-        return new(frames, 3) { Keys = KeyFace.Latin };
-    }
     /// <param name="side">`shortcuts.shift_side`: 0 both, 1 left, 2 right.</param>
     internal static DemoScript ShiftSide(int side)
     {
@@ -67,15 +56,10 @@ internal static partial class QuickSetupDemos
         new("", simplified ? "打字和選字時都是正體" : "打字", 1700) { Composing = Sentence },
         new("Enter", simplified ? "送出時轉成簡體" : "照選的字送出", 2400) { Done = simplified ? "今天天气很好" : Sentence } }, 1);
 
-    internal static DemoScript Layout(bool horizontal, bool windows, int keyboard)
+    internal static DemoScript Layout(bool horizontal, bool windows)
     {
         var layout = horizontal ? DemoLayout.Row : DemoLayout.Rows;
         string caption = horizontal ? "排成一列，用 ← → 移動" : "一行一個，用 ↑ ↓ 移動";
-        if (keyboard >= 5)
-        {
-            DemoFrame Listed(string key, string text, int selected) => new(key, text, 1600) { Composing = keyboard == 6 ? "nihao" : "你好", List = new(["你好", "妳好", keyboard == 6 ? "擬好" : "逆號"], selected, layout) };
-            return new(new DemoFrame[] { Listed("", "邊打邊列出候選字", 0), Listed(horizontal ? "→" : "↓", caption, 1), new("空白", "按空白送出", 1600) { Done = "妳好" } }, 1);
-        }
         var open = OpenNihao(windows, layout);
         return new([.. TypeNihao(), .. open[..^1], open[^1] with { Caption = caption, Ms = 1700 }, new("Enter", "選好了", 1500) { Composing = "妳好" }], TypeNihao().Count + open.Length - 1);
     }
@@ -90,19 +74,10 @@ internal static partial class QuickSetupDemos
         if (on) frames.Add(new("Shift＋1", "直接接在後面", 1900) { Done = "生日快樂" });
         return new(frames, 3);
     }
-    /// 老師請朋友 typed as ㄌㄠˇ ㄙ ㄑㄧㄥˇ ㄆㄣˊ ㄧㄡˇ. Double Pinyin shows its list, where 吃飯 comes third.
-    internal static DemoScript Fuzzy(FuzzyChoice choice, bool shuangpin)
+    /// 老師請朋友 typed as ㄌㄠˇ ㄙ ㄑㄧㄥˇ ㄆㄣˊ ㄧㄡˇ.
+    internal static DemoScript Fuzzy(FuzzyChoice choice)
     {
         bool nasal = choice is FuzzyChoice.Nasal or FuzzyChoice.Both, retroflex = choice is FuzzyChoice.Retroflex or FuzzyChoice.Both;
-        if (shuangpin)
-        {
-            DemoFrame Word(string key, string composing, string caption, int ms, params string[] words) => new(key, caption, ms) { Composing = composing, List = new(words, 0, DemoLayout.Rows) };
-            return new(new DemoFrame[] {
-                Word("pen", "噴", "把 peng 打成 pen", 800, "噴", "盆", "湓"),
-                nasal ? Word("you", "朋友", "還是找得到「朋友」", 1900, "朋友", "噴油", "盆友") : Word("you", "噴油", "找不到「朋友」", 1900, "噴油", "盆友", "噴"),
-                Word("ci", "次", "把 chi 打成 ci", 800, "次", "此", "刺"),
-                retroflex ? Word("fan", "此番", "還是找得到「吃飯」", 1900, "此番", "辭範", "吃飯") : Word("fan", "此番", "找不到「吃飯」", 1900, "此番", "辭範", "次") }, retroflex && !nasal ? 3 : 1);
-        }
         string teacher = retroflex ? "老師" : "老司", asked = (retroflex ? "老師" : "老斯") + "請", friend = nasal ? "朋友" : retroflex ? "盆友" : "盆有";
         string result = choice switch { FuzzyChoice.Both => "兩組都放寬，還是「老師請朋友」", FuzzyChoice.Nasal => "ㄆㄣˊ 也找得到「朋」", FuzzyChoice.Retroflex => "ㄙ 也找得到「師」", _ => "照打的音找字" };
         return new(new DemoFrame[] {
@@ -110,15 +85,10 @@ internal static partial class QuickSetupDemos
             Syllable("ㄆㄣˊ", asked + "盆", "把 ㄆㄥˊ 打成 ㄆㄣˊ", 1200), Syllable("ㄧㄡˇ", asked + friend, result, 2400) }, 4);
     }
     /// 妝棉 is in the beauty pack only.
-    internal static DemoScript WordPack(bool on, int keyboard)
+    internal static DemoScript WordPack(bool on)
     {
         string caption = on ? "詞包裡有這個詞，一次就對" : "一般詞庫沒有「妝棉」";
-        if (keyboard < 5) return new(new DemoFrame[] {
-            Syllable("ㄓㄨㄤ", "裝", "打「妝棉」", 900), Syllable("ㄇㄧㄢˊ", on ? "妝棉" : "裝眠", caption, 2400) }, 1);
-        bool continuous = keyboard == 6;
-        string[] words = (on, continuous) switch { (true, false) => ["妝棉", "狀面", "壯麵"], (false, false) => ["莊面", "狀面", "壯麵"], (true, true) => ["妝棉", "莊面", "裝免"], _ => ["莊面", "裝免", "裝面"] };
         return new(new DemoFrame[] {
-            new("zhuang", "打「妝棉」", 1000) { Composing = continuous ? "zhuang" : "裝", List = new(continuous ? ["裝", "莊", "狀"] : ["裝", "莊", "撞"], 0, DemoLayout.Rows) },
-            new("mian", caption, 2400) { Composing = continuous ? "zhuangmian" : words[0], List = new(words, 0, DemoLayout.Rows) } }, 1);
+            Syllable("ㄓㄨㄤ", "裝", "打「妝棉」", 900), Syllable("ㄇㄧㄢˊ", on ? "妝棉" : "裝眠", caption, 2400) }, 1);
     }
 }

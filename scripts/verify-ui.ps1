@@ -1,7 +1,7 @@
 #Requires -Version 7
 param([switch]$Benchmark,[Alias('Architectures')][ValidateSet('x64','x86')][string[]]$Architecture=@('x64','x86'),
     [Alias('NativeOnly')][switch]$CandidateHostOnly,[Alias('SkipNative')][switch]$SkipCandidateHost,[string]$HarnessPath,[Alias('ResultRoot')][string]$OutputRoot,
-    [ValidateSet('all','general','startup','disabled','punctuation','contributors','setup')][string]$Scenario='all',[string[]]$Phases,[ValidateSet(1,2,3)][int[]]$Keyboards=@(2),[string[]]$ModelFixtures=@(),[string]$RuntimeRoot)
+    [ValidateSet('all','general','startup','disabled','punctuation','contributors','setup')][string]$Scenario='all',[string[]]$Phases,[string[]]$ModelFixtures=@(),[string]$RuntimeRoot)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if(!$RuntimeRoot){$RuntimeRoot=Join-Path $root 'dist'}
@@ -92,33 +92,21 @@ if($Scenario -in 'all','startup'){
     if($Scenario -eq 'startup'){return}
 }
 if($Scenario -in 'all','disabled'){
-    $installation=Join-Path $RuntimeRoot 'installed.json'
-    $savedInstallation=if(Test-Path -LiteralPath $installation){[IO.File]::ReadAllBytes($installation)}else{$null}
-    try {
-        # Only generated fixture metadata changes; the interactive-ui CTest lock serializes these fixtures.
-        [IO.File]::WriteAllText($installation,'{"version":"verification-fixture","keyboards":3}')
-        foreach($keyboard in $Keyboards){
-            $disabledOutput=Join-Path $uiRoot "disabled-keyboard-$keyboard"
-            $null=New-Item -ItemType Directory -Path "$disabledOutput/profile/Featherkey" -Force
-            $fixture=Get-Content "$root/profiles/windows.ini" -Raw
-            foreach($entry in @{keyboard=$keyboard;ranking='formal';mixed_input=1;upstream_english=0;shift_toggle=0;add_word=0;demote=0;learning=0;space_after_commit=1}.GetEnumerator()){
-                $fixture=$fixture -replace "(?m)^$($entry.Key)=.*","$($entry.Key)=$($entry.Value)"
-            }
-            Set-Content "$disabledOutput/profile/Featherkey/profile.ini" $fixture -Encoding utf8NoBOM
-            foreach($phase in 'initial','reopen'){
-                Invoke-Timed -Name "WinUI disabled controls ($keyboard/$phase)" -Category 'ui.disabled' -Details @{architecture='x64';keyboard=$keyboard;phase=$phase} -Action {
-                    . "$PSScriptRoot/preserve-output.ps1"
-                    Preserve-Output "$disabledOutput/result.txt"
-                    Preserve-Output "$disabledOutput/disabled-rows.txt"
-                    Invoke-UiFixture -Arguments @('--verify-ui',$disabledOutput,'disabled-settings')
-                    if((Get-Content "$disabledOutput/result.txt" -Raw) -ne 'PASS'){throw "Initial disabled UI ($keyboard/$phase) failed."}
-                    if($keyboard -ge 2 -and '鄰鍵打錯' -notin @(Get-Content "$disabledOutput/disabled-rows.txt")){throw 'The nonstandard keyboard fixture fell back to Standard.'}
-                }
-            }
+    $disabledOutput=Join-Path $uiRoot 'disabled'
+    $null=New-Item -ItemType Directory -Path "$disabledOutput/profile/Featherkey" -Force
+    $fixture=Get-Content "$root/profiles/windows.ini" -Raw
+    foreach($entry in @{ranking='formal';mixed_input=1;upstream_english=0;shift_toggle=0;add_word=0;demote=0;learning=0;space_after_commit=1}.GetEnumerator()){
+        $fixture=$fixture -replace "(?m)^$($entry.Key)=.*","$($entry.Key)=$($entry.Value)"
+    }
+    Set-Content "$disabledOutput/profile/Featherkey/profile.ini" $fixture -Encoding utf8NoBOM
+    foreach($phase in 'initial','reopen'){
+        Invoke-Timed -Name "WinUI disabled controls ($phase)" -Category 'ui.disabled' -Details @{architecture='x64';phase=$phase} -Action {
+            . "$PSScriptRoot/preserve-output.ps1"
+            Preserve-Output "$disabledOutput/result.txt"
+            Preserve-Output "$disabledOutput/disabled-rows.txt"
+            Invoke-UiFixture -Arguments @('--verify-ui',$disabledOutput,'disabled-settings')
+            if((Get-Content "$disabledOutput/result.txt" -Raw) -ne 'PASS'){throw "Initial disabled UI ($phase) failed."}
         }
-    } finally {
-        if($null -ne $savedInstallation){[IO.File]::WriteAllBytes($installation,$savedInstallation)}
-        else{. "$PSScriptRoot/preserve-output.ps1";Preserve-Output $installation}
     }
     if($Scenario -eq 'disabled'){return}
 }

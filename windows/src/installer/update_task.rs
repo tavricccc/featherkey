@@ -20,7 +20,7 @@ pub fn definition(ui: &Path) -> String {
     let directory = escape(&ui.parent().unwrap_or(ui).to_string_lossy());
     format!(
         r#"<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Author>輕羽輸入法</Author><Description>檢查輕羽輸入法是否有新版本。</Description><URI>{PATH}</URI></RegistrationInfo>
+  <RegistrationInfo><Author>輕羽注音</Author><Description>檢查輕羽注音是否有新版本。</Description><URI>{PATH}</URI></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT2M</Delay><Repetition><Interval>PT24H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition></LogonTrigger></Triggers>
   <Principals><Principal id="Users"><GroupId>{USERS}</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>

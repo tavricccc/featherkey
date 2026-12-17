@@ -110,64 +110,62 @@ fn one_symbol_typo_standard_raw_mixing_left_anchor() {
 
 #[test]
 #[ignore = "Reads the built data and model in dist/data"]
-fn one_symbol_typo_eten_upstream_english_right_anchor() {
-    check_one_symbol_typo(Layout::Eten, false, true);
+fn one_symbol_typo_standard_upstream_english_right_anchor() {
+    check_one_symbol_typo(Layout::Standard, false, true);
 }
 
 #[test]
 #[ignore = "Reads the built data and model in dist/data"]
 fn abbreviation_uses_r3_predictions_without_raw_key_mixing() {
     let data = test_data_root();
-    for layout in [Layout::Standard, Layout::Eten] {
-        let mut engine = Engine::new_with_personal(
-            &data,
-            layout,
-            None,
-            shanjie_core::engine::PACK_ACG
-                | shanjie_core::engine::PACK_IT
-                | shanjie_core::engine::PACK_MEME
-                | shanjie_core::engine::PACK_BEAUTY,
-        )
+    let layout = Layout::Standard;
+    let mut engine = Engine::new_with_personal(
+        &data,
+        layout,
+        None,
+        shanjie_core::engine::PACK_ACG
+            | shanjie_core::engine::PACK_IT
+            | shanjie_core::engine::PACK_MEME
+            | shanjie_core::engine::PACK_BEAUTY,
+    )
+    .unwrap();
+    engine
+        .load_lm(&data.join("models/builtin/bigram.sjlm"))
         .unwrap();
+    engine.set_prediction(true).unwrap();
+    for mixed in [false, true] {
+        engine.set_abbreviation(true).unwrap();
         engine
-            .load_lm(&data.join("models/builtin/bigram.sjlm"))
+            .set_upstream_english(!mixed, false, true, true)
             .unwrap();
-        engine.set_prediction(true).unwrap();
-        for mixed in [false, true] {
-            engine.set_abbreviation(true).unwrap();
-            engine
-                .set_upstream_english(!mixed, false, true, true)
-                .unwrap();
-            engine.set_mixed_input(mixed);
-            for (symbols, expected) in [
-                ("ㄇㄊ", "明天"),
-                ("ㄇㄅㄈ", "沒辦法"),
-                ("ㄗㄨㄟㄐㄧㄣ", "最近"),
-            ] {
-                engine.reset(ResetMode::Discard);
-                let mut snapshot = engine.set_prediction(true).unwrap();
-                for symbol in symbols.chars() {
-                    snapshot = engine
-                        .key(Key::ch(layout.key_of_symbol(symbol).unwrap(), 0))
-                        .unwrap();
-                }
-                assert_eq!(
-                    snapshot.candidates.first().map(String::as_str),
-                    Some(expected),
-                    "eten={} mixed={mixed} symbols={symbols}",
-                    layout == Layout::Eten
-                );
-                let picked = engine.pick(0).unwrap().unwrap();
-                assert_eq!(picked.preedit, expected);
-                engine.key(Key::new(KeyKind::End)).unwrap();
-                assert_eq!(
-                    engine.key(Key::new(KeyKind::Enter)).unwrap().commit,
-                    expected
-                );
+        engine.set_mixed_input(mixed);
+        for (symbols, expected) in [
+            ("ㄇㄊ", "明天"),
+            ("ㄇㄅㄈ", "沒辦法"),
+            ("ㄗㄨㄟㄐㄧㄣ", "最近"),
+        ] {
+            engine.reset(ResetMode::Discard);
+            let mut snapshot = engine.set_prediction(true).unwrap();
+            for symbol in symbols.chars() {
+                snapshot = engine
+                    .key(Key::ch(layout.key_of_symbol(symbol).unwrap(), 0))
+                    .unwrap();
             }
-            engine.set_abbreviation(false).unwrap();
-            engine.set_mixed_input(mixed);
+            assert_eq!(
+                snapshot.candidates.first().map(String::as_str),
+                Some(expected),
+                "mixed={mixed} symbols={symbols}"
+            );
+            let picked = engine.pick(0).unwrap().unwrap();
+            assert_eq!(picked.preedit, expected);
+            engine.key(Key::new(KeyKind::End)).unwrap();
+            assert_eq!(
+                engine.key(Key::new(KeyKind::Enter)).unwrap().commit,
+                expected
+            );
         }
+        engine.set_abbreviation(false).unwrap();
+        engine.set_mixed_input(mixed);
     }
 }
 
@@ -290,13 +288,7 @@ fn check_typo_action(engine: &mut Engine, layout: Layout, mixed: bool, right: bo
         .candidates
         .iter()
         .position(|word| word == target)
-        .unwrap_or_else(|| {
-            panic!(
-                "eten={} mixed={mixed} right={right}: {:?}",
-                layout == Layout::Eten,
-                opened.candidates
-            )
-        });
+        .unwrap_or_else(|| panic!("mixed={mixed} right={right}: {:?}", opened.candidates));
     if action == 2 {
         for _ in 0..selected {
             engine.key(Key::new(KeyKind::Right)).unwrap();

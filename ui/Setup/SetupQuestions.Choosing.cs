@@ -46,10 +46,9 @@ internal sealed partial class SetupQuestions
             Describe = i => i == 0 ? "一行一個，用 ↑ ↓ 移動。" : "排成一列，用 ← → 移動。",
             Read = () => draft.Horizontal ? 1 : 0,
             Write = index => draft.Horizontal = index == 1,
-            Script = () => QuickSetupDemos.Layout(draft.Horizontal, draft.WindowsInteraction, draft.Keyboard),
+            Script = () => QuickSetupDemos.Layout(draft.Horizontal, draft.WindowsInteraction),
         };
-        // They follow a word chosen inside a composition (`present_candidates`), which these never leave.
-        if (!draft.ListStaysOpen && draft.Output != OutputChoice.Zhuyin) yield return new SetupQuestion
+        if (draft.Output != OutputChoice.Zhuyin) yield return new SetupQuestion
         {
             Key = "associations",
             Chapter = SetupChapter.Choosing,
@@ -62,15 +61,13 @@ internal sealed partial class SetupQuestions
             Write = index => draft.Associations = index == 0,
             Script = () => QuickSetupDemos.Associations(draft.Associations, draft.WindowsInteraction, draft.Horizontal),
         };
-        // Continuous pinyin already accepts these sounds, whatever the switches say.
-        if (draft.Keyboard != 6) yield return Fuzzy();
+        yield return Fuzzy();
         yield return WordPacks();
     }
     SetupQuestion Fuzzy()
     {
         FuzzyChoice[] choices = [FuzzyChoice.None, FuzzyChoice.Nasal, FuzzyChoice.Retroflex, FuzzyChoice.Both];
         if (draft.OwnFuzzy) choices = [.. choices, FuzzyChoice.Own];
-        bool zhuyin = draft.IsZhuyin;
         return new SetupQuestion
         {
             Key = "fuzzy",
@@ -78,18 +75,18 @@ internal sealed partial class SetupQuestions
             Topic = "模糊音",
             Title = () => "有沒有容易搞混的音？",
             Lead = () => "打成另一個音，也會把對的字找出來。",
-            Options = () => choices.Select(c => c switch { FuzzyChoice.None => "不用", FuzzyChoice.Nasal => zhuyin ? "ㄣ 和 ㄥ" : "n 和 ng", FuzzyChoice.Retroflex => zhuyin ? "ㄓㄔㄕ 和 ㄗㄘㄙ" : "zh ch sh 和 z c s", FuzzyChoice.Both => "都要", _ => "維持現在的" }).ToArray(),
+            Options = () => choices.Select(c => c switch { FuzzyChoice.None => "不用", FuzzyChoice.Nasal => "ㄣ 和 ㄥ", FuzzyChoice.Retroflex => "ㄓㄔㄕ 和 ㄗㄘㄙ", FuzzyChoice.Both => "都要", _ => "維持現在的" }).ToArray(),
             Describe = i => choices[i] switch
             {
                 FuzzyChoice.None => "照你打的音找字。",
-                FuzzyChoice.Nasal => zhuyin ? "例如把「朋」打成 ㄆㄣˊ。" : "例如把「朋」打成 pen。",
-                FuzzyChoice.Retroflex => zhuyin ? "例如把「師」打成 ㄙ。" : "例如把「吃」打成 ci。",
+                FuzzyChoice.Nasal => "例如把「朋」打成 ㄆㄣˊ。",
+                FuzzyChoice.Retroflex => "例如把「師」打成 ㄙ。",
                 FuzzyChoice.Both => "上面兩組都放寬。",
                 _ => "你分別開關過其中幾組，照原樣保留。",
             },
             Read = () => Array.IndexOf(choices, draft.Fuzzy),
             Write = index => draft.Fuzzy = choices[index],
-            Script = () => draft.Fuzzy == FuzzyChoice.Own ? QuickSetupDemos.Unchanged("維持你現在的模糊音") : QuickSetupDemos.Fuzzy(draft.Fuzzy, draft.IsShuangpin),
+            Script = () => draft.Fuzzy == FuzzyChoice.Own ? QuickSetupDemos.Unchanged("維持你現在的模糊音") : QuickSetupDemos.Fuzzy(draft.Fuzzy),
         };
     }
     SetupQuestion WordPacks()
@@ -107,7 +104,7 @@ internal sealed partial class SetupQuestions
             Note = () => "設定裡可以逐包開關。",
             Read = () => Array.IndexOf(packs, draft.PackUse),
             Write = index => draft.PackUse = packs[index],
-            Script = () => draft.PackUse == PackChoice.Own ? QuickSetupDemos.Unchanged("維持你現在的詞包") : QuickSetupDemos.WordPack(draft.PackUse == PackChoice.All, draft.Keyboard),
+            Script = () => draft.PackUse == PackChoice.Own ? QuickSetupDemos.Unchanged("維持你現在的詞包") : QuickSetupDemos.WordPack(draft.PackUse == PackChoice.All),
         };
     }
 }
