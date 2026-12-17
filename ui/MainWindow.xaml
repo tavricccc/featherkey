@@ -288,7 +288,7 @@
                             <controls:SettingToggle Label="深色使用純黑背景" Description="深色模式改用不透明的 #000000，保留控制項與邊框；淺色及高對比模式維持原有政策。" IsOn="{x:Bind Vm.PureBlack, Mode=TwoWay}"/>
                             <controls:SettingRow Label="動畫" Description="強制開啟可在 Windows 關閉動畫時繼續播放輕羽輸入法動畫，不變更系統設定。" Stacked="True"><controls:Segmented Options="跟隨系統|強制開啟|關閉" SelectedIndex="{x:Bind Vm.AnimationMode, Mode=TwoWay}"/></controls:SettingRow>
                             <controls:SettingToggle Label="切換中英時顯示游標旁提示" Description="換視窗或停打 30 秒後，第一個按鍵也會再提示一次。" IsOn="{x:Bind Vm.ModeIndicator, Mode=TwoWay}"/>
-                            <controls:SettingRow Label="玻璃濃度" Description="越高越不透，背後的桌布越淡；套用到設定、安裝程式與選字框。Windows 關閉透明效果時改用不透明背景。"><controls:RangeSlider x:Name="GlassTintSlider" Minimum="0" Maximum="100" Step="1" Value="{x:Bind Vm.GlassTint, Mode=TwoWay}"/></controls:SettingRow>
+                            <controls:SettingRow Label="玻璃濃度" Description="越高越不透，背後的桌布越淡；套用到設定、安裝與更新視窗，選字框固定不透明。Windows 關閉透明效果時改用不透明背景。"><controls:RangeSlider x:Name="GlassTintSlider" Minimum="0" Maximum="100" Step="1" Value="{x:Bind Vm.GlassTint, Mode=TwoWay}"/></controls:SettingRow>
                         </controls:SettingCard>
                     </StackPanel>
                     <StackPanel x:Name="About" Visibility="Collapsed">
