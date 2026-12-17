@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-pub const SCHEMA: u32 = 12;
+pub const SCHEMA: u32 = 13;
 
 /// The model bundle the package ships: always upstream's current released set, whatever it is called.
 pub const BUILTIN: &str = "builtin";
@@ -248,6 +248,13 @@ impl Document {
         // Turn it on once; an opt-out saved in schema 12 and later is kept.
         if schema < 12 && windows {
             self.set("punctuation", "symbols_in_composition", 1);
+        }
+        // Every word pack is on now; the three that shipped off were saved as 0 without anyone choosing it. One
+        // switched off in schema 13 or later stays off.
+        if schema < 13 {
+            for key in ["quote_pack", "medical_pack", "legal_pack"] {
+                self.set("engine", key, 1);
+            }
         }
         let defaults = Self::parse(if windows {
             include_str!("../../profiles/windows.ini")
@@ -528,6 +535,21 @@ mod tests {
             let mut saved = Document::parse(&format!("[profile]\nschema=11\ninteraction={interaction}\n[punctuation]\nsymbols_in_composition=0\n")).unwrap();
             saved.migrate();
             assert_eq!(enabled(&saved), windows, "{interaction} profile saved by an older template");
+        }
+    }
+    #[test]
+    fn word_packs_are_on_by_default_and_switched_on_once() {
+        const PACKS: [&str; 7] = ["acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack"];
+        let all = crate::protocol::Config::default().packs();
+        for (windows, interaction) in [(true, "windows"), (false, "shanjie")] {
+            assert!(PACKS.iter().all(|key| template(windows).flag("engine", key, false)), "{interaction} template");
+            let saved = format!("[profile]\nschema=12\ninteraction={interaction}\n[engine]\nacg_pack=0\nquote_pack=0\nmedical_pack=0\nlegal_pack=0\n");
+            let mut doc = Document::parse(&saved).unwrap();
+            doc.migrate();
+            assert_eq!(crate::protocol::Config::from_profile(&doc, 0).packs(), all & !shanjie_core::engine::PACK_ACG, "{interaction}: the old defaults turn on, a pack switched off by hand stays off");
+            doc.set("engine", "medical_pack", 0);
+            doc.migrate();
+            assert!(!doc.flag("engine", "medical_pack", true), "{interaction}: an opt-out after the migration stays");
         }
     }
     #[test]

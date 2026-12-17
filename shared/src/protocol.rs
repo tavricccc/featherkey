@@ -79,10 +79,10 @@ pub struct Config {
     pub tone3: bool,
     #[serde(default)]
     pub quotes: bool,
-    /// The medical and drug-name pack, off as upstream ships it.
+    /// The medical and drug-name pack; upstream ships it off.
     #[serde(default)]
     pub medical: bool,
-    /// The law and regulation pack, off as upstream ships it.
+    /// The law and regulation pack; upstream ships it off.
     #[serde(default)]
     pub legal: bool,
     /// Double Pinyin scheme: 0 Microsoft, 1 GB/T 34947-2017, 2 custom file.
@@ -124,9 +124,9 @@ impl Default for Config {
             fuzzy: 0,
             abbreviation: false,
             tone3: true,
-            quotes: false,
-            medical: false,
-            legal: false,
+            quotes: true,
+            medical: true,
+            legal: true,
             shuangpin_scheme: 0,
             shuangpin_revision: 0,
             english_writings: String::new(),
@@ -156,9 +156,9 @@ impl Config {
             fuzzy: if p.number("input", "keyboard", 0) < 3 { p.fuzzy() } else { p.fuzzy() & 31 },
             abbreviation: p.abbreviation(),
             tone3: p.flag("engine", "tone3_sandhi", true),
-            quotes: p.flag("engine", "quote_pack", false),
-            medical: p.flag("engine", "medical_pack", false),
-            legal: p.flag("engine", "legal_pack", false),
+            quotes: p.flag("engine", "quote_pack", true),
+            medical: p.flag("engine", "medical_pack", true),
+            legal: p.flag("engine", "legal_pack", true),
             shuangpin_scheme: p.number("input", "shuangpin_scheme", 0).min(2),
             shuangpin_revision: p.get("input", "shuangpin_revision", "0").parse().unwrap_or(0),
             english_writings: p.get("input", "english_writings", "").to_owned(),
