@@ -53,34 +53,6 @@ internal sealed partial class LocalScene : UserControl
     }
 }
 
-/// <summary>For someone who updated: what this version added, as two rows of cards.</summary>
-internal sealed partial class NewsScene : UserControl
-{
-    static readonly (string Glyph, string Title, string Text)[] News = [
-        ("list", "符號面板", "右鍵點工作列的「中／A」就找得到。"),
-        ("keyboard", "雙拼與連打拼音", "拼音不必打聲調，整句一起轉。"),
-        ("bookmark", "自訂英文寫法", "在個人詞庫加一行，就照你的大小寫寫。"),
-        ("check", "更省記憶體", "核心從約 360 MB 降到 50–125 MB。")];
-    internal NewsScene()
-    {
-        IsTabStop = false;
-        var grid = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition());
-        for (int i = 0; i < News.Length; i++)
-        {
-            if (i % 2 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(112) });
-            var (glyph, title, text) = News[i];
-            var column = new StackPanel { Spacing = 6 };
-            column.Children.Add(new Icon { Glyph = glyph, Width = 20, Height = 20, Foreground = Motion.Resource("SjAccentTextBrush"), HorizontalAlignment = HorizontalAlignment.Left });
-            column.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Motion.Resource("SjText1Brush") });
-            column.Children.Add(new TextBlock { Text = text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Foreground = Motion.Resource("SjText2Brush") });
-            var card = SetupScene.Card(column, new Thickness(18, 16, 18, 12));
-            Grid.SetColumn(card, i % 2); Grid.SetRow(card, i / 2); grid.Children.Add(card);
-        }
-        Content = grid;
-    }
-}
-
 static class SetupScene
 {
     internal static Border Card(UIElement content, Thickness padding) => new()

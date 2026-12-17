@@ -159,9 +159,9 @@ internal static class QuickSetupVerifier
         Check(QuickSetupGate.Seen, "opening did not write the marker");
         Check(view.StepForVerification == "welcome" && view.NextTextForVerification == "開始", "it should open on the welcome");
         Check(view.SkipTextForVerification.Contains("保留"), "an upgrader should be offered keeping");
-        Check(view.StepsForVerification.SequenceEqual(new[] { "welcome", "news", "sentence", "mixing", "learn", "local", "keyboard", "template", "mix", "shift", "learning", "panel", "finish" }), "the screens of the full way");
+        Check(view.StepsForVerification.SequenceEqual(new[] { "welcome", "sentence", "mixing", "learn", "local", "keyboard", "template", "mix", "shift", "learning", "panel", "finish" }), "the screens of the full way");
         view.KeyForVerification(VirtualKey.Enter); await Task.Delay(60);
-        Check(view.StepForVerification == "news", "Enter should go on");
+        Check(view.StepForVerification == "sentence", "Enter should go on");
         view.KeyForVerification(VirtualKey.Escape); await Task.Delay(60);
         Check(view.StepForVerification == "welcome", "Esc should go back");
         view.ShortWayForVerification(true); view.NextForVerification(); await Task.Delay(60);
@@ -176,7 +176,6 @@ internal static class QuickSetupVerifier
         SetupQuestion Question(string key) => view.QuestionForVerification(key);
         settings.OpenQuickSetup(true); view = settings.QuickSetup!; await Task.Delay(60);
         Check(view.SkipTextForVerification == "取消" && view.TitleForVerification == "初始設定", "reopening from settings should offer cancel");
-        Check(!view.StepsForVerification.Contains("news"), "reopening should not bring the news again");
         view.ActivateForVerification("template"); view.ChooseForVerification(QuickTemplate.Windows); await Task.Delay(60);
         view.TryForVerification();
         view.ActivateForVerification("mix");

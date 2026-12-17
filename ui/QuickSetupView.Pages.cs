@@ -54,7 +54,6 @@ public sealed partial class QuickSetupView
         hero.Children.Add(logo);
         string title = reopened ? "初始設定" : "歡迎使用輕羽輸入法";
         string lead = reopened ? "從已儲存的設定開始，一步一步重新挑選。按「取消」不會改動任何東西。"
-            : draft.HadSettings ? "換了名字，也多了介紹和更完整的設定。\n略過的話，你現在的設定完全不變。"
             : "先認識它能做什麼，再照你的習慣挑選。\n每一題都能當場試打。";
         var heading = Line(title, 32, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
         var body = Line(lead, 15, "SjText2Brush", null, 24); body.TextAlignment = TextAlignment.Center; body.MaxWidth = 460; body.HorizontalAlignment = HorizontalAlignment.Center;
@@ -84,7 +83,6 @@ public sealed partial class QuickSetupView
     IEnumerable<Step> Introduction()
     {
         Step Meet(string key, Func<Page> build) => new(key, SetupChapter.Meet, build);
-        if (draft.HadSettings && !reopened) yield return Meet("news", () => Intro("輕羽注音，現在叫輕羽輸入法", "詞庫、學到的字和設定都還在。這一版也多了這些：", new NewsScene()));
         yield return Meet("sentence", () => Intro("一句話打完，字自己選對", "整句一起看，前面猜錯的字會跟著後文改過來。", Scene(QuickSetupDemos.WholeSentence(questions.ZhuyinFace), 210)));
         yield return Meet("mixing", () => Intro("中文打到一半，直接打英文", "不必先切換；常見的英文名稱還會寫成正確的大小寫。", Scene(QuickSetupDemos.Mixing(questions.ZhuyinFace), 210)));
         yield return Meet("learn", () => Intro("越用越懂你", "改選過的字它會記得，下次先拿出來。", Scene(QuickSetupDemos.Learning(true), 290)));
