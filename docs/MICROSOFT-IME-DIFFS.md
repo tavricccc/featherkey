@@ -2,7 +2,7 @@
 
 對照 [Microsoft Support 繁體中文 IME](https://support.microsoft.com/en-us/windows/hardware/input-devices/microsoft-traditional-chinese-ime) 與 [Microsoft Learn 繁體中文輸入指南](https://learn.microsoft.com/en-us/globalization/input/traditional-chinese-ime)（核對於 2026-11-06），列出兩份操作範本的鍵位與每個設定。
 
-Windows 範本使用上游的按鍵方案 1（微軟注音的按鍵習慣，依 Win11 微軟注音實測）加直欄三欄展開，上游範本使用方案 0。兩者的按鍵規則都照上游 `docs/spec/keys-and-composition.md` §4.1／§4.1.1，本專案不另設按鍵開關。即時讀音預測與選字後聯想預設關閉；Caps Lock、學習、拼音空白與反引號標點用專案自訂的值；注音讀音項排在候選最後一項；語意校正、ACG／IT 詞包、依 App 排名、雙 Ctrl 加詞與混打（預設自動判斷）預設開啟，明顯改變體驗。這些是本專案的選擇，不是微軟的出廠值。候選排序、整句解碼與學習仍是輕羽輸入法的，沒有重製微軟的私有引擎。
+Windows 範本使用上游的按鍵方案 1（微軟注音的按鍵習慣，依 Win11 微軟注音實測）加直欄三欄展開，上游範本使用方案 0。兩者的按鍵規則都照上游 `docs/spec/keys-and-composition.md` §4.1／§4.1.1，本專案不另設按鍵開關。即時讀音預測與選字後聯想預設關閉；Caps Lock、學習、拼音空白與反引號標點用專案自訂的值；注音讀音項排在候選最後一項；語意校正、ACG／IT 詞包、依 App 排名、雙 Ctrl 加詞與混打（預設原鍵混打）預設開啟，明顯改變體驗。這些是本專案的選擇，不是微軟的出廠值。候選排序、整句解碼與學習仍是輕羽輸入法的，沒有重製微軟的私有引擎。
 
 ## 模型
 
@@ -68,7 +68,7 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `input.full_width` | 一般：預設全／半形 | 0／0；保留 |
 | `input.keyboard`／`input.shuangpin_scheme` | 跟隨 TSF profile／標準／倚天／漢語／臺灣拼音／雙拼（微軟、國標或自訂方案）／漢語拼音（無聲調連打） | 1、1／1、1；保留 |
 | `input.caps_lock_english` | Caps Lock 暫時輸入英文；關閉時仍輸入注音 | 0／1 |
-| `input.mixed_input`／`input.upstream_english` | 中英文：關閉／原鍵混打／上游英文，三選一（兩個都開的舊設定讀成原鍵混打）。雙拼沒有原鍵混打，選它或上游英文都開上游英文 | 兩個範本都是 0、1，預設上游英文 |
+| `input.mixed_input`／`input.upstream_english` | 中英文：關閉／原鍵混打／自動判斷，三選一（兩個都開的舊設定讀成原鍵混打）。雙拼沒有原鍵混打，選它或自動判斷都開上游英文 | 兩個範本都是 1、0，預設原鍵混打（既有設定檔保留原本選擇） |
 | `input.zhuyin_only` | 純注音輸出：注音與聲調逐鍵以字面輸出，不開候選、預測或聯想 | 0／0 |
 | `candidates.layout` | 候選排列：由上往下／由左到右 | vertical／horizontal |
 | `candidates.reading_panel` | 組字面板：顯示整句組字並標出游標所在的字，可依需要開啟；原鍵混打時固定開啟 | 0／0 |
@@ -119,6 +119,7 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 | 項目 | 輕羽輸入法 | 善解輸入法 v1.1.0 |
 | --- | --- | --- |
 | 經典台詞（`engine.quote_pack`）、醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`） | 開。詞包一律預設開啟，上游之後新增的也是；schema 13 以前的設定檔升級時開啟一次，之後手動關閉會保留 | 關 |
+| 中英混打（`input.mixed_input`／`input.upstream_english`） | 新設定檔預設「原鍵混打」（`1`、`0`），既有設定檔保留原本的混打模式 | 上游英文（自動判斷） |
 | 反白加詞（`add_word`） | 開 | 沒有這項功能 |
 | 玻璃濃度（`glass_tint`） | 42，有最低濃度 | 沒有這個設定 |
 | 標點保留未完成讀音 | 新設定檔關；舊版升級的設定檔開 | 關 |
