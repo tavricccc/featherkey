@@ -123,6 +123,8 @@ internal sealed partial class QuickSetupDraft
         // The settings page makes the same correction when it loads a keyboard that is no longer installed.
         int keyboard = document.Number("input", "keyboard", 0);
         if ((keyboard == 1 && (Installed & 1) == 0) || (keyboard == 2 && (Installed & 2) == 0)) document.Set("input", "keyboard", 0);
+        // A word added while the setup is open moved this pointer; the starting point would lose the word.
+        document.Set("input", "dictionary", ProfileStore.Load().Read("input", "dictionary", document.Read("input", "dictionary", "")));
         return document.ToString();
     }
     void Set(string section, string key, object value) => choices[(section, key)] = value;

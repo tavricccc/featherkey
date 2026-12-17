@@ -156,37 +156,4 @@ public sealed partial class QuickSetupView
         box.GotFocus += (_, _) => Guard(draft.Try);
         return box;
     }
-    Page Finish()
-    {
-        var mark = new FinishMark { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 34, 0, 10) };
-        string title = applied || !draft.HadSettings ? "都好了，試打看看" : "沒有改動，試打看看";
-        string lead = applied ? "設定已經存好，輕羽輸入法馬上套用。" : draft.HadSettings ? "你的設定維持原樣。" : "你選的就是預設值，輕羽輸入法已經照這樣運作。";
-        var heading = Line(title, 28, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
-        var body = Line(lead, 14, "SjText2Brush"); body.TextAlignment = TextAlignment.Center;
-        var tryBox = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 68, FontSize = 15, PlaceholderText = "在這裡打打看，例如「今天天氣很好」" };
-        AutomationProperties.SetName(tryBox, "試打區，這裡的字不會被儲存");
-        var tip = new TextBlock { Text = "這裡打的字不會被儲存。沒看到注音的話，按 Win＋空白鍵切換到輕羽輸入法。", Style = (Style)Application.Current.Resources["SjNote"] };
-        // Two pairs a line, so the whole finish fits the window.
-        var summary = new Grid { ColumnSpacing = 14, RowSpacing = 5 };
-        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(1, GridUnitType.Star) }) summary.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        int entries = 0;
-        void Row(string name, string value)
-        {
-            int row = entries / 2, column = entries % 2 * 2; entries++;
-            if (summary.RowDefinitions.Count <= row) summary.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = Line(name, 12, "SjText3Brush"); var shown = Line(value, 12, "SjText1Brush");
-            Grid.SetRow(label, row); Grid.SetRow(shown, row); Grid.SetColumn(label, column); Grid.SetColumn(shown, column + 1);
-            summary.Children.Add(label); summary.Children.Add(shown);
-        }
-        foreach (var q in asked) Row(q.Topic, q.Key == "template" ? questions.TemplateName : q.Shown);
-        var card = new Border { Background = Motion.Resource("SjFillControlBrush"), BorderBrush = Motion.Resource("SjStrokeBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 12) };
-        var inside = new StackPanel { Spacing = 8 }; inside.Children.Add(Line("你的選擇", 12, "SjText2Brush", FontWeights.SemiBold)); inside.Children.Add(summary);
-        card.Child = inside;
-        var later = new TextBlock { Text = "之後想改，到設定的「一般」按「重新開啟初始設定」，或在各分頁逐項調整。", Style = (Style)Application.Current.Resources["SjNote"] };
-        var column = new StackPanel { Spacing = 10, MaxWidth = 520, Padding = new Thickness(0, 0, 0, 12), HorizontalAlignment = HorizontalAlignment.Center };
-        var parts = new UIElement[] { heading, body, tryBox, tip, card, later };
-        column.Children.Add(mark); foreach (var part in parts) column.Children.Add(part);
-        var scroll = Scrolling(column); scroll.Padding = new Thickness(40, 0, 40, 0);
-        return new Page { Root = scroll, Parts = [.. parts], Title = title, Mark = mark, Focus = tryBox, Scroll = scroll };
-    }
 }

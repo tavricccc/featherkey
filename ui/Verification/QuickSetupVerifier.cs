@@ -53,6 +53,7 @@ internal static partial class QuickSetupVerifier
         await VerifyFlow(settings);
         await VerifyChoices(settings);
         await VerifyDemos(settings);
+        await PracticeVerifier.VerifyPractice(settings);
         File.Delete(QuickSetupGate.MarkerPath);
     }
     static void VerifyGate()

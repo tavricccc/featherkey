@@ -51,7 +51,7 @@ prepare 腳本以確切錨點核對替換位置，錨點對不上就失敗。不
 | TSF 組字、提交、游標、sink、COM lifetime | `windows/src/tsf/` |
 | 候選窗繪製、滑鼠點選、DPI 定位、組字面板 | `windows/src/candidate.rs`、`tsf/candidates.rs` |
 | 設定檔、詞庫／學習保存、WinUI 綁定、跨實例通知 | `shared/`、`windows/src/profile.rs`、`bridge.rs`、`native.rs`、`ui/` |
-| 快速設定（第一次開啟設定時的範本、細節與動畫示範） | `ui/QuickSetupView.xaml`、`ui/Setup/`、`ui/Controls/` |
+| 初始設定（第一次開啟設定時的介紹、題目、動畫示範與試打） | `ui/QuickSetupView.xaml`、`ui/Setup/`、`ui/Controls/` |
 | 中英文之間自動加空格、依 App 自動選聊天／書面 | `shared/src/spacing.rs`、`shared/src/profile.rs`、`tsf/` |
 | 語意校正與預測的背景工作 | `windows/src/engine.rs`、`broker/`、`prediction_worker.rs`、`tsf/rerank.rs` |
 | 常駐核心、管道 broker、使用者模型管理 | `windows/src/broker.rs`、`broker/`、`bin/featherkey-core.rs`、`model_store.rs`、`shared/src/models.rs` |
