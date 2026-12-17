@@ -158,7 +158,7 @@ fn default_windows_menu_offers_modes_choices_and_actions() {
         Some((112, false, false, true))
     );
     assert_eq!(
-        find_item(&entries, "輕羽注音設定…"),
+        find_item(&entries, "輕羽輸入法設定…"),
         Some((110, false, false, true))
     );
     // Engine feature toggles and word packs belong to the settings page now.
@@ -275,7 +275,7 @@ fn permission_and_learning_status_gates_preserve_session_controls() {
         Some((112, false, false, false))
     );
     assert_eq!(
-        find_item(&entries, "輕羽注音設定…"),
+        find_item(&entries, "輕羽輸入法設定…"),
         Some((110, false, false, false))
     );
 

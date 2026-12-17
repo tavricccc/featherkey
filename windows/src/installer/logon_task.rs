@@ -32,7 +32,7 @@ pub fn definition(core: &Path) -> String {
     let directory = escape(&core.parent().unwrap_or(core).to_string_lossy());
     format!(
         r#"<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Author>輕羽注音</Author><Description>登入後預載輕羽注音常駐核心。</Description><URI>{PATH}</URI></RegistrationInfo>
+  <RegistrationInfo><Author>輕羽輸入法</Author><Description>登入後預載輕羽輸入法常駐核心。</Description><URI>{PATH}</URI></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
   <Principals><Principal id="Users"><GroupId>{USERS}</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>

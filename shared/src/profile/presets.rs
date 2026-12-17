@@ -159,9 +159,9 @@ pub fn import_preset(content: &str, preset: &str) -> Result<String> {
     if source.number("profile", "schema", 1) > SCHEMA {
         let version = source.get("preset", "app_version", "");
         let from = if version.is_empty() {
-            "較新的輕羽注音".to_owned()
+            "較新的輕羽輸入法".to_owned()
         } else {
-            format!("輕羽注音 {version}")
+            format!("輕羽輸入法 {version}")
         };
         return Err(format!("這份操作預設來自{from}，請先更新再匯入。").into());
     }

@@ -193,10 +193,10 @@ public sealed partial class QuickSetupView : UserControl
         var logo = new Image { Source = new BitmapImage(new Uri("ms-appx:///Assets/Square150x150Logo.scale-200.png")), Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(logo, AccessibilityView.Raw);
         hero.Children.Add(logo);
-        string title = reopened ? "快速設定" : draft.HadSettings ? "輕羽注音多了快速設定" : "歡迎使用輕羽注音";
+        string title = reopened ? "快速設定" : draft.HadSettings ? "輕羽輸入法多了快速設定" : "歡迎使用輕羽輸入法";
         string lead = reopened ? "從已儲存的設定開始，一步一步重新挑選。按「取消」不會改動任何東西。"
             : draft.HadSettings ? "回答幾個小問題，重新挑選順手的打字方式。略過的話，現在的設定完全不變。"
-            : "回答幾個小問題，輕羽注音就照你的習慣打字。大約一分鐘，隨時可以略過。";
+            : "回答幾個小問題，輕羽輸入法就照你的習慣打字。大約一分鐘，隨時可以略過。";
         var heading = Line(title, 32, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
         var body = Line(lead, 15, "SjText2Brush", null, 24); body.TextAlignment = TextAlignment.Center; body.MaxWidth = 460;
         var hint = Line("Enter 繼續　Esc 上一步　方向鍵選擇", 12, "SjText3Brush"); hint.TextAlignment = TextAlignment.Center; hint.Margin = new Thickness(0, 14, 0, 0);
@@ -260,12 +260,12 @@ public sealed partial class QuickSetupView : UserControl
     {
         var mark = new FinishMark { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 34, 0, 10) };
         string title = applied || !draft.HadSettings ? "都好了，試打看看" : "沒有改動，試打看看";
-        string lead = applied ? "設定已經存好，輕羽注音馬上套用。" : draft.HadSettings ? "你的設定維持原樣。" : "你選的就是預設值，輕羽注音已經照這樣運作。";
+        string lead = applied ? "設定已經存好，輕羽輸入法馬上套用。" : draft.HadSettings ? "你的設定維持原樣。" : "你選的就是預設值，輕羽輸入法已經照這樣運作。";
         var heading = Line(title, 28, "SjText1Brush", FontWeights.SemiBold); heading.TextAlignment = TextAlignment.Center;
         var body = Line(lead, 14, "SjText2Brush"); body.TextAlignment = TextAlignment.Center;
         var tryBox = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 68, FontSize = 15, PlaceholderText = "在這裡打打看，例如「今天天氣很好」" };
         AutomationProperties.SetName(tryBox, "試打區，這裡的字不會被儲存");
-        var tip = new TextBlock { Text = "這裡打的字不會被儲存。沒看到注音的話，按 Win＋空白鍵切換到輕羽注音。", Style = (Style)Application.Current.Resources["SjNote"] };
+        var tip = new TextBlock { Text = "這裡打的字不會被儲存。沒看到注音的話，按 Win＋空白鍵切換到輕羽輸入法。", Style = (Style)Application.Current.Resources["SjNote"] };
         // Two pairs a line, so the whole finish fits the window.
         var summary = new Grid { ColumnSpacing = 14, RowSpacing = 5 };
         foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(1, GridUnitType.Star) }) summary.ColumnDefinitions.Add(new ColumnDefinition { Width = width });

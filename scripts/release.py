@@ -409,7 +409,7 @@ def publish(api, config, folder):
     if not release:
         release = api.request('POST', '/releases', {
             'tag_name': config['tag'], 'target_commitish': config['sha'],
-            'name': '輕羽注音 ' + config['version'], 'body': config['notes'] + '\n\n' + marker(config),
+            'name': '輕羽輸入法 ' + config['version'], 'body': config['notes'] + '\n\n' + marker(config),
             'draft': True, 'prerelease': config['prerelease'], 'make_latest': 'false'})
     route = f'/releases/{release["id"]}'
     def remote_assets():

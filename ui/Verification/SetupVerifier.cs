@@ -278,13 +278,13 @@ internal static class SetupVerifier
 
             var done = Open(false, theme);
             done.ShowStatus(fresh);
-            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音，並設定登入後啟動常駐核心。"));
+            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽輸入法，並設定登入後啟動常駐核心。"));
             Check(done.PrimaryForVerification == "開啟設定" && done.StepsForVerification.All(s => s.State == StepState.Pending), "Completed install page failed");
             done.CaptureElement.UpdateLayout();
             var hint = (TextBlock)done.FindName("DoneHint");
             Check(hint.Text.Length == 0, "Fresh install shows an upgrade restart hint");
             done.ShowStatus(upgrade);
-            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音。"));
+            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽輸入法。"));
             Check(hint.Text.Contains("重開一次") && hint.Text.Contains("自動切換"), "Update completion is missing the handoff hint");
             done.Finish(new(SetupOutcome.Cancelled, "已取消。"));
             Check(hint.Text.Length == 0, "Cancelled update shows a restart hint");

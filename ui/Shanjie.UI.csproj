@@ -6,7 +6,7 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Shanjie_UI</RootNamespace>
     <AssemblyName>Featherkey.UI</AssemblyName>
-    <Product>輕羽注音</Product>
+    <Product>輕羽輸入法</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Also the icon 「已安裝的應用程式」 shows for the uninstall entry. -->
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>

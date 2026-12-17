@@ -150,7 +150,7 @@ impl SymbolPanel {
         let created = CreateWindowExW(
             WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             class.lpszClassName,
-            w!("輕羽注音符號"),
+            w!("輕羽輸入法符號"),
             WS_POPUP,
             near.x,
             near.y,

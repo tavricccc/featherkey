@@ -8,7 +8,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel x:Name="AppTitleBar" Orientation="Horizontal" Spacing="10" Padding="8,0,8,16" Background="Transparent">
                     <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-48_altform-lightunplated.png" Width="26" Height="26"/>
-                    <TextBlock x:Name="TitleText" Text="輕羽注音設定" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}"/>
+                    <TextBlock x:Name="TitleText" Text="輕羽輸入法設定" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}"/>
                 </StackPanel>
                 <Grid Grid.Row="1">
                     <Canvas x:Name="NavLayer" IsHitTestVisible="False"/>
@@ -162,7 +162,7 @@
                             <controls:SettingRow Label="輸出模式" Stacked="True" Description="純注音輸出直接送出注音與聲調，適用標準及倚天注音。簡體中文輸出只轉換送出的漢字，保留繁體組字、候選與選字學習。">
                                 <controls:Segmented x:Name="OutputModeSelector" Options="預設|純注音輸出|簡體中文輸出" SelectedIndex="{x:Bind Vm.OutputMode, Mode=TwoWay}" DisabledIndex="{x:Bind Vm.DisabledOutputMode, Mode=OneWay}" AutomationProperties.Name="輸出模式"/>
                             </controls:SettingRow>
-                            <controls:SettingToggle Label="中英文之間自動加空格" Description="在漢字和半形英文、數字之間自動加一個空格（俗稱「盤古之白」）。只改輕羽注音送出的文字，不受中英混打方式影響；開頭會參考游標前一個字。" IsOn="{x:Bind Vm.CjkSpacing, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="中英文之間自動加空格" Description="在漢字和半形英文、數字之間自動加一個空格（俗稱「盤古之白」）。只改輕羽輸入法送出的文字，不受中英混打方式影響；開頭會參考游標前一個字。" IsOn="{x:Bind Vm.CjkSpacing, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="無法轉換的注音／拼音序列輸出英數" IsOn="{x:Bind Vm.Alphanumeric, Mode=TwoWay}"/>
                         </controls:SettingCard>
                         <TextBlock Text="字根提示" Style="{StaticResource SjGroupTitle}"/>
@@ -205,7 +205,7 @@
                         <TextBlock Style="{StaticResource SjNote}" Text="{x:Bind Vm.CandidateHelp, Mode=OneWay}"/>
                         <TextBlock Text="與微軟注音的差異" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard Padding="14,12,14,12" Spacing="4">
-                            <TextBlock Style="{StaticResource SjBody}" Text="「微軟注音」按鍵習慣照微軟注音的鍵位，少數操作不同，例如打出的注音排在候選最後、雙按 Ctrl 加詞。候選順序由輕羽注音的詞庫、模型與學習決定；手寫、部首辨識與雲端功能不包含在內。"/>
+                            <TextBlock Style="{StaticResource SjBody}" Text="「微軟注音」按鍵習慣照微軟注音的鍵位，少數操作不同，例如打出的注音排在候選最後、雙按 Ctrl 加詞。候選順序由輕羽輸入法的詞庫、模型與學習決定；手寫、部首辨識與雲端功能不包含在內。"/>
                             <HyperlinkButton Content="完整差異" NavigateUri="https://github.com/tavricccc/featherkey/blob/main/docs/MICROSOFT-IME-DIFFS.md" Padding="0,4,0,0"/>
                             <HyperlinkButton Content="微軟注音官方操作說明" NavigateUri="https://support.microsoft.com/zh-tw/windows/hardware/input-devices/microsoft-traditional-chinese-ime" Padding="0"/>
                         </controls:SettingCard>
@@ -232,7 +232,7 @@
                                 </StackPanel>
                             </controls:SettingRow>
                             <controls:SettingToggle Label="深色使用純黑背景" Description="深色模式改用不透明的 #000000，保留控制項與邊框；淺色及高對比模式維持原有政策。" IsOn="{x:Bind Vm.PureBlack, Mode=TwoWay}"/>
-                            <controls:SettingRow Label="動畫" Description="強制開啟可在 Windows 關閉動畫時繼續播放輕羽注音動畫，不變更系統設定。" Stacked="True"><controls:Segmented Options="跟隨系統|強制開啟|關閉" SelectedIndex="{x:Bind Vm.AnimationMode, Mode=TwoWay}"/></controls:SettingRow>
+                            <controls:SettingRow Label="動畫" Description="強制開啟可在 Windows 關閉動畫時繼續播放輕羽輸入法動畫，不變更系統設定。" Stacked="True"><controls:Segmented Options="跟隨系統|強制開啟|關閉" SelectedIndex="{x:Bind Vm.AnimationMode, Mode=TwoWay}"/></controls:SettingRow>
                             <controls:SettingToggle Label="切換中英時顯示游標旁提示" Description="換視窗或停打 30 秒後，第一個按鍵也會再提示一次。" IsOn="{x:Bind Vm.ModeIndicator, Mode=TwoWay}"/>
                             <controls:SettingRow Label="玻璃濃度" Description="越高越不透，背後的桌布越淡；套用到設定、安裝程式與選字框。Windows 關閉透明效果時改用不透明背景。"><controls:RangeSlider x:Name="GlassTintSlider" Minimum="0" Maximum="100" Step="1" Value="{x:Bind Vm.GlassTint, Mode=TwoWay}"/></controls:SettingRow>
                         </controls:SettingCard>
@@ -283,7 +283,7 @@
                     <StackPanel x:Name="About" Visibility="Collapsed">
                         <controls:SettingCard Margin="0,20,0,0" Padding="14,20,14,16" Spacing="4">
                             <Image Source="ms-appx:///Assets/Square150x150Logo.scale-200.png" Width="56" Height="56" HorizontalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                            <TextBlock Text="輕羽注音" FontSize="20" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                            <TextBlock Text="輕羽輸入法" FontSize="20" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
                             <TextBlock x:Name="AboutVersion" Style="{StaticResource SjBody}" HorizontalAlignment="Center" TextAlignment="Center" IsTextSelectionEnabled="True"/>
                             <Button x:Name="UpdateButton" Content="檢查更新" Click="UpdateAction" HorizontalAlignment="Center" Margin="0,8,0,0"/>
                             <HyperlinkButton Content="問題回報" NavigateUri="https://github.com/tavricccc/featherkey/issues" HorizontalAlignment="Center" Margin="0,4,0,0" Padding="0"/>
@@ -304,7 +304,7 @@
                         </controls:SettingCard>
                         <TextBlock Text="解除安裝" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
-                            <controls:SettingRow Label="解除安裝輕羽注音" Description="移除輸入法、設定程式與登入啟動排程，可選擇保留個人詞庫與選字學習。也可以從 Windows 的「已安裝的應用程式」移除。"><Button Content="解除安裝…" Click="Uninstall"/></controls:SettingRow>
+                            <controls:SettingRow Label="解除安裝輕羽輸入法" Description="移除輸入法、設定程式與登入啟動排程，可選擇保留個人詞庫與選字學習。也可以從 Windows 的「已安裝的應用程式」移除。"><Button Content="解除安裝…" Click="Uninstall"/></controls:SettingRow>
                         </controls:SettingCard>
                     </StackPanel>
                 </StackPanel>
@@ -313,7 +313,7 @@
             <Grid Grid.Row="3" Padding="24,12,24,16" BorderBrush="{ThemeResource SjStrokeBrush}" BorderThickness="0,1,0,0" ColumnSpacing="8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button Content="重新載入已儲存設定" Click="Reload" MinHeight="32"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"><Button Content="重新啟動輸入法" Click="Restart" MinHeight="32" ToolTipService.ToolTip="儲存設定、提交目前組字並重載輕羽注音核心"/><Button Content="取消" Click="Cancel" MinHeight="32"/><Button Content="儲存" Style="{StaticResource SjAccentButton}" Click="Save" MinHeight="32"/></StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"><Button Content="重新啟動輸入法" Click="Restart" MinHeight="32" ToolTipService.ToolTip="儲存設定、提交目前組字並重載輕羽輸入法核心"/><Button Content="取消" Click="Cancel" MinHeight="32"/><Button Content="儲存" Style="{StaticResource SjAccentButton}" Click="Save" MinHeight="32"/></StackPanel>
             </Grid>
         </Grid>
         <Grid x:Name="QuickSetupLayer" Grid.ColumnSpan="2" Visibility="Collapsed"/>

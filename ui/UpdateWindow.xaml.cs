@@ -17,7 +17,7 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
         this.updates = updates; this.check = check; this.install = install; this.cancel = cancel;
         InitializeComponent();
         Root.RequestedTheme = UpdateCard.SavedTheme();
-        Host = new Glass.GlassWindow(this, "輕羽注音更新", 460, 600, resizable: false);
+        Host = new Glass.GlassWindow(this, "輕羽輸入法更新", 460, 600, resizable: false);
         Host.SetCaption(AppTitleBar);
         // 安裝程式啟動中不能關：關掉就看不到它是否開啟成功。
         Host.CanClose = () => updates.State != UpdateState.Installing;
@@ -46,7 +46,7 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
             UpdateState.Downloading when latest is not null => $"正在下載 {latest.Version}",
             UpdateState.Installing => "正在開啟安裝程式",
             UpdateState.Failed => "更新未完成",
-            _ when latest is not null => $"輕羽注音 {ReleaseName(latest)}",
+            _ when latest is not null => $"輕羽輸入法 {ReleaseName(latest)}",
             _ => "檢查更新",
         };
         StatusText.Text = u.State switch

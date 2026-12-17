@@ -23,7 +23,7 @@ public sealed partial class SetupWindow : UserControl
     {
         uninstalling = uninstall;
         InitializeComponent();
-        string title = uninstall ? "解除安裝輕羽注音" : "安裝輕羽注音";
+        string title = uninstall ? "解除安裝輕羽輸入法" : "安裝輕羽輸入法";
         Host = new Glass.GlassWindow(this, title, 520, 600, resizable: false); TitleText.Text = title;
         Host.SetCaption(AppTitleBar);
         Steps.ItemsSource = steps;
@@ -63,14 +63,14 @@ public sealed partial class SetupWindow : UserControl
     internal void ShowStatus(SetupStatus value)
     {
         status = value; StatusError.IsOpen = false;
-        WelcomeTitle.Text = $"安裝輕羽注音 {value.PackageVersion}";
-        WelcomeText.Text = !value.Installed ? "這台電腦還沒有安裝輕羽注音，將進行全新安裝。"
+        WelcomeTitle.Text = $"安裝輕羽輸入法 {value.PackageVersion}";
+        WelcomeText.Text = !value.Installed ? "這台電腦還沒有安裝輕羽輸入法，將進行全新安裝。"
             : value.InstalledVersion == value.PackageVersion ? $"已安裝相同版本 {value.InstalledVersion}，將重新安裝並修復註冊。"
             : $"已安裝 {value.InstalledVersion}，將更新到 {value.PackageVersion}。個人詞庫、選字學習與設定都會保留。";
         WelcomeTarget.Text = value.Target.Length == 0 ? "" : $"安裝位置：{value.Target}";
         KeyboardSummary.Text = value.KeyboardSummary;
         KeyboardChoice.SelectedIndex = value.SuggestedKeyboard == 2 ? 1 : 0;
-        if (value.InstalledVersion is { } installed) UninstallTitle.Text = $"解除安裝輕羽注音 {installed}";
+        if (value.InstalledVersion is { } installed) UninstallTitle.Text = $"解除安裝輕羽輸入法 {installed}";
         PrimaryButton.IsEnabled = true;
     }
 
@@ -192,8 +192,8 @@ public sealed partial class SetupWindow : UserControl
             step.State = outcome.Outcome == SetupOutcome.Succeeded ? StepState.Succeeded : StepState.Failed;
         (DoneTitle.Text, DoneSummary.Text) = (outcome.Outcome, uninstalling) switch
         {
-            (SetupOutcome.Succeeded, false) => ("安裝完成", "輕羽注音已可使用"),
-            (SetupOutcome.Succeeded, true) => ("已解除安裝", "輕羽注音已移除"),
+            (SetupOutcome.Succeeded, false) => ("安裝完成", "輕羽輸入法已可使用"),
+            (SetupOutcome.Succeeded, true) => ("已解除安裝", "輕羽輸入法已移除"),
             (SetupOutcome.Cancelled, _) => ("已取消", "沒有進行任何變更"),
             (_, false) => ("安裝未完成", "安裝失敗"),
             (_, true) => ("解除安裝未完成", "解除安裝失敗"),
@@ -204,7 +204,7 @@ public sealed partial class SetupWindow : UserControl
         DoneCircle.Background = ok ? Controls.Motion.Accent : Controls.Motion.Resource("SjFillControlBrush");
         DoneIcon.Foreground = ok ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) : Controls.Motion.Resource("SjText1Brush");
         DoneHint.Text = outcome.Outcome == SetupOutcome.Succeeded && !uninstalling && status?.Installed == true
-            ? "第一次升級到支援即時交接的版本時，請將已開啟且使用輕羽注音的 App 重開一次。之後更新時，輕羽會在輸入法空閒時自動切換。"
+            ? "第一次升級到支援即時交接的版本時，請將已開啟且使用輕羽輸入法的 App 重開一次。之後更新時，輕羽會在輸入法空閒時自動切換。"
             : "";
         DoneText.Text = outcome.Message;
         Show(Page.Done);

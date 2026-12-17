@@ -9,7 +9,7 @@ public sealed partial class MainWindow : UserControl
     public MainWindow()
     {
         InitializeComponent(); Bindings.Initialize();
-        Host = new Glass.GlassWindow(this, "輕羽注音設定", 840, 680, resizable: true);
+        Host = new Glass.GlassWindow(this, "輕羽輸入法設定", 840, 680, resizable: true);
         ContributorsList.GlassHost = Host;
         Host.SystemAppearanceChanged += ContributorsList.RefreshGlass;
         appearance = new(this, Host, Vm); Host.Closed += (_, _) => appearance.Dispose();
@@ -168,8 +168,8 @@ public sealed partial class MainWindow : UserControl
     private void ClearCustomShuangpin(object sender, RoutedEventArgs args) => ShowResult(Vm.ClearCustomShuangpin, InfoBarSeverity.Informational);
     private async void ExportPreset(object sender, RoutedEventArgs args)
     {
-        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "我的輕羽注音操作" };
-        picker.FileTypeChoices.Add("輕羽注音操作預設", [".ini"]);
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "我的輕羽輸入法操作" };
+        picker.FileTypeChoices.Add("輕羽輸入法操作預設", [".ini"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, Handle);
         var file = await picker.PickSaveFileAsync(); if (file is null) return;
         string? text = null;
@@ -248,7 +248,7 @@ public sealed partial class MainWindow : UserControl
     internal void RestartInput()
     {
         if (Vm.HasChanges && !SaveDraft()) return;
-        try { Vm.Load(); Models.ProfileStore.Restart(); Vm.Status = "已通知輕羽注音重新啟動並讀取已儲存設定。正在輸入的組字會先提交。"; StatusBar.Severity = InfoBarSeverity.Success; }
+        try { Vm.Load(); Models.ProfileStore.Restart(); Vm.Status = "已通知輕羽輸入法重新啟動並讀取已儲存設定。正在輸入的組字會先提交。"; StatusBar.Severity = InfoBarSeverity.Success; }
         catch (InvalidDataException error) { Vm.Status = "無法重新啟動輸入法：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; }
         catch (IOException error) { Vm.Status = "無法讀取已儲存設定：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; }
         catch (UnauthorizedAccessException error) { Vm.Status = "無法讀取個人設定：" + error.Message; StatusBar.Severity = InfoBarSeverity.Error; }
