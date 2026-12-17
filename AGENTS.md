@@ -24,7 +24,7 @@
 ## 上游與核心
 
 - `upstream/shanjie` 是固定 commit 的子模組，追蹤檔案保持乾淨；不把上游整棵 merge 進來。
-- 升版時檢查上游新增或更新的詞庫、詞包與模型，決定要不要出貨、預設開或關；和上游不同的決定先告訴使用者，並記在「與善解輸入法預設不同」。內建模型（`MODEL-SOURCES.json` 列出的檔案）完整放在離線安裝檔；一般安裝檔不附這些檔，由安裝畫面照同一份清單下載並校驗。`scripts/verify-upstream-data.ps1`（CTest 的 `fast.upstream-data` 與 `full.dist-data` 會呼叫）會比對，上游新增詞包或模型時它會失敗，要同步更新它的清單。
+- 升版時檢查上游新增或更新的詞庫、詞包與模型，決定要不要出貨、預設開或關（詞包一律預設開啟）；和上游不同的決定先告訴使用者，並記在「與善解輸入法預設不同」。內建模型（`MODEL-SOURCES.json` 列出的檔案）完整放在離線安裝檔；一般安裝檔不附這些檔，由安裝畫面照同一份清單下載並校驗。`scripts/verify-upstream-data.ps1`（CTest 的 `fast.upstream-data` 與 `full.dist-data` 會呼叫）會比對，上游新增詞包或模型時它會失敗，要同步更新它的清單。
 - Windows 對核心的變更放在 `platform/` 與 `scripts/prepare-*.ps1`。`build/core` 是產生檔，不手改。這些是核心擴充，不要描述成「只改 config」。
 - 升版：
   1. 本 repo 與子模組都乾淨。
