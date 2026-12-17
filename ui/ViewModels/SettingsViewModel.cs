@@ -145,7 +145,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string ShuangpinRevision { get; set; } = "0";
     private bool pendingDeleteCustomShuangpin;
     public bool IsShuangpin => Keyboard == 5;
-    public bool HasCustomShuangpin => !pendingDeleteCustomShuangpin && File.Exists(CustomShuangpinPath);
+    public bool HasCustomShuangpin => !pendingDeleteCustomShuangpin && CustomShuangpinExists;
+    internal static bool CustomShuangpinExists => File.Exists(CustomShuangpinPath);
     public static string CustomShuangpinPath => Path.Combine(Path.GetDirectoryName(ProfileStore.Path)!, "shuangpin-custom.bin");
     public void ImportShuangpin(byte[] bytes)
     {

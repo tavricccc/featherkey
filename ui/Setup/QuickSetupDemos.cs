@@ -1,3 +1,4 @@
+using Shanjie_UI.Controls;
 namespace Shanjie_UI.Setup;
 
 internal enum DemoLayout { Rows, Grid }
@@ -14,11 +15,21 @@ internal sealed record DemoFrame(string Key, string Caption, int Ms = 1100)
     internal string? Panel { get; init; }
     internal int MarkStart { get; init; } = -1;
     internal int MarkLength { get; init; }
+    /// Characters the core rewrote with this key.
+    internal int ChangedStart { get; init; }
+    internal int ChangedLength { get; init; }
+    /// What lights on the small keyboard when <see cref="Key"/> names more or other than that.
+    internal string? Press { get; init; }
+    internal string Pressed => Press ?? Key switch { "空白" => " ", "Shift" => "⇧", _ => Key.Length == 1 ? Key : "" };
     /// The 中／A indicator beside the caret.
     internal string? Mode { get; init; }
 }
 /// <param name="Keyframe">The frame that stands for the whole demo when Windows animations are off.</param>
-internal sealed record DemoScript(IReadOnlyList<DemoFrame> Frames, int Keyframe);
+internal sealed record DemoScript(IReadOnlyList<DemoFrame> Frames, int Keyframe)
+{
+    /// The small keyboard under the scene, if it has one.
+    internal KeyFace? Keys { get; init; }
+}
 
 /// <summary>
 /// The demos. Every composition and candidate here was read from the real core on the standard layout (`s u 3 c l 3`
@@ -26,7 +37,7 @@ internal sealed record DemoScript(IReadOnlyList<DemoFrame> Frames, int Keyframe)
 /// keys follow `windows/src/tsf/keys.rs`, `tests/windows_interaction.cpp` and docs/MICROSOFT-IME-DIFFS.md. Lists are cut to
 /// fit. The keycaps show Zhuyin so they hold for both layouts; the mixing demos show letters because letters are the point.
 /// </summary>
-internal static class QuickSetupDemos
+internal static partial class QuickSetupDemos
 {
     static readonly string[] Nihao = ["你好", "妳好", "好"];
     static readonly string[] Shi1 = ["是", "事", "市", "式", "示", "視", "世", "士", "識"], Shi2 = ["試", "勢", "適", "室", "釋", "氏", "飾", "逝", "誓"];

@@ -167,6 +167,8 @@ public partial class App : Application
                 Interop.Native.sj_prepare_data_folder();
                 instance = await SettingsInstance.Open(update ? "UPDATE" : "SHOW");
                 if (instance is null) { Exit(); return; }
+                // 上次試打到一半就關掉的話，先把原本的設定放回去。
+                new Setup.SetupTrial().Restore();
                 var main = new MainWindow(); window = main; instance.Listen(main);
                 if (update) { main.ShowUpdate(); return; }
                 if (arguments.Contains(Setup.QuickSetupGate.OpenArgument)) main.OpenQuickSetup(true);

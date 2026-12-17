@@ -24,13 +24,17 @@ public sealed partial class TypingDemo : UserControl
 {
     internal static bool Animated => Motion.Animated;
     const double ItemHeight = 24, WordSize = 14, LabelSize = 9;
-    readonly TextBlock done = Text(), before = Text(true), after = Text(true), keyText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock done, before, changed, rest, after;
+    readonly TextBlock keyText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock caption = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Rectangle caret = new() { Width = 1.5, Height = 18, Margin = new Thickness(1, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center };
-    readonly Border field = new() { Height = 40, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+    readonly Border field = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
     readonly Border keycap = new() { MinWidth = 30, Height = 24, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(8, 0, 8, 0) };
     readonly Canvas floating = new() { IsHitTestVisible = false };
     readonly Grid stage = new();
+    readonly Border keyboardArea = new() { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+    MiniKeyboard? keyboard;
+    KeyFace? face;
     readonly Border surface = new() { BorderThickness = new Thickness(0.5), Padding = new Thickness(3), Visibility = Visibility.Collapsed };
     readonly Border mode = new() { Width = 28, Height = 28, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(0.5), Visibility = Visibility.Collapsed };
     readonly TextBlock modeText = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -40,12 +44,15 @@ public sealed partial class TypingDemo : UserControl
     int index;
     string shownKey = "";
 
-    public TypingDemo()
+    /// <param name="scale">The size of the text field; the introduction's scenes are larger than a question's.</param>
+    internal TypingDemo(double scale = 1)
     {
         IsTabStop = false;
+        done = Text(scale); before = Text(scale, true); changed = Text(scale, true); rest = Text(scale, true); after = Text(scale, true);
+        field.Height = 40 * scale; caret.Height = 18 * scale;
         timer = DispatcherQueue.CreateTimer(); timer.IsRepeating = false; timer.Tick += (_, _) => Tick();
         var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        line.Children.Add(done); line.Children.Add(before); line.Children.Add(caret); line.Children.Add(after);
+        line.Children.Add(done); line.Children.Add(before); line.Children.Add(changed); line.Children.Add(rest); line.Children.Add(caret); line.Children.Add(after);
         field.Child = line;
         mode.Child = modeText;
         floating.Children.Add(surface); floating.Children.Add(mode);
@@ -55,13 +62,13 @@ public sealed partial class TypingDemo : UserControl
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); bar.ColumnDefinitions.Add(new ColumnDefinition());
         bar.Children.Add(keycap); Grid.SetColumn(caption, 1); bar.Children.Add(caption);
         var layout = new Grid { Padding = new Thickness(12) };
-        layout.RowDefinitions.Add(new RowDefinition()); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.Children.Add(stage); Grid.SetRow(bar, 1); layout.Children.Add(bar);
+        layout.RowDefinitions.Add(new RowDefinition()); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.Children.Add(stage); Grid.SetRow(bar, 1); layout.Children.Add(bar); Grid.SetRow(keyboardArea, 2); layout.Children.Add(keyboardArea);
         Content = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = layout, Background = Motion.Resource("SjFillControlBrush"), BorderBrush = Motion.Resource("SjStrokeBrush") };
         field.Background = Motion.Resource("SjFillSelectedBrush"); field.BorderBrush = Motion.Resource("SjStrokeBrush");
         keycap.Background = Motion.Resource("SjFillSelectedBrush"); keycap.BorderBrush = Motion.Resource("SjStrokeBrush");
         keyText.Foreground = Motion.Resource("SjText1Brush"); caption.Foreground = Motion.Resource("SjText2Brush");
-        done.Foreground = before.Foreground = after.Foreground = Motion.Resource("SjText1Brush"); caret.Fill = Motion.Accent;
+        done.Foreground = before.Foreground = rest.Foreground = after.Foreground = Motion.Resource("SjText1Brush"); changed.Foreground = Motion.Resource("SjAccentTextBrush"); caret.Fill = Motion.Accent;
         AutomationProperties.SetAccessibilityView(stage, AccessibilityView.Raw);
         AutomationProperties.SetAccessibilityView(bar, AccessibilityView.Raw);
         stage.SizeChanged += (_, _) => Place();
@@ -69,12 +76,18 @@ public sealed partial class TypingDemo : UserControl
         Loaded += (_, _) => Start();
         Unloaded += (_, _) => timer.Stop();
     }
-    static TextBlock Text(bool underline = false) => new() { FontSize = 15, VerticalAlignment = VerticalAlignment.Center, TextDecorations = underline ? Windows.UI.Text.TextDecorations.Underline : Windows.UI.Text.TextDecorations.None };
+    static TextBlock Text(double scale, bool underline = false) => new() { FontSize = 15 * scale, VerticalAlignment = VerticalAlignment.Center, TextDecorations = underline ? Windows.UI.Text.TextDecorations.Underline : Windows.UI.Text.TextDecorations.None };
 
     internal void Play(DemoScript next)
     {
         bool replacing = script is not null && script != next;
         script = next;
+        if (face != next.Keys)
+        {
+            face = next.Keys;
+            keyboardArea.Child = keyboard = face is { } keys ? new MiniKeyboard(keys) : null;
+            keyboardArea.Visibility = keyboard is null ? Visibility.Collapsed : Visibility.Visible;
+        }
         AutomationProperties.SetName(this, "示範動畫：" + next.Frames[next.Keyframe].Caption);
         Start();
         // Another choice: the scene settles in again rather than cutting.
@@ -120,13 +133,16 @@ public sealed partial class TypingDemo : UserControl
         static string Shown(string text) => text.Replace(' ', ' ');
         int split = frame.Caret < 0 ? frame.Composing.Length : frame.Caret;
         done.Text = Shown(frame.Done);
-        before.Text = Shown(frame.Composing[..split]);
+        // The part the core just rewrote stands out from what it left alone.
+        int from = frame.ChangedLength > 0 ? frame.ChangedStart : split, to = from + frame.ChangedLength;
+        before.Text = Shown(frame.Composing[..from]); changed.Text = Shown(frame.Composing[from..to]); rest.Text = Shown(frame.Composing[to..split]);
         after.Text = Shown(frame.Composing[split..]);
         caption.Text = frame.Caption;
         keyText.Text = frame.Key;
         keycap.Visibility = frame.Key.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         caption.Margin = new Thickness(frame.Key.Length == 0 ? 0 : 8, 0, 0, 0);
         if (frame.Key.Length > 0) Press();
+        keyboard?.Light(frame.Pressed);
         shownKey = frame.Key;
         var palette = Palette();
         surface.Background = Brush(palette.Background); surface.BorderBrush = Brush(palette.Border);
@@ -157,6 +173,7 @@ public sealed partial class TypingDemo : UserControl
             else if (!list.Items.SequenceEqual(before.Items) || list.Layout != before.Layout) Settle(surface, 6, Motion.Normal);
         }
         if (frame.Mode is not null && frame.Mode != last.Mode) Pop(mode);
+        if (frame.ChangedLength > 0) Settle(changed, -6, Motion.Slow);
         // A commit: the text drops into the field.
         if (frame.Done.Length > last.Done.Length) Settle(done, -5, Motion.Normal);
     }
@@ -236,8 +253,10 @@ public sealed partial class TypingDemo : UserControl
     void Place()
     {
         var unbounded = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
-        done.Measure(unbounded); before.Measure(unbounded); surface.Measure(unbounded);
-        double x = field.Padding.Left + done.DesiredSize.Width + before.DesiredSize.Width, top = field.Height + 6;
+        surface.Measure(unbounded);
+        double x = field.Padding.Left;
+        foreach (var part in new[] { done, before, changed, rest }) { part.Measure(unbounded); x += part.DesiredSize.Width; }
+        double top = field.Height + 6;
         Canvas.SetLeft(surface, Math.Max(0, Math.Min(x - 8, stage.ActualWidth - surface.DesiredSize.Width)));
         Canvas.SetTop(surface, top);
         Canvas.SetLeft(mode, Math.Max(0, Math.Min(x + 2, stage.ActualWidth - mode.Width)));

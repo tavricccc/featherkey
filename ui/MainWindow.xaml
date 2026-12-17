@@ -41,7 +41,7 @@
                     <StackPanel x:Name="General">
                         <TextBlock Text="操作預設" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
-                            <controls:SettingRow Label="快速設定" Description="用動畫一步步選打字方式和幾個常用選項。"><Button Content="重新開啟快速設定" Click="ReopenQuickSetup"/></controls:SettingRow>
+                            <controls:SettingRow Label="初始設定" Description="認識輕羽，再一步步挑選打字方式；每一題都能先試打。"><Button Content="重新開啟初始設定" Click="ReopenQuickSetup"/></controls:SettingRow>
                             <controls:SettingRow Label="載入操作預設"><ComboBox x:Name="Preset" SelectionChanged="LoadPreset"/></controls:SettingRow>
                             <controls:SettingRow Stacked="True"><StackPanel Orientation="Horizontal" Spacing="8"><Button Content="匯入操作預設…" Click="ImportPreset"/><Button Content="匯出目前操作…" Click="ExportPreset"/></StackPanel></controls:SettingRow>
                         </controls:SettingCard>

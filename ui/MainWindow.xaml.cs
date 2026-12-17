@@ -12,7 +12,7 @@ public sealed partial class MainWindow : UserControl
         Host = new Glass.GlassWindow(this, "輕羽輸入法設定", 840, 680, resizable: true);
         ContributorsList.GlassHost = Host;
         Host.SystemAppearanceChanged += ContributorsList.RefreshGlass;
-        appearance = new(this, Host, Vm); Host.Closed += (_, _) => appearance.Dispose();
+        appearance = new(this, Host, Vm); Host.Closed += (_, _) => { QuickSetup?.Abandon(); appearance.Dispose(); };
         Host.SetCaption(AppTitleBar, Head);
         navHighlight = new Controls.SlidingHighlight(NavLayer, 12); ShowSection(0); ApplyTheme();
         ((FrameworkElement)Nav.Children[0]).SizeChanged += (_, _) => { if (!navPlaced) { navPlaced = true; navHighlight.MoveTo((FrameworkElement)Nav.Children[section], false); } };
@@ -192,6 +192,7 @@ public sealed partial class MainWindow : UserControl
         NavPane.Visibility = MainPane.Visibility = Visibility.Collapsed;
         QuickSetupLayer.Children.Add(QuickSetup); QuickSetupLayer.Visibility = Visibility.Visible;
         Host.SetCaption(QuickSetup.Caption);
+        QuickSetup.CaptionChanged += () => { if (QuickSetup is { } shown) Host.SetCaption(shown.Caption); };
     }
     private void FinishQuickSetup(bool applied)
     {
@@ -202,7 +203,7 @@ public sealed partial class MainWindow : UserControl
         var settle = new Controls.Choreography(Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Root).Compositor, 520);
         settle.Enter(NavPane, new System.Numerics.Vector3(-12, 0, 0), 0, 420).Enter(MainPane, new System.Numerics.Vector3(0, 12, 0), 70, 440).Then(() => { });
         if (!applied) return;
-        Vm.Load(); RefreshPresets(); Vm.Status = "快速設定已套用。"; StatusBar.Severity = InfoBarSeverity.Success; StatusBar.IsOpen = true;
+        Vm.Load(); RefreshPresets(); Vm.Status = "初始設定已套用。"; StatusBar.Severity = InfoBarSeverity.Success; StatusBar.IsOpen = true;
     }
     /// <summary>Opens a dialog window above this one, in its theme and glass.</summary>
     internal async Task<DialogResult> ShowDialog(DialogWindow dialog)
@@ -217,7 +218,7 @@ public sealed partial class MainWindow : UserControl
     {
         if (Vm.HasChanges)
         {
-            var dialog = new DialogWindow("先儲存目前的修改？", "快速設定會從已儲存的設定開始，要先把這裡還沒儲存的修改存起來。") { PrimaryButtonText = "儲存並繼續", CloseButtonText = "取消", DefaultButton = DialogResult.Primary };
+            var dialog = new DialogWindow("先儲存目前的修改？", "初始設定會從已儲存的設定開始，要先把這裡還沒儲存的修改存起來。") { PrimaryButtonText = "儲存並繼續", CloseButtonText = "取消", DefaultButton = DialogResult.Primary };
             if (await ShowDialog(dialog) != DialogResult.Primary || !SaveDraft()) return;
         }
         OpenQuickSetup(true);
