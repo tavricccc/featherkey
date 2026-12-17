@@ -32,5 +32,16 @@ internal sealed class SetupTrial
     /// The file as it was before the first try; null when there was none.
     internal static string? Original => !Pending ? File.Exists(ProfileStore.Path) ? ProfileStore.Path : null : new FileInfo(SnapshotPath).Length > 0 ? SnapshotPath : null;
     internal void Keep() { File.Delete(SnapshotPath); shown = null; }
-    internal void Restore() { if (Pending) ProfileStore.Restore(SnapshotPath); shown = null; }
+    /// The exact file comes back, apart from the pointer to a personal dictionary that gained a word during the try.
+    internal void Restore()
+    {
+        shown = null;
+        if (!Pending) return;
+        string words = Dictionary();
+        ProfileStore.Restore(SnapshotPath);
+        if (words == Dictionary()) return;
+        var document = ProfileStore.Load(); document.Set("input", "dictionary", words);
+        ProfileStore.Save(document.ToString());
+    }
+    static string Dictionary() => ProfileStore.Load().Read("input", "dictionary", "");
 }
