@@ -2,7 +2,9 @@ using Shanjie_UI.Controls;
 using Shanjie_UI.ViewModels;
 namespace Shanjie_UI.Setup;
 
-internal enum SetupChapter { Meet, Keyboard, Languages, Choosing, Finish }
+internal enum SetupChapter { Meet, Keyboard, Languages, Choosing, Appearance, Finish }
+/// What shows the chosen answer of a question without a typing demo.
+internal enum SetupPreview { Candidates, Window }
 /// <summary>One choice of the initial setup: its words, its answers and the demo of the chosen one.</summary>
 internal sealed class SetupQuestion
 {
@@ -15,23 +17,28 @@ internal sealed class SetupQuestion
     internal required Func<int, string> Describe;
     internal required Func<int> Read;
     internal required Action<int> Write;
-    internal required Func<DemoScript> Script;
+    /// The typing demo of the answer, or <see cref="Preview"/> for one about the look.
+    internal Func<DemoScript>? Script;
+    internal SetupPreview Preview;
+    /// A colour beside each option.
+    internal Func<Windows.UI.Color[]>? Swatches;
     internal Func<string?> Note = () => null;
     internal Func<bool> Enabled = () => true;
     internal string Shown => Options()[Math.Clamp(Read(), 0, Options().Length - 1)];
 }
 
 /// <summary>The questions in order. Later ones depend on earlier answers, so the list is made again after each answer.</summary>
-internal sealed class SetupQuestions(QuickSetupDraft draft)
+internal sealed partial class SetupQuestions(QuickSetupDraft draft)
 {
-    internal IEnumerable<SetupQuestion> All() => [.. Keyboards(), Template(), .. Details()];
+    internal IEnumerable<SetupQuestion> All() => [.. Keyboards(), Template(), .. Languages(), .. Choosing(), .. Appearance()];
     internal string TemplateName => draft.Template switch { QuickTemplate.Shanjie => "空白選字風格", QuickTemplate.Windows => "微軟注音風格", _ => "你現在的設定" };
     internal static string ChapterName(SetupChapter chapter) => chapter switch
     {
         SetupChapter.Meet => "認識輕羽",
         SetupChapter.Keyboard => "鍵盤與打字",
-        SetupChapter.Languages => "中英文",
+        SetupChapter.Languages => "中英文與符號",
         SetupChapter.Choosing => "選字",
+        SetupChapter.Appearance => "外觀",
         _ => "完成",
     };
     /// The face of the small keyboard in scenes typed in Zhuyin; none for someone who types pinyin.
@@ -122,81 +129,6 @@ internal sealed class SetupQuestions(QuickSetupDraft draft)
                 ? "選範本會換成一份新的設定：語言模型、詞包、個人詞典檔、鍵盤配置和聊天 App 清單會留著，外觀、字級、模糊音等其他調整回到範本的預設。原本的設定檔會先備份。"
                 : "你的詞庫和學到的字都不會受影響。",
             Script = () => draft.Template == QuickTemplate.Keep ? QuickSetupDemos.Keep() : QuickSetupDemos.Template(draft.Template == QuickTemplate.Windows),
-        };
-    }
-    /// The words are checked against what each key does in `windows/src/tsf/keys.rs` and the help in SettingsViewModel.
-    IEnumerable<SetupQuestion> Details()
-    {
-        if (draft.IsZhuyin)
-        {
-            // Off is only ever the person's own earlier choice; it stays until another option is picked.
-            MixChoice[] mixes = draft.SupportsAutomatic ? [MixChoice.Automatic, MixChoice.RawKeys] : [MixChoice.Off, MixChoice.RawKeys];
-            // Without the automatic judgement the stored upstream flag does nothing, so it reads as off.
-            MixChoice Shown() => draft.Mix switch { MixChoice.Automatic when !draft.SupportsAutomatic => MixChoice.Off, var mix => mix };
-            if (!mixes.Contains(Shown())) mixes = [.. mixes, Shown()];
-            yield return new SetupQuestion
-            {
-                Key = "mix",
-                Chapter = SetupChapter.Languages,
-                Quick = true,
-                Topic = "中英文混著打",
-                Title = () => "中英文要怎麼混著打？",
-                Lead = () => "打中文時夾幾個英文字，可以不必先切換。",
-                Options = () => mixes.Select(m => m switch { MixChoice.Automatic => "自動判斷", MixChoice.RawKeys => SettingsViewModel.RawKeyMixingName, _ => draft.SupportsAutomatic ? "維持關閉" : "不混打" }).ToArray(),
-                Describe = i => mixes[i] switch
-                {
-                    MixChoice.Automatic => "平常打注音；拼不成注音時，那段自動變回英文，馬上按 Esc 可以變回注音。",
-                    MixChoice.RawKeys => "先顯示你按的字母，旁邊提示注音；按聲調變中文，按 Enter 留英文。會固定開啟組字面板。",
-                    _ => draft.SupportsAutomatic ? "你現在關閉了混打，這裡不會改動。" : "照常打注音，要打英文先切換。",
-                },
-                Note = () => draft.SupportsAutomatic ? null : "目前的鍵盤配置用不到自動判斷，想混打請選" + SettingsViewModel.RawKeyMixingName + "。",
-                Read = () => Array.IndexOf(mixes, Shown()),
-                Write = index => { if (mixes[index] is MixChoice.Automatic or MixChoice.RawKeys) draft.Mix = mixes[index]; else if (!draft.SupportsAutomatic) draft.Mix = MixChoice.Automatic; },
-                Script = () => Shown() switch { MixChoice.RawKeys => QuickSetupDemos.MixRawKeys(), MixChoice.Automatic => QuickSetupDemos.MixAutomatic(), _ => QuickSetupDemos.MixUnchanged() },
-            };
-        }
-        yield return new SetupQuestion
-        {
-            Key = "shift",
-            Chapter = SetupChapter.Languages,
-            Quick = true,
-            Topic = "單按 Shift",
-            Title = () => "要用 Shift 切換中英嗎？",
-            Lead = () => "只按一下 Shift、沒有同時按其他鍵時才算。",
-            Options = () => ["切換中英", "不切換"],
-            Describe = i => i == 0 ? "單按一下就在中文、英文之間切換。" : "單按 Shift 不做任何事；要切換請按工作列的「中／A」。",
-            Read = () => draft.ShiftToggle ? 0 : 1,
-            Write = index => draft.ShiftToggle = index == 0,
-            Script = () => QuickSetupDemos.Shift(draft.ShiftToggle),
-        };
-        yield return new SetupQuestion
-        {
-            Key = "learning",
-            Chapter = SetupChapter.Choosing,
-            Quick = true,
-            Topic = "記住我選的字",
-            Title = () => "要記住你選的字嗎？",
-            Lead = () => "記下來的只存在這台電腦。",
-            Options = () => ["記住", "不記"],
-            Describe = i => i == 0 ? "你改選過的字，下次遇到同樣的前文會優先出現。" : "每次都照內建的順序，不記你選過什麼。",
-            Read = () => draft.Learning ? 0 : 1,
-            Write = index => draft.Learning = index == 0,
-            Script = () => QuickSetupDemos.Learning(draft.Learning),
-        };
-        yield return new SetupQuestion
-        {
-            Key = "panel",
-            Chapter = SetupChapter.Choosing,
-            Topic = "組字面板",
-            Title = () => "要顯示組字面板嗎？",
-            Lead = () => "組字面板會在選字清單的位置多顯示一條整句。",
-            Options = () => ["關閉", "開啟"],
-            Describe = i => i == 0 ? "字就打在 App 裡，畫面最乾淨。" : "游標移進句子時，會標出游標所在的字；游標在句尾時不標。",
-            Read = () => draft.PanelShown ? 1 : 0,
-            Write = index => draft.PanelChoice = index == 1,
-            Enabled = () => !draft.PanelForced,
-            Note = () => draft.PanelForced ? $"{SettingsViewModel.RawKeyMixingName}要靠它提示注音，所以固定開啟；換回其他混打方式就恢復你原本的選擇。" : null,
-            Script = () => QuickSetupDemos.Panel(draft.PanelShown, draft.WindowsInteraction),
         };
     }
 }

@@ -32,7 +32,7 @@ internal sealed partial class ChoiceCards : UserControl
     int selected = -1;
     internal event Action<int>? Chosen;
 
-    internal ChoiceCards(Style card, IReadOnlyList<(string Title, string Description)> options, int index, string name)
+    internal ChoiceCards(Style card, IReadOnlyList<(string Title, string Description)> options, int index, string name, IReadOnlyList<Windows.UI.Color>? swatches = null)
     {
         IsTabStop = false;
         var grid = new Grid();
@@ -45,14 +45,14 @@ internal sealed partial class ChoiceCards : UserControl
         shape = compositor.CreateSpriteShape(outline); shape.StrokeThickness = 1.5f;
         visual = compositor.CreateShapeVisual(); visual.Size = new Vector2(4096, 4096); visual.Shapes.Add(shape); visual.Opacity = 0;
         ElementCompositionPreview.SetElementChildVisual(layer, visual);
-        for (int i = 0; i < options.Count; i++) Add(card, options[i].Title, options[i].Description, i);
+        for (int i = 0; i < options.Count; i++) Add(card, options[i].Title, options[i].Description, i, swatches?[i]);
         Colors();
         ActualThemeChanged += (_, _) => Colors();
         Select(index, false);
         column.SizeChanged += (_, _) => Place(false);
     }
 
-    void Add(Style style, string title, string description, int index)
+    void Add(Style style, string title, string description, int index, Windows.UI.Color? swatch)
     {
         var text = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = Motion.Resource("SjText1Brush") });
@@ -63,8 +63,11 @@ internal sealed partial class ChoiceCards : UserControl
         mark.Children.Add(new Ellipse { Stroke = Motion.Resource("SjText3Brush"), StrokeThickness = 1.5 });
         mark.Children.Add(badge);
         var line = new Grid { ColumnSpacing = 14 };
-        line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.Children.Add(text); Grid.SetColumn(mark, 1); line.Children.Add(mark);
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        // The empty first column still takes its spacing; without a colour the text starts at the card's own padding.
+        if (swatch is { } color) line.Children.Add(new Ellipse { Width = 22, Height = 22, Fill = new SolidColorBrush(color), Stroke = Motion.Resource("SjStrokeBrush"), StrokeThickness = 1, VerticalAlignment = VerticalAlignment.Center });
+        else text.Margin = new Thickness(-line.ColumnSpacing, 0, 0, 0);
+        Grid.SetColumn(text, 1); line.Children.Add(text); Grid.SetColumn(mark, 2); line.Children.Add(mark);
         var card = new RadioButton { Style = style, GroupName = group, Content = line };
         AutomationProperties.SetName(card, description.Length > 0 ? $"{title}：{description}" : title);
         card.Checked += (_, _) => { if (!syncing) Select(index, true); };
@@ -135,7 +138,8 @@ internal sealed partial class ChoiceCards : UserControl
         cards[next].IsChecked = true; cards[next].Focus(FocusState.Keyboard);
     }
 
-    void Colors()
+    /// The accent is drawn by hand, so the owner calls this when the accent changes.
+    internal void Colors()
     {
         var accent = Motion.AccentColor;
         shape.StrokeBrush = compositor.CreateColorBrush(accent);

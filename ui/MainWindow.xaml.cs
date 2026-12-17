@@ -192,6 +192,7 @@ public sealed partial class MainWindow : UserControl
         NavPane.Visibility = MainPane.Visibility = Visibility.Collapsed;
         QuickSetupLayer.Children.Add(QuickSetup); QuickSetupLayer.Visibility = Visibility.Visible;
         Host.SetCaption(QuickSetup.Caption);
+        QuickSetup.Previewing += Vm.PreviewAppearance;
         QuickSetup.CaptionChanged += () => { if (QuickSetup is { } shown) Host.SetCaption(shown.Caption); };
     }
     private void FinishQuickSetup(bool applied)
@@ -202,7 +203,8 @@ public sealed partial class MainWindow : UserControl
         // The settings come up under the departing flow: navigation first, then the page.
         var settle = new Controls.Choreography(Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Root).Compositor, 520);
         settle.Enter(NavPane, new System.Numerics.Vector3(-12, 0, 0), 0, 420).Enter(MainPane, new System.Numerics.Vector3(0, 12, 0), 70, 440).Then(() => { });
-        if (!applied) return;
+        // A look that was only tried goes back to the saved one.
+        if (!applied) { Vm.PreviewAppearance(Models.ProfileStore.Load()); return; }
         Vm.Load(); RefreshPresets(); Vm.Status = "初始設定已套用。"; StatusBar.Severity = InfoBarSeverity.Success; StatusBar.IsOpen = true;
     }
     /// <summary>Opens a dialog window above this one, in its theme and glass.</summary>

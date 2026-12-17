@@ -26,6 +26,7 @@ public sealed partial class QuickSetupView
         internal required List<UIElement> Parts;
         internal required string Title;
         internal TypingDemo? Demo;
+        internal AppearancePreview? Preview;
         internal ChoiceCards? Cards;
         internal Control? Focus;
         internal FinishMark? Mark;
@@ -105,17 +106,18 @@ public sealed partial class QuickSetupView
     {
         var title = Line(q.Title(), 28, "SjText1Brush", FontWeights.SemiBold, 38);
         var lead = Line(q.Lead(), 14, "SjText2Brush", null, 22);
-        var cards = new ChoiceCards(CardStyle, q.Options().Select((o, i) => (o, q.Describe(i))).ToList(), Math.Max(0, q.Read()), q.Title()) { Margin = new Thickness(0, 14, 0, 0) };
+        var cards = new ChoiceCards(CardStyle, q.Options().Select((o, i) => (o, q.Describe(i))).ToList(), Math.Max(0, q.Read()), q.Title(), q.Swatches?.Invoke()) { Margin = new Thickness(0, 14, 0, 0) };
         cards.SetEnabled(q.Enabled());
         var note = Line(q.Note() ?? "", 12, "SjText3Brush", null, 18);
         note.Visibility = q.Note() is null ? Visibility.Collapsed : Visibility.Visible;
         var left = new StackPanel { Spacing = 6, Padding = new Thickness(0, 0, 6, 8) };
         foreach (var part in new UIElement[] { title, lead, cards, note }) left.Children.Add(part);
-        var script = q.Script();
-        var demo = new TypingDemo { Height = script.Keys is null ? 260 : 320 };
-        demo.Play(script);
+        var script = q.Script?.Invoke();
+        var demo = script is null ? null : new TypingDemo { Height = script.Keys is null ? 260 : 336 };
+        if (script is not null) demo!.Play(script);
+        var preview = script is null ? new AppearancePreview(q.Preview == SetupPreview.Window, draft.Current) : null;
         var aside = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0) };
-        aside.Children.Add(demo);
+        aside.Children.Add((UIElement?)demo ?? preview!);
         aside.Children.Add(TryBox());
         aside.Children.Add(new TextBlock { Text = "試打用的是左邊選的設定。沒看到注音的話，按 Win＋空白鍵切換到輕羽輸入法。", Style = (Style)Application.Current.Resources["SjNote"], Margin = new Thickness(2, 0, 2, 0) });
         var grid = new Grid { ColumnSpacing = 40, Padding = new Thickness(44, 26, 36, 4) };
@@ -123,7 +125,7 @@ public sealed partial class QuickSetupView
         grid.Children.Add(left); Grid.SetColumn(aside, 1); grid.Children.Add(aside);
         // The whole step scrolls, so parts sliding in are clipped only at the window's edge, not at a column's.
         var scroll = Scrolling(grid);
-        var page = new Page { Root = scroll, Parts = [title, lead, cards, note, aside], Title = q.Title(), Demo = demo, Cards = cards, Focus = cards.Focusable, Scroll = scroll };
+        var page = new Page { Root = scroll, Parts = [title, lead, cards, note, aside], Title = q.Title(), Demo = demo, Preview = preview, Cards = cards, Focus = cards.Focusable, Scroll = scroll };
         cards.Chosen += index =>
         {
             Answer(q, index, fromCards: true);
@@ -137,9 +139,13 @@ public sealed partial class QuickSetupView
         if (index < 0 || index >= q.Options().Length || index == q.Read() || !q.Enabled()) return;
         q.Write(index);
         BuildSteps(); Progress();
+        // The window takes on the look first; the cards and the preview below are drawn with it.
+        Previewing?.Invoke(draft.Current);
         if (page?.Title != q.Title() || page.Cards is null) return;
         if (!fromCards) page.Cards.Choose(index);
-        page.Demo?.Play(q.Script());
+        page.Cards.Colors();
+        if (q.Script is { } script) page.Demo?.Play(script());
+        page.Preview?.Show(draft.Current);
     }
 
     /// Types with the real input method: focusing it puts the answers so far in charge (<see cref="SetupTrial"/>).

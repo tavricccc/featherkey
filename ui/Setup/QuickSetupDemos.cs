@@ -1,8 +1,13 @@
 using Shanjie_UI.Controls;
 namespace Shanjie_UI.Setup;
 
-internal enum DemoLayout { Rows, Grid }
-internal sealed record DemoList(string[] Items, int Selected, DemoLayout Layout);
+/// 由上往下, or 由左到右 in one line.
+internal enum DemoLayout { Rows, Row }
+internal sealed record DemoList(string[] Items, int Selected, DemoLayout Layout)
+{
+    /// Associated words: picked with Shift and the digit, so the numbers say so.
+    internal bool Shifted { get; init; }
+}
 /// <summary>One moment of a demo: what the App and the candidate window show after a key.</summary>
 internal sealed record DemoFrame(string Key, string Caption, int Ms = 1100)
 {
@@ -33,36 +38,23 @@ internal sealed record DemoScript(IReadOnlyList<DemoFrame> Frames, int Keyframe)
 
 /// <summary>
 /// The demos. Every composition and candidate here was read from the real core on the standard layout (`s u 3 c l 3`
-/// composes 你好 and opens 你好、妳好、好、郝; `g 4` opens 是…識, then 試…誓; `h e l l o` goes ㄘ, he, hel, hell, hello), and the
+/// composes 你好; `h e l l o` goes ㄘ, he, hel, hell, hello), and the
 /// keys follow `windows/src/tsf/keys.rs`, `tests/windows_interaction.cpp` and docs/MICROSOFT-IME-DIFFS.md. Lists are cut to
 /// fit. The keycaps show Zhuyin so they hold for both layouts; the mixing demos show letters because letters are the point.
 /// </summary>
 internal static partial class QuickSetupDemos
 {
-    static readonly string[] Nihao = ["你好", "妳好", "好"];
-    static readonly string[] Shi1 = ["是", "事", "市", "式", "示", "視", "世", "士", "識"], Shi2 = ["試", "勢", "適", "室", "釋", "氏", "飾", "逝", "誓"];
     const string Sentence = "今天天氣很好";
     static DemoFrame Stroke(string key, string composing) => new(key, "打注音", 240) { Composing = composing };
     static List<DemoFrame> TypeNihao() => [Stroke("ㄋ", "ㄋ"), Stroke("ㄧ", "ㄋㄧ"), Stroke("ˇ", "你"), Stroke("ㄏ", "你ㄏ"), Stroke("ㄠ", "你ㄏㄠ"), Stroke("ˇ", "你好")];
-    static List<DemoFrame> TypeShi() => [Stroke("ㄕ", "ㄕ"), Stroke("ˋ", "是")];
-    static string[] Fit(string[] items) => items[..5];
 
     /// Upstream's schemes: Space (0) or ↓ (1) opens, Enter picks and keeps composing, a second Enter sends.
     internal static DemoScript Template(bool windows)
     {
-        var frames = TypeNihao(); int key = frames.Count;
-        DemoList List(int selected) => new(Nihao, selected, DemoLayout.Rows);
-        if (windows) frames.AddRange(new DemoFrame[] {
-            new("↓", "按 ↓ 打開選字") { Composing = "你好", List = List(0) },
-            new("↓", "往下選") { Composing = "你好", List = List(1) },
-            new("Enter", "選好了，還能繼續打") { Composing = "妳好" },
-            new("Enter", "再按一次才送出", 1800) { Done = "妳好" } });
-        else frames.AddRange(new DemoFrame[] {
-            new("空白", "按空白打開選字") { Composing = "你好", List = List(0) },
-            new("→", "移到想要的字") { Composing = "你好", List = List(1) },
-            new("Enter", "選好了，還能繼續打") { Composing = "妳好" },
-            new("Enter", "再按一次才送出", 1800) { Done = "妳好" } });
-        return new(frames, key);
+        var typed = TypeNihao();
+        // Each template's own list direction.
+        var open = OpenNihao(windows, windows ? DemoLayout.Rows : DemoLayout.Row);
+        return new([.. typed, .. open, new("Enter", "選好了，還能繼續打") { Composing = "妳好" }, new("Enter", "再按一次才送出", 1800) { Done = "妳好" }], typed.Count + open.Length - 2);
     }
     /// The upstream judgement: `h` is still ㄘ, `e` cannot follow it, and the run turns back into its keys.
     internal static DemoScript MixAutomatic() => new(new DemoFrame[] {
@@ -81,7 +73,6 @@ internal static partial class QuickSetupDemos
         new("g", "再打一段", 500) { Done = "你", Composing = "g", Panel = "ㄕ", MarkStart = 0, MarkLength = 1 },
         new("j", "再打一段", 1000) { Done = "你", Composing = "gj", Panel = "ㄕㄨ", MarkStart = 0, MarkLength = 2 },
         new("Enter", "按 Enter 就留下英文", 1800) { Done = "你gj" } }, 1);
-    internal static DemoScript MixUnchanged() => new(new DemoFrame[] { new("", "維持你現在的混打設定", 2000) }, 0);
     /// Keeping the settings: nothing to show but the person's own way of typing.
     internal static DemoScript Keep() => new(new DemoFrame[] {
         new("ㄋ", "照你現在的設定打字", 500) { Composing = "ㄋ" },
@@ -98,11 +89,11 @@ internal static partial class QuickSetupDemos
             new("Shift", "單按沒有反應，還是中文", 1600),
             new("ㄋ", "繼續打注音", 1600) { Composing = "ㄋ" } }, 0);
     /// Enter picks, a second Enter sends. The word chosen before comes back under the same context (upstream S4 learning).
-    internal static DemoScript Learning(bool on)
+    internal static DemoScript Learning(bool on, bool windows = true)
     {
         var frames = TypeNihao();
-        frames.Add(new("↓", "打開選字") { Composing = "你好", List = new(Nihao, 0, DemoLayout.Rows) });
-        frames.Add(new("↓", "改選「妳好」") { Composing = "你好", List = new(Nihao, 1, DemoLayout.Rows) });
+        var open = OpenNihao(windows, DemoLayout.Rows);
+        frames.AddRange([.. open[..^1], open[^1] with { Caption = "改選「妳好」" }]);
         frames.Add(new("Enter", "選好了", 700) { Composing = "妳好" });
         frames.Add(new("Enter", "送出", 900) { Done = "妳好" });
         frames.Add(new("", "下次打同樣的字…", 800));

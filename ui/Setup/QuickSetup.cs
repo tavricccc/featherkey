@@ -44,7 +44,7 @@ internal enum MixChoice { Automatic, RawKeys, Off }
 /// (<see cref="SetupTrial"/>), nothing is written until <see cref="Apply"/>; the file it replaces is copied once to <see cref="BackupPath"/> first, and keeping without a
 /// change writes nothing. Dictionary and learning files are separate and never touched.
 /// </summary>
-internal sealed class QuickSetupDraft
+internal sealed partial class QuickSetupDraft
 {
     /// Carried into a template: what a template never decides and what would hurt to lose — the chosen language
     /// model, the word packs, the chat-app list, the personal dictionary file and the keyboard layout (a person on
@@ -69,7 +69,9 @@ internal sealed class QuickSetupDraft
     internal bool HadSettings { get; }
     internal QuickTemplate Template { get; private set; }
     /// Asked the same way under every template, so another template leaves them alone.
-    static readonly string[] Independent = ["learning", "keyboard", "shuangpin_scheme", "pinyin_space_converts"];
+    // A property: the lists it joins are static fields of the other file, whose order of initialisation is not defined.
+    static string[] Independent => ["learning", "keyboard", "shuangpin_scheme", "pinyin_space_converts", "shift_side", "cjk_spacing", "zhuyin_only", "simplified_output",
+        .. SoundPairs, .. Packs, "theme", "accent", "accent_color", "font_size", "glass_tint"];
     /// Another template means other starting values, so the other earlier choices go.
     internal void Choose(QuickTemplate template)
     {
@@ -77,14 +79,23 @@ internal sealed class QuickSetupDraft
         Template = template;
         foreach (var key in choices.Keys.Where(k => !Independent.Contains(k.Key)).ToList()) choices.Remove(key);
     }
-    internal Models.ProfileDocument Current
+    internal ProfileDocument Current
     {
         get
         {
-            ProfileDocument document;
-            if (Template == QuickTemplate.Keep) document = ProfileDocument.Parse(baseline);
-            else { document = ProfileStore.Defaults(Template == QuickTemplate.Windows); document.PreserveFrom(saved, Carried); }
+            var document = Starting;
             foreach (var (place, value) in choices) document.Set(place.Section, place.Key, value);
+            return document;
+        }
+    }
+    /// What the template, or keeping, gives before any answer; a fresh copy each time.
+    ProfileDocument Starting
+    {
+        get
+        {
+            if (Template == QuickTemplate.Keep) return ProfileDocument.Parse(baseline);
+            var document = ProfileStore.Defaults(Template == QuickTemplate.Windows);
+            document.PreserveFrom(saved, Carried);
             return document;
         }
     }
@@ -126,8 +137,8 @@ internal sealed class QuickSetupDraft
     /// The Zhuyin layout keys go by; 跟隨清單 follows what is installed.
     internal bool IsEten => Keyboard == 2 || (Keyboard == 0 && (Installed & 3) == 2);
     internal bool IsZhuyin => Keyboard < 3;
-    /// The upstream judgement works on the standard layout only (`installation::layout` in keys.rs); 跟隨配置 follows what is installed.
-    internal bool SupportsAutomatic => Keyboard == 1 || (Keyboard == 0 && (Installed & 1) != 0);
+    /// The upstream judgement works on the standard layout and Double Pinyin (`Document::mixing_choice_available`); 跟隨配置 follows what is installed.
+    internal bool SupportsAutomatic => IsShuangpin || Keyboard == 1 || (Keyboard == 0 && (Installed & 1) != 0);
 
     internal MixChoice Mix
     {
@@ -135,11 +146,11 @@ internal sealed class QuickSetupDraft
         {
             // One choice; raw-key mixing wins over upstream English, as Document::migrate stores it.
             var d = Current;
-            return d.Flag("input", "mixed_input", false) ? MixChoice.RawKeys : d.Flag("input", "upstream_english", false) ? MixChoice.Automatic : MixChoice.Off;
+            // Double Pinyin has no raw-key mixing and runs the judgement for either (`Document::upstream_english`).
+            return d.Flag("input", "mixed_input", false) ? IsShuangpin ? MixChoice.Automatic : MixChoice.RawKeys : d.Flag("input", "upstream_english", false) ? MixChoice.Automatic : MixChoice.Off;
         }
         set
         {
-            if (value is not (MixChoice.Automatic or MixChoice.RawKeys)) return;
             Set("input", "mixed_input", value == MixChoice.RawKeys);
             Set("input", "upstream_english", value == MixChoice.Automatic);
         }

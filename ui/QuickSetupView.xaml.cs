@@ -44,10 +44,14 @@ public sealed partial class QuickSetupView : UserControl
         Rail.SizeChanged += (_, _) => CaptionChanged?.Invoke();
         BuildSteps();
         Loaded += (_, _) => { if (step < 0) Show(0); };
+        // After the window has settled into the theme, which sets the brushes the screens take.
+        ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(Repaint);
     }
     internal FrameworkElement Caption => CaptionArea;
     /// The chapters take clicks in the title bar, so the window asks again when they change.
     internal event Action? CaptionChanged;
+    /// An answer changed the look: the window shows it until the flow is left.
+    internal event Action<Models.ProfileDocument>? Previewing;
     List<SetupChapter> Chapters => steps.Where(s => s.Chapter is not null).Select(s => s.Chapter!.Value).Distinct().ToList();
     bool Finishing => step == steps.Count - 1;
 
@@ -64,6 +68,7 @@ public sealed partial class QuickSetupView : UserControl
     internal IReadOnlyList<string> StepsForVerification => [.. steps.Select(s => s.Key)];
     internal int ChaptersForVerification => Rail.CountForVerification;
     internal TypingDemo? DemoForVerification => page?.Demo;
+    internal bool PreviewShownForVerification => page?.Preview is not null;
     internal bool SkipOfferedForVerification => SkipButton.Visibility == Visibility.Visible;
     internal string SkipTextForVerification => (string)SkipButton.Content;
     internal string NextTextForVerification => (string)NextButton.Content;
@@ -123,6 +128,20 @@ public sealed partial class QuickSetupView : UserControl
         {
             ErrorText.Text = "無法儲存設定：" + error.Message; ErrorText.Visibility = Visibility.Visible; return false;
         }
+    }
+
+    /// The screens are built in code with the brushes of one theme, so another theme makes the one on show again, in place.
+    void Repaint()
+    {
+        if (page is not { } old || leaving) return;
+        bool typing = FocusManager.GetFocusedElement(XamlRoot) is TextBox;
+        old.Demo?.Stop();
+        page = steps[step].Build();
+        Pages.Children.Clear(); Pages.Children.Add(page.Root);
+        AutomationProperties.SetName(page.Root, page.Title);
+        if (page.Mark is { } mark) { var t = new Choreography(ElementCompositionPreview.GetElementVisual(Pages).Compositor, 2100); mark.Play(t, 0); t.Then(() => { }); }
+        Progress();
+        if (!typing && page.Focus is { } focus) { var shown = page; shown.Root.Loaded += (_, _) => { if (page == shown) focus.Focus(FocusState.Programmatic); }; }
     }
 
     void Show(int next)
