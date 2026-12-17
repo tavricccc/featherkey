@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "shanjie-windows"
-version = "1.0.0"
+version = "0.18.0"
 dependencies = [
  "core",
  "serde",
