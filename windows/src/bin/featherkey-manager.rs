@@ -69,11 +69,27 @@ fn after_update() {
     if let Err(error) = profile::changed() {
         eprintln!("未能通知已開啟的視窗重新載入設定：{error}");
     }
-    match installer::restart_stale_hosts(&binaries) {
+    match installer::hosts::restart_stale(&binaries) {
         Ok(ended) if !ended.is_empty() => println!("已重新啟動仍使用舊版的系統元件：{}", ended.join("、")),
         Err(error) => eprintln!("未能重新啟動系統元件：{error}"),
         _ => {}
     }
+}
+/// Tells the setup window which programs still hold a DLL outside `current`; without a window, returns the line to
+/// add to the outcome. The change itself is already done, so a failed lookup only leaves the list out.
+fn report_in_use(target: &std::path::Path, current: Option<&std::path::Path>) -> String {
+    let programs = installer::hosts::programs_in_use(target, current).unwrap_or_else(|error| {
+        eprintln!("未能查詢使用中的程式：{error}");
+        Vec::new()
+    });
+    if programs.is_empty() {
+        return String::new();
+    }
+    if progress::connected() {
+        progress::in_use(&programs);
+        return String::new();
+    }
+    format!("\n仍在使用{}的程式：{}。", if current.is_some() { "舊版" } else { "輕羽注音" }, programs.join("、"))
 }
 fn announce(text: &str, dialog: bool) {
     println!("{text}");
@@ -208,15 +224,19 @@ fn run() -> Result<()> {
         Some("install") => {
             let package=std::env::current_exe()?.parent().unwrap().parent().unwrap().to_owned();
             let pending = installer::install(&package, &target, downloads.as_deref())?;
-            announce(&format!("已更新輕羽注音，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。"),dialog);
+            // Without the new version's path every holder would count as outdated.
+            let in_use = installer::current_binaries().ok().flatten().map_or(String::new(), |current| report_in_use(&target, Some(&current)));
+            announce(&format!("已更新輕羽注音，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。{in_use}"),dialog);
         }
         Some("uninstall") => {
             let delete=args.iter().any(|s|s=="--delete-user-data");let keep=args.iter().any(|s|s=="--keep-user-data");
             if delete&&keep{return Err("請只選一種個人資料處理方式。".into());}
             let policy=if delete{UserData::Delete}else if keep{UserData::Keep}else{UserData::Ask};
-            match installer::uninstall(&target,policy)? {
+            let removed=installer::uninstall(&target,policy)?;
+            let in_use=if removed.is_some(){report_in_use(&target,None)}else{String::new()};
+            match removed {
                 Some(0)=>announce("已移除輕羽注音、系統註冊與登入自動啟動設定，程式檔案已全部刪除。",dialog),
-                Some(pending)=>announce(&format!("已移除輕羽注音、系統註冊與登入自動啟動設定。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後自動刪除。"),dialog),
+                Some(pending)=>announce(&format!("已移除輕羽注音、系統註冊與登入自動啟動設定。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後自動刪除。{in_use}"),dialog),
                 None=>announce("已取消解除安裝，沒有修改任何資料。",dialog),
             }
         }

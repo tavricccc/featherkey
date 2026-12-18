@@ -36,6 +36,11 @@ internal sealed record NeededModel(string Release, string Filename, long Size, s
 /// <summary>One JSON line from the installer's progress pipe.</summary>
 internal sealed record SetupEvent(string Stage, string Status, string Message, int? Done, int? Total)
 {
+    /// <summary>The stage that lists <see cref="Programs"/>; it is not a step of its own.</summary>
+    internal const string InUse = "InUse";
+    /// <summary>Names of the programs that still have the replaced or removed input method DLL loaded.</summary>
+    internal IReadOnlyList<string> Programs { get; init; } = [];
+
     internal static SetupEvent? Parse(string line)
     {
         try
@@ -45,7 +50,11 @@ internal sealed record SetupEvent(string Stage, string Status, string Message, i
             string Text(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
             int? Number(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : null;
             string stage = Text("stage");
-            return stage.Length == 0 ? null : new(stage, Text("status"), Text("message"), Number("done"), Number("total"));
+            return stage.Length == 0 ? null : new(stage, Text("status"), Text("message"), Number("done"), Number("total"))
+            {
+                Programs = root.TryGetProperty("programs", out var programs) && programs.ValueKind == JsonValueKind.Array
+                    ? [.. programs.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.String).Select(p => p.GetString()!)] : [],
+            };
         }
         catch (JsonException) { return null; }
     }

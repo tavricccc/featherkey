@@ -45,6 +45,10 @@ pub fn step(stage: &str, status: &str, message: &str) {
 pub fn count(stage: &str, done: usize, total: usize) {
     send(serde_json::json!({"stage":stage,"status":"running","done":done,"total":total}));
 }
+/// Programs that still have a DLL loaded that this run replaced or removed.
+pub fn in_use(programs: &[String]) {
+    send(serde_json::json!({"stage":"InUse","status":"succeeded","message":"","programs":programs}));
+}
 /// `status` is succeeded, cancelled or failed; the window shows `message` as the outcome.
 pub fn finish(status: &str, message: &str) {
     step("Result", status, message);
@@ -87,16 +91,18 @@ mod tests {
         let message=format!("已安裝-{stage}");
         step(&stage, "started", "");
         count(&stage, 3, 9);
+        in_use(std::slice::from_ref(&message));
         finish("succeeded", &message);
         *SINK.lock().unwrap() = None;
         let mut text = String::new();
         server.read_to_string(&mut text).unwrap();
         let lines: Vec<serde_json::Value> =
             text.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
-                .filter(|line|line["stage"]==stage||line["message"]==message).collect();
-        assert_eq!(lines.len(), 3);
+                .filter(|line|line["stage"]==stage||line["message"]==message||line["programs"][0]==message).collect();
+        assert_eq!(lines.len(), 4);
         assert_eq!(lines[1]["done"], 3);
-        assert_eq!(lines[2]["stage"], "Result");
-        assert_eq!(lines[2]["message"], message);
+        assert_eq!(lines[2]["stage"], "InUse");
+        assert_eq!(lines[3]["stage"], "Result");
+        assert_eq!(lines[3]["message"], message);
     }
 }
