@@ -106,7 +106,7 @@ public sealed partial class SetupWindow : UserControl
     }
 
     /// <summary>The settings app's updater started this run: install preserving the existing keyboard list and reopen the
-    /// settings when it succeeds; a failure stays on the done page like a manual install.</summary>
+    /// settings when it succeeds, after any notice about programs to reopen is dismissed; a failure stays on the done page like a manual install.</summary>
     internal async Task InstallUpdate()
     {
         if (status is null) return;
@@ -151,6 +151,8 @@ public sealed partial class SetupWindow : UserControl
         catch (Exception error) { outcome = new(SetupOutcome.Failed, error.Message); }
         finally { running = false; }
         Finish(outcome);
+        if (outcome.Outcome == SetupOutcome.Succeeded && outcome.InUse.Count > 0)
+            await Controls.InUseNotice.Dialog(outcome.InUse, uninstalling).ShowAsync(Host, Root.RequestedTheme);
     }
 
     /// <summary>The single-file installer is still writing the models and data.</summary>

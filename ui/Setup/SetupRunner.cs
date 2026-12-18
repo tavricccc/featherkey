@@ -5,7 +5,11 @@ using System.Text;
 namespace Shanjie_UI.Setup;
 
 internal enum SetupOutcome { Succeeded, Cancelled, Failed }
-internal sealed record SetupResult(SetupOutcome Outcome, string Message);
+internal sealed record SetupResult(SetupOutcome Outcome, string Message)
+{
+    /// <summary>Programs to reopen or close before the old input method files can go.</summary>
+    internal IReadOnlyList<string> InUse { get; init; } = [];
+}
 
 /// <summary>
 /// Runs featherkey-manager unelevated, as install.cmd does: it asks for UAC itself, and only its
@@ -70,6 +74,7 @@ internal static class SetupRunner
         var error = process.StandardError.ReadToEndAsync();
         var exited = process.WaitForExitAsync();
         SetupEvent? result = null;
+        IReadOnlyList<string> inUse = [];
         using (var stop = new CancellationTokenSource())
         {
             // UAC declined or a failure before elevation: the manager exits without connecting.
@@ -80,6 +85,7 @@ internal static class SetupRunner
                 while (await reader.ReadLineAsync() is { } line)
                 {
                     if (SetupEvent.Parse(line) is not { } item) continue;
+                    if (item.Stage == SetupEvent.InUse) { inUse = item.Programs; continue; }
                     if (item.Stage == "Result") result = item;
                     report(item);
                 }
@@ -96,7 +102,7 @@ internal static class SetupRunner
             if (runtime) report(new(SetupStages.Runtime, "succeeded", stdout, null, null));
             // The core and shell restarts are best effort and print their own notes after the result.
             string notes = string.Join("\n", stdout.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !result.Message.Contains(l)));
-            return new(SetupOutcome.Succeeded, notes.Length == 0 ? result.Message : result.Message + "\n" + notes + (stderr.Length == 0 ? "" : "\n" + stderr));
+            return new(SetupOutcome.Succeeded, notes.Length == 0 ? result.Message : result.Message + "\n" + notes + (stderr.Length == 0 ? "" : "\n" + stderr)) { InUse = inUse };
         }
         // ERROR_CANCELLED from ShellExecuteEx: the user declined the UAC prompt.
         if (result is null && stderr.Contains("0x800704C7", StringComparison.OrdinalIgnoreCase))
