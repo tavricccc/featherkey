@@ -8,7 +8,8 @@ public sealed partial class InUseNotice : UserControl
     {
         InitializeComponent();
         Message.Text = message;
-        Programs.ItemsSource = programs;
+        // The parsed read-only collection cannot be projected as a WinRT ItemsSource under Native AOT.
+        foreach (var program in programs) Programs.Items.Add(program);
     }
 
     internal static DialogWindow Dialog(IReadOnlyList<string> programs, bool uninstalled)
