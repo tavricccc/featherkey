@@ -120,6 +120,8 @@ public sealed partial class SetupWindow : UserControl
     private async Task<SetupResult> InstallWithModels()
     {
         await BundleExtraction.WaitReady(ShowExtraction);
+        Progress.IsIndeterminate = true;
+        ProgressText.Text = "正在檢查所需模型…";
         var needed = await SetupRunner.ModelsNeeded();
         if (needed.Count > 0)
         {
@@ -134,6 +136,7 @@ public sealed partial class SetupWindow : UserControl
             }
         }
         Apply(new(SetupStages.Download, "succeeded", "", null, null));
+        ShowAuthorization();
         var outcome = await SetupRunner.Install(Apply, needed.Count > 0 ? ModelCatalog.AssetsFolder : null);
         // Installed now; the copies under the user's folder are no longer needed.
         if (outcome.Outcome == SetupOutcome.Succeeded)
@@ -141,11 +144,20 @@ public sealed partial class SetupWindow : UserControl
         return outcome;
     }
 
+    private void ShowAuthorization()
+    {
+        Progress.IsIndeterminate = true;
+        ProgressText.Text = QuickSetupGate.Elevated()
+            ? "正在啟動安裝工具…"
+            : "正在等待 Windows 授權，請確認「使用者帳戶控制」提示…";
+    }
+
     private async Task Execute(Func<Task<SetupResult>> operation)
     {
         running = true;
         ProgressTitle.Text = uninstalling ? "正在解除安裝" : updating ? "正在更新" : "正在安裝";
         Show(Page.Progress);
+        if (uninstalling) ShowAuthorization();
         SetupResult outcome;
         try { outcome = await operation(); }
         catch (Exception error) { outcome = new(SetupOutcome.Failed, error.Message); }
