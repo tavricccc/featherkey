@@ -86,13 +86,76 @@ pub fn check_package(listed_files: &[PathBuf], assets: &[Asset]) -> Result<()> {
 
 /// What neither the package nor the current install can supply: the files to download.
 pub fn needed(package: &Path, installed: Option<&Path>) -> Result<Vec<Asset>> {
-    Ok(listed(package)?
+    let assets = listed(package)?;
+    let missing: Vec<bool> = std::thread::scope(|scope| {
+        let handles: Vec<_> = assets
+            .iter()
+            .map(|asset| {
+                scope.spawn(move || {
+                    !package.join(asset.relative()).is_file()
+                        && !installed
+                            .is_some_and(|root| asset.matches(&root.join(asset.relative())))
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or(true))
+            .collect()
+    });
+    Ok(assets
         .into_iter()
-        .filter(|asset| {
-            !package.join(asset.relative()).is_file()
-                && !installed.is_some_and(|root| asset.matches(&root.join(asset.relative())))
-        })
+        .zip(missing)
+        .filter_map(|(asset, need)| need.then_some(asset))
         .collect())
+}
+
+fn place_asset(
+    asset: &Asset,
+    downloads: Option<&Path>,
+    installed: Option<&Path>,
+    binaries: &Path,
+) -> Result<()> {
+    let destination = binaries.join(asset.relative());
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if destination.exists() {
+        if asset.matches(&destination) {
+            return Ok(());
+        }
+        let _ = fs::remove_file(&destination);
+        return Err(format!("內建模型 {} 的大小或 SHA-256 不符。", asset.filename).into());
+    }
+    let previous = installed
+        .map(|root| root.join(asset.relative()))
+        .filter(|path| fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == asset.size));
+    if let Some(previous) = previous {
+        // Unchanged since the current install: hard-link first and verify once at the destination.
+        let linked = fs::hard_link(&previous, &destination)
+            .or_else(|_| fs::copy(&previous, &destination).map(drop))
+            .is_ok();
+        if linked && asset.matches(&destination) {
+            return Ok(());
+        }
+        let _ = fs::remove_file(&destination);
+    }
+    let downloaded = downloads
+        .map(|folder| folder.join(&asset.sha256))
+        .filter(|path| path.is_file());
+    if let Some(downloaded) = downloaded {
+        fs::copy(&downloaded, &destination)?;
+        if asset.matches(&destination) {
+            return Ok(());
+        }
+        let _ = fs::remove_file(&destination);
+        return Err(format!("內建模型 {} 的大小或 SHA-256 不符。", asset.filename).into());
+    }
+    Err(format!(
+        "缺少內建模型 {}。請從安裝畫面重新安裝讓它下載，或改用離線安裝檔。",
+        asset.filename
+    )
+    .into())
 }
 
 /// Puts every built-in model file into the staged version, verifying each where it landed.
@@ -102,38 +165,41 @@ pub fn place(
     installed: Option<&Path>,
     binaries: &Path,
 ) -> Result<()> {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    };
     let assets = listed(package)?;
     progress::step("Models", "started", "");
-    for (done, asset) in assets.iter().enumerate() {
-        let destination = binaries.join(asset.relative());
-        fs::create_dir_all(destination.parent().unwrap())?;
-        if !destination.exists() {
-            let previous = installed
-                .map(|root| root.join(asset.relative()))
-                .filter(|path| asset.matches(path));
-            let downloaded = downloads
-                .map(|folder| folder.join(&asset.sha256))
-                .filter(|path| path.is_file());
-            if let Some(previous) = previous {
-                // Unchanged since the current install: share the file instead of a second copy.
-                if fs::hard_link(&previous, &destination).is_err() {
-                    fs::copy(&previous, &destination)?;
+    fs::create_dir_all(binaries.join(FOLDER))?;
+    let completed = AtomicUsize::new(0);
+    let failed: Mutex<Option<String>> = Mutex::new(None);
+    let total = assets.len();
+    std::thread::scope(|scope| {
+        for asset in &assets {
+            let completed = &completed;
+            let failed = &failed;
+            scope.spawn(move || {
+                if failed.lock().unwrap().is_some() {
+                    return;
                 }
-            } else if let Some(downloaded) = downloaded {
-                fs::copy(&downloaded, &destination)?;
-            } else {
-                return Err(format!(
-                    "缺少內建模型 {}。請從安裝畫面重新安裝讓它下載，或改用離線安裝檔。",
-                    asset.filename
-                )
-                .into());
-            }
+                match place_asset(asset, downloads, installed, binaries) {
+                    Ok(()) => {
+                        let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                        progress::count("Models", done, total);
+                    }
+                    Err(error) => {
+                        let mut slot = failed.lock().unwrap();
+                        if slot.is_none() {
+                            *slot = Some(error.to_string());
+                        }
+                    }
+                }
+            });
         }
-        if !asset.matches(&destination) {
-            let _ = fs::remove_file(&destination);
-            return Err(format!("內建模型 {} 的大小或 SHA-256 不符。", asset.filename).into());
-        }
-        progress::count("Models", done + 1, assets.len());
+    });
+    if let Some(error) = failed.into_inner().unwrap() {
+        return Err(error.into());
     }
     progress::step("Models", "succeeded", "");
     Ok(())

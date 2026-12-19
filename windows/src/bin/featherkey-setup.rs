@@ -54,6 +54,7 @@ fn run() -> Result<()> {
             return Ok(());
         }
     }
+    let auto_update = std::env::args().skip(1).any(|a| a == "--auto-update");
     let folder = scratch()?;
     let result = (|| -> Result<()> {
         let worker = {
@@ -81,10 +82,12 @@ fn run() -> Result<()> {
                                 if report(&status, &format!("running {} {total}", bundle.early)).is_ok() {
                                     WINDOW_READY.store(true, Ordering::Relaxed);
                                 }
-                                // The rest waits until the user starts installing, or stops when the window closes.
-                                let go = folder.join(GO);
-                                while !go.exists() && !CANCEL.load(Ordering::Relaxed) {
-                                    std::thread::sleep(std::time::Duration::from_millis(50));
+                                // Auto-update already confirmed installation, so keep extracting while the window starts.
+                                if !auto_update {
+                                    let go = folder.join(GO);
+                                    while !go.exists() && !CANCEL.load(Ordering::Relaxed) {
+                                        std::thread::sleep(std::time::Duration::from_millis(15));
+                                    }
                                 }
                             },
                         )
@@ -101,7 +104,7 @@ fn run() -> Result<()> {
         };
         // No dialog while the window's files come out: the setup window simply appears a moment later.
         while !WINDOW_READY.load(Ordering::Relaxed) && !FINISHED.load(Ordering::Relaxed) {
-            std::thread::sleep(std::time::Duration::from_millis(30));
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
         if !WINDOW_READY.load(Ordering::Relaxed) {
             CANCEL.store(true, Ordering::Relaxed);

@@ -50,6 +50,7 @@ internal sealed class UpdateService : IDisposable
     /// <summary>可選的新版：正式版在前，開發版在後；最多各一個。</summary>
     internal IReadOnlyList<UpdateRelease> Choices { get; private set; } = [];
     internal double DownloadProgress { get; private set; }
+    internal long DownloadedBytes { get; private set; }
     internal string? Error { get; private set; }
     /// <summary>任何狀態變化；可能在背景執行緒觸發，介面自己切回 UI 執行緒。</summary>
     internal event EventHandler? Changed;
@@ -220,7 +221,7 @@ internal sealed class UpdateService : IDisposable
     {
         Directory.CreateDirectory(directory);
         string target = Path.Combine(directory, $"Featherkey-Windows-Setup-{Latest!.Version}.exe"), partial = target + ".partial";
-        readyPath = null; DownloadProgress = 0; Set(UpdateState.Downloading);
+        readyPath = null; DownloadProgress = 0; DownloadedBytes = 0; Set(UpdateState.Downloading);
         try
         {
             using var checksum = await GetAsync(Latest.Sums, token).ConfigureAwait(false);
@@ -230,20 +231,25 @@ internal sealed class UpdateService : IDisposable
             if (File.Exists(target) && await Valid(target, hash, token).ConfigureAwait(false)) { Ready(target); return; }
             File.Delete(target);
             using var response = await GetAsync(Latest.Package, token).ConfigureAwait(false);
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            long received = 0;
             await using (var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
-            await using (var output = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+            await using (var output = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 262144, true))
             {
-                byte[] buffer = new byte[65536]; long received = 0; double notified = 0; var watch = Stopwatch.StartNew();
+                byte[] buffer = new byte[262144]; double notified = 0; var watch = Stopwatch.StartNew();
                 int read;
                 while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
                 {
+                    hasher.AppendData(buffer, 0, read);
                     await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false); received += read;
                     double progress = Latest.SizeBytes > 0 ? Math.Min(1, (double)received / Latest.SizeBytes) : 0;
-                    if (progress - notified >= .01 || watch.ElapsedMilliseconds >= 200)
-                    { DownloadProgress = progress; notified = progress; watch.Restart(); Changed?.Invoke(this, EventArgs.Empty); }
+                    if (progress - notified >= .01 || watch.ElapsedMilliseconds >= 150)
+                    { DownloadedBytes = received; DownloadProgress = progress; notified = progress; watch.Restart(); Changed?.Invoke(this, EventArgs.Empty); }
                 }
             }
-            if (!await Valid(partial, hash, token).ConfigureAwait(false)) throw new InvalidDataException();
+            if (received != Latest.SizeBytes || !Convert.ToHexString(hasher.GetHashAndReset()).Equals(hash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+            DownloadedBytes = received;
             File.Move(partial, target, true); Ready(target);
         }
         finally { File.Delete(partial); }

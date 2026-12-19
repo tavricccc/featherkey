@@ -12,7 +12,7 @@ pub fn event(folder: &Path, phase: &str, status: &str, message: &str) -> Result<
         .open(folder.join("events.jsonl"))?;
     serde_json::to_writer(&mut file, &value)?;
     file.write_all(b"\n")?;
-    file.sync_all()?;
+    file.flush()?;
     Ok(())
 }
 pub fn error(folder: &Path, phase: &str, message: &str) -> Result<()> {

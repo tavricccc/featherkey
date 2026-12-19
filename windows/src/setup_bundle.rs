@@ -140,7 +140,17 @@ impl Bundle {
     pub fn verify(&self, exe: &mut fs::File) -> Result<()> {
         exe.seek(SeekFrom::Start(self.start))?;
         let mut hash = Sha256::new();
-        std::io::copy(&mut exe.take(self.length), &mut hash)?;
+        let mut remaining = self.length;
+        let mut buffer = vec![0u8; 256 * 1024];
+        while remaining > 0 {
+            let take = remaining.min(buffer.len() as u64) as usize;
+            let read = exe.read(&mut buffer[..take])?;
+            if read == 0 {
+                return Err("安裝程式不完整，請重新下載。".into());
+            }
+            hash.update(&buffer[..read]);
+            remaining -= read as u64;
+        }
         if hash.finalize().as_slice() != self.hash {
             return Err("安裝程式校驗失敗，檔案可能下載不完整，請重新下載。".into());
         }
@@ -162,7 +172,8 @@ impl Bundle {
         let mut records = Records {
             source: exe.take(self.length),
             decompressor: Decompressor::new()?,
-            chunk: Vec::new(),
+            packed: Vec::new(),
+            chunk: Vec::with_capacity(CHUNK),
             at: 0,
             done: 0,
         };
@@ -214,6 +225,7 @@ fn safe_relative(name: &str) -> Result<PathBuf> {
 struct Records<'a> {
     source: std::io::Take<&'a mut fs::File>,
     decompressor: Decompressor,
+    packed: Vec<u8>,
     chunk: Vec<u8>,
     at: usize,
     done: u64,
@@ -225,9 +237,10 @@ impl Records<'_> {
         }
         let mut header = [0u8; 4];
         self.source.read_exact(&mut header)?;
-        let mut packed = vec![0u8; u32::from_le_bytes(header) as usize];
-        self.source.read_exact(&mut packed)?;
-        self.chunk = self.decompressor.decompress(&packed)?;
+        let len = u32::from_le_bytes(header) as usize;
+        self.packed.resize(len, 0);
+        self.source.read_exact(&mut self.packed)?;
+        self.decompressor.decompress_into(&self.packed, &mut self.chunk)?;
         self.at = 0;
         Ok(())
     }
@@ -290,9 +303,9 @@ impl Decompressor {
         unsafe { CreateDecompressor(COMPRESS_ALGORITHM_LZMS, None, &mut handle)? };
         Ok(Self(handle))
     }
-    fn decompress(&self, packed: &[u8]) -> Result<Vec<u8>> {
+    fn decompress_into(&self, packed: &[u8], out: &mut Vec<u8>) -> Result<()> {
         // Buffer mode records the original size in its header; a chunk is at most CHUNK bytes.
-        let mut out = vec![0u8; CHUNK];
+        out.resize(CHUNK, 0);
         let mut written = 0;
         unsafe {
             Decompress(
@@ -305,7 +318,7 @@ impl Decompressor {
             )?
         };
         out.truncate(written);
-        Ok(out)
+        Ok(())
     }
 }
 impl Drop for Decompressor {
