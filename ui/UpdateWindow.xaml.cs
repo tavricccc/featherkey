@@ -17,9 +17,9 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
         this.updates = updates; this.check = check; this.install = install; this.cancel = cancel;
         InitializeComponent();
         Root.RequestedTheme = UpdateCard.SavedTheme();
-        Host = new Glass.GlassWindow(this, "輕羽注音更新", 460, 600, resizable: false);
+        Host = new Glass.GlassWindow(this, "輕羽注音更新", 480, 580, resizable: false);
         Host.SetCaption(AppTitleBar);
-        // 安裝程式啟動中不能關：關掉就看不到它是否開啟成功。
+        // 更新程式啟動中不能關：關掉就看不到它是否開啟成功。
         Host.CanClose = () => updates.State != UpdateState.Installing;
         updates.Changed += Changed;
         Host.Closed += (_, _) => updates.Changed -= Changed;
@@ -44,19 +44,24 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
             UpdateState.Idle or UpdateState.Checking => "正在檢查更新",
             UpdateState.UpToDate => "已是最新版本",
             UpdateState.Downloading when latest is not null => $"正在下載 {latest.Version}",
-            UpdateState.Installing => "正在開啟安裝程式",
+            UpdateState.Installing => "正在啟動更新程式",
             UpdateState.Failed => "更新未完成",
-            _ when latest is not null => $"輕羽注音 {ReleaseName(latest)}",
+            _ when latest is not null => $"發現新版本（{latest.Label}）",
             _ => "檢查更新",
         };
+        bool showPill = latest is not null && u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Downloading or UpdateState.Installing;
+        VersionPill.Visibility = showPill ? Visibility.Visible : Visibility.Collapsed;
+        if (showPill) VersionPillText.Text = $"{u.CurrentVersion} → {latest!.Version}";
         StatusText.Text = u.State switch
         {
             UpdateState.Idle or UpdateState.Checking => "正在向 GitHub 查詢…",
             UpdateState.UpToDate => $"目前的 {u.CurrentVersion} 就是最新版本。",
             UpdateState.Available or UpdateState.Ready when latest is not null =>
-                $"目前 {u.CurrentVersion} · 新版 {Size(latest.SizeBytes)}，{latest.PublishedAt.LocalDateTime:M 月 d 日}發布\n個人詞庫、選字學習與設定都會保留。",
+                $"安裝檔 {Size(latest.SizeBytes)} · {latest.PublishedAt.LocalDateTime:M 月 d 日}發布\n個人詞庫、選字學習與設定都會保留。",
+            UpdateState.Downloading when latest is not null =>
+                $"{Size(u.DownloadedBytes)} / {Size(latest.SizeBytes)}（{u.DownloadProgress:P0}）",
             UpdateState.Downloading => $"{u.DownloadProgress:P0}",
-            UpdateState.Installing => "裝完會自動開啟新版。",
+            UpdateState.Installing => "更新完成後會自動開啟新版。",
             UpdateState.Failed => u.Error ?? "稍後再試。",
             _ => "",
         };
@@ -73,7 +78,7 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
 
         PrimaryButton.Content = u.State switch
         {
-            UpdateState.Available or UpdateState.Ready => "下載並安裝",
+            UpdateState.Available or UpdateState.Ready => "下載並更新",
             UpdateState.Failed => "重試",
             _ => "完成",
         };

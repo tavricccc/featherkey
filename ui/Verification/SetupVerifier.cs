@@ -269,6 +269,8 @@ internal static class SetupVerifier
             Check(install.PrimaryForVerification == "", "Actions were available during the install");
             var steps = install.StepsForVerification;
             StepState State(string stage) => steps.Single(s => s.Stage == stage).State;
+            Check(!steps.Any(s => s.Stage is "Register64" or "Register32") && steps.Any(s => s.Stage == "Register" && s.Label == "註冊輸入法"),
+                "Registration must be a single combined step");
             Check(State("Download") == StepState.Succeeded && State("Verify") == StepState.Succeeded && State("Copy") == StepState.Running && State("Models") == StepState.Pending,
                 "Step states did not follow progress");
             install.CaptureElement.UpdateLayout();
@@ -280,14 +282,17 @@ internal static class SetupVerifier
             install.CaptureElement.UpdateLayout();
 
             var done = Open(false, theme);
+            var doneTitle = (TextBlock)done.FindName("DoneTitle");
             done.ShowStatus(fresh);
-            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音，並設定登入後啟動常駐核心。"));
+            done.Finish(new(SetupOutcome.Succeeded, "已完成輕羽注音安裝，並設定登入後啟動常駐核心。"));
+            Check(doneTitle.Text == "安裝完成", $"Fresh install title wrong: {doneTitle.Text}");
             Check(done.PrimaryForVerification == "開啟設定" && done.StepsForVerification.All(s => s.State == StepState.Pending), "Completed install page failed");
             done.CaptureElement.UpdateLayout();
             var hint = (TextBlock)done.FindName("DoneHint");
             Check(hint.Text.Length == 0, "Fresh install shows an upgrade restart hint");
             done.ShowStatus(upgrade);
             done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音。"));
+            Check(doneTitle.Text == "更新完成", $"Upgrade title wrong: {doneTitle.Text}");
             Check(hint.Text.Contains("重開一次") && hint.Text.Contains("自動切換"), "Update completion is missing the handoff hint");
             done.Finish(new(SetupOutcome.Cancelled, "已取消。"));
             Check(hint.Text.Length == 0, "Cancelled update shows a restart hint");
