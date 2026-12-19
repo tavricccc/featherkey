@@ -11,6 +11,7 @@ fn english_word(word: &str) -> bool {
 
 // These implementations share the pinned engine's private state.
 include!("smart_input/official.rs");
+include!("smart_input/url.rs");
 include!("smart_input/readings.rs");
 include!("smart_input/latin.rs");
 include!("smart_input/shift.rs");
@@ -44,6 +45,9 @@ impl Engine {
                 self.ascii = false;
             }
             return Ok(out);
+        }
+        if let Some(ch) = self.url_character(key) {
+            return self.insert_windows_literal(ch.encode_utf8(&mut [0; 4]));
         }
         // Literal tokens keep typed order and use the existing cursor, deletion and commit paths.
         // This precedes English/digit interpretation, including tone keys that otherwise start a digit run.

@@ -523,3 +523,38 @@ fn english_run_and_ascii_preserve_non_shift_modifiers() {
     let ascii_opt = engine.key(Key::ch('a', MOD_OPTION)).unwrap();
     assert!(!ascii_opt.handled && ascii_opt.preedit == "a");
 }
+
+#[test]
+fn windows_url_preserves_case_and_ascii_punctuation() {
+    for mixed in [true, false] {
+        let mut engine = engine();
+        engine.set_windows_input_options(1 << 20);
+        engine.set_mixed_input(mixed);
+        engine.set_mixed_english_writing(true);
+        engine
+            .set_upstream_english(!mixed, true, true, true)
+            .unwrap();
+        type_keys(&mut engine, "https");
+        assert_eq!(
+            engine.key(Key::new(KeyKind::Enter)).unwrap().commit,
+            "https"
+        );
+        type_keys(&mut engine, "https");
+        let colon = engine.key(Key::ch(';', MOD_SHIFT)).unwrap();
+        assert_eq!(colon.preedit, "https:", "mixed={mixed}");
+        for ch in "//example.org/A3?x=1&y=2".chars() {
+            let key = match ch {
+                'A' => Key::ch('a', MOD_SHIFT),
+                '?' => Key::ch('/', MOD_SHIFT),
+                '&' => Key::ch('7', MOD_SHIFT),
+                _ => Key::ch(ch, 0),
+            };
+            assert!(engine.key(key).unwrap().commit.is_empty());
+        }
+        assert_eq!(
+            engine.key(Key::new(KeyKind::Enter)).unwrap().commit,
+            "https://example.org/A3?x=1&y=2"
+        );
+        assert_eq!(engine.key(Key::ch(';', MOD_SHIFT)).unwrap().preedit, "：");
+    }
+}

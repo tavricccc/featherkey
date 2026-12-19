@@ -32,6 +32,7 @@ impl Engine {
         match self.custom_writings.get(&lower).filter(|_| plain) {
             Some(own) if *own == lower => typed.to_string(),
             Some(own) => own.clone(),
+            None if is_url_scheme(&lower) => typed.to_string(),
             None => english_writing(typed),
         }
     }
