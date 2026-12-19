@@ -211,8 +211,10 @@ internal static class SetupVerifier
         Check(!fresh.Installed && !fresh.Listed, "Fresh install status parsing failed");
         Check(SetupEvent.Parse("""{"stage":"Copy","status":"running","done":25,"total":600}""") is { Done: 25, Total: 600 }, "Progress line parsing failed");
         Check(SetupEvent.Parse("not json") is null && SetupEvent.Parse("""{"status":"started"}""") is null, "Malformed progress lines were accepted");
-        Check(SetupEvent.Parse("""{"stage":"InUse","status":"succeeded","message":"","programs":["Google Chrome","Discord"]}""") is { Stage: SetupEvent.InUse, Programs: ["Google Chrome", "Discord"] }
+        var inUse = SetupEvent.Parse("""{"stage":"InUse","status":"succeeded","message":"","programs":["Google Chrome","Discord"]}""");
+        Check(inUse is { Stage: SetupEvent.InUse, Programs: ["Google Chrome", "Discord"] }
             && SetupEvent.Parse("""{"stage":"InUse","status":"succeeded"}""") is { Programs.Count: 0 }, "Programs still using the input method were not read");
+        _ = Controls.InUseNotice.Dialog(inUse!.Programs, false);
         // The online installer downloads exactly what the manager lists, by name and digest.
         string digest = new('a', 64);
         var needed = NeededModel.ParseList($$"""[{"release":"sj-lm-7-9.7m","filename":"bigram.sjlm","size":88467490,"sha256":"{{digest}}"}]""");
