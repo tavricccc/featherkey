@@ -66,41 +66,27 @@
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-19T06:45:02.838505+00:00",
+      "checked_at": "2026-12-19T10:04:24.375092+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "fdb0bfb5a0ce971a26f2a39acd8cc7f381984510c7334fb17bf6414fba7db414",
+      "plan_sha256": "dbfbf26233c696f0cb0a2af21cbf975a16ffc3e42fec65bbc93dbc2cc796dab6",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "e1c30a683a97cba28180c3ca1451868cfb772982",
+      "source_commit": "0519cc2b958f58189170e6cd503882a9c4011d5e",
       "state": "invalid",
-      "target": "windows-x64"
+      "target": "windows-x86"
     },
     {
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-19T06:45:12.644361+00:00",
+      "checked_at": "2026-12-19T10:05:53.306454+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "fdb0bfb5a0ce971a26f2a39acd8cc7f381984510c7334fb17bf6414fba7db414",
+      "plan_sha256": "dbfbf26233c696f0cb0a2af21cbf975a16ffc3e42fec65bbc93dbc2cc796dab6",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "e1c30a683a97cba28180c3ca1451868cfb772982",
-      "state": "invalid",
-      "target": "windows-x86"
-    },
-    {
-      "asset_hashes": [
-        "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
-      ],
-      "checked_at": "2026-12-19T06:45:05.350572+00:00",
-      "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-      "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "fdb0bfb5a0ce971a26f2a39acd8cc7f381984510c7334fb17bf6414fba7db414",
-      "profile_id": "windows-bundle-v1",
-      "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "e1c30a683a97cba28180c3ca1451868cfb772982",
+      "source_commit": "0519cc2b958f58189170e6cd503882a9c4011d5e",
       "state": "invalid",
       "target": "windows-x64"
     },
@@ -108,15 +94,29 @@
       "asset_hashes": [
         "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
       ],
-      "checked_at": "2026-12-19T06:45:15.476422+00:00",
+      "checked_at": "2026-12-19T10:04:26.751464+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "fdb0bfb5a0ce971a26f2a39acd8cc7f381984510c7334fb17bf6414fba7db414",
+      "plan_sha256": "dbfbf26233c696f0cb0a2af21cbf975a16ffc3e42fec65bbc93dbc2cc796dab6",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "e1c30a683a97cba28180c3ca1451868cfb772982",
+      "source_commit": "0519cc2b958f58189170e6cd503882a9c4011d5e",
       "state": "invalid",
       "target": "windows-x86"
+    },
+    {
+      "asset_hashes": [
+        "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
+      ],
+      "checked_at": "2026-12-19T10:05:55.727544+00:00",
+      "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
+      "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
+      "plan_sha256": "dbfbf26233c696f0cb0a2af21cbf975a16ffc3e42fec65bbc93dbc2cc796dab6",
+      "profile_id": "windows-bundle-v1",
+      "reason": "Native checker exited 1: Native model probe failed\n",
+      "source_commit": "0519cc2b958f58189170e6cd503882a9c4011d5e",
+      "state": "invalid",
+      "target": "windows-x64"
     }
   ],
   "source_snapshot": "abc214f38b52a74e4a7b5ca02539a290cea37234dba4a922816056a8accdd2a8",
