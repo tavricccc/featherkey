@@ -24,8 +24,12 @@ pub mod models;
 mod permissions;
 mod personal_data;
 pub mod progress;
+mod staging;
 mod transaction;
 mod update_task;
+use staging::{stage_files, verified_package_with_hashes, worker_count};
+#[cfg(test)]
+use staging::{linked_copy, unchanged_data};
 pub const SERVICE: &str = "{8912696E-8A31-4DF3-A7BC-0261F3B6A147}";
 pub fn install_root() -> PathBuf {
     PathBuf::from(std::env::var_os("ProgramFiles").expect("Program Files")).join(crate::brand::FOLDER)
@@ -140,7 +144,7 @@ fn digest(path: &Path) -> Result<String> {
     use std::io::Read;
     let mut file = fs::File::open(path)?;
     let mut hash = Sha256::new();
-    let mut block = [0u8; 65536];
+    let mut block = vec![0u8; 256 * 1024];
     loop {
         let read = file.read(&mut block)?;
         if read == 0 {
@@ -150,94 +154,8 @@ fn digest(path: &Path) -> Result<String> {
     }
     Ok(format!("{:x}", hash.finalize()))
 }
-/// `name  hash` lines of a SHA256SUMS.txt as name -> hash; empty when it cannot be read.
-fn sums(folder: &Path) -> std::collections::HashMap<String, String> {
-    fs::read_to_string(folder.join("SHA256SUMS.txt")).unwrap_or_default().lines()
-        .filter_map(|line| line.split_once("  ").map(|(hash, name)| (name.to_owned(), hash.to_owned())))
-        .collect()
-}
-/// The package's data files that the current install already has with the same SHA-256 (most of them between versions):
-/// name -> (installed file, hash). Linking them instead of copying lets an old version's core, still running for an App
-/// that holds the old DLL, share the mapped lexicon and index pages with the new one, and saves the disk space.
-fn unchanged_data(package: &Path, installed: Option<&Path>) -> std::collections::HashMap<String, (PathBuf, String)> {
-    let Some(installed) = installed else { return Default::default() };
-    let previous = sums(installed);
-    sums(package).into_iter()
-        .filter(|(name, hash)| (name.starts_with("data/") || name.starts_with("data\\")) && previous.get(name) == Some(hash))
-        .map(|(name, hash)| (installed.join(&name), name, hash))
-        .filter(|(path, _, _)| path.is_file())
-        .map(|(path, name, hash)| (name, (path, hash)))
-        .collect()
-}
-/// Hard-links `previous` to `destination` when it still has `hash`; false (and nothing left behind) otherwise.
-fn linked_copy(previous: &Path, destination: &Path, hash: &str) -> bool {
-    if fs::hard_link(previous, destination).is_err() {
-        return false;
-    }
-    if digest(destination).is_ok_and(|actual| actual == hash) {
-        return true;
-    }
-    let _ = fs::remove_file(destination);
-    false
-}
 pub fn verified_package(package: &Path) -> Result<Vec<PathBuf>> {
-    let mut listed = Vec::new();
-    for line in fs::read_to_string(package.join("SHA256SUMS.txt"))?.lines() {
-        let (hash, name) = line.split_once("  ").ok_or("校驗清單格式有誤。")?;
-        let relative = Path::new(name);
-        if relative.is_absolute()
-            || relative
-                .components()
-                .any(|p| !matches!(p, std::path::Component::Normal(_)))
-        {
-            return Err("安裝包含有不合法的路徑。".into());
-        }
-        let source = package.join(relative);
-        if digest(&source)? != hash {
-            return Err(format!("安裝包檔案校驗失敗：{name}").into());
-        }
-        listed.push(relative.to_owned());
-    }
-    for required in [
-        "x64/Featherkey.dll",
-        "x86/Featherkey.dll",
-        "ui/Featherkey.UI.exe",
-        // The built-in model set of MODEL-SOURCES.json comes with the offline installer or is
-        // downloaded (models.rs); the index this build derived from it always ships.
-        "MODEL-SOURCES.json",
-        "data/models/builtin/predidx-core.sjpi",
-        // Optional to the core (a missing file silently turns its feature off), so the package must
-        // carry them, as upstream's check-app requires the image and digits.tsv.
-        "data/lexicon-core.sjlx",
-        "data/digits.tsv",
-        "data/english.tsv",
-        "data/packs/acg-add.tsv",
-        "data/packs/quotes-add.tsv",
-        "data/packs/it-add.tsv",
-        "data/packs/beauty-add.tsv",
-        "data/packs/meme-add.tsv",
-        "data/packs/medical-add.tsv",
-        "data/packs/medical-boost.tsv",
-        "data/mixed-words.tsv",
-        "tools/featherkey-manager.exe",
-        "tools/featherkey-core.exe",
-        "安裝輕羽注音.exe",
-        // Copied beside the installed versions as launchers.
-        "scripts/settings.cmd",
-        "scripts/uninstall.cmd",
-    ] {
-        if !listed.contains(&PathBuf::from(required)) {
-            return Err(format!("安裝包缺少 {required}").into());
-        }
-    }
-    if listed
-        .iter()
-        .any(|p| p.starts_with("data/models") && !p.starts_with("data/models/builtin/"))
-    {
-        return Err("安裝包只內建一套模型；其他配套由使用者另行取得。".into());
-    }
-    models::check_package(&listed, &models::listed(package)?)?;
-    Ok(listed)
+    Ok(verified_package_with_hashes(package)?.0)
 }
 fn regsvr(dll: &Path, arch: &str, remove: bool) -> Result<()> {
     let system = if arch == "x64" {
@@ -501,29 +419,6 @@ pub fn status(target: &Path) -> Result<serde_json::Value> {
         "listed": listed,
     }))
 }
-fn stage_files(package: &Path, entries: &[PathBuf], binaries: &Path) -> Result<()> {
-    progress::step("Copy", "started", "");
-    let unchanged = unchanged_data(package, current_binaries().ok().flatten().as_deref());
-    for (done, relative) in entries.iter().enumerate() {
-        let destination = binaries.join(relative);
-        fs::create_dir_all(destination.parent().unwrap())?;
-        let linked = unchanged
-            .get(&*relative.to_string_lossy())
-            .is_some_and(|(previous, hash)| linked_copy(previous, &destination, hash));
-        if !linked {
-            fs::copy(package.join(relative), destination)?;
-        }
-        if done % 25 == 0 {
-            progress::count("Copy", done, entries.len());
-        }
-    }
-    fs::copy(
-        package.join("SHA256SUMS.txt"),
-        binaries.join("SHA256SUMS.txt"),
-    )?;
-    progress::step("Copy", "succeeded", "");
-    Ok(())
-}
 pub fn install(
     package: &Path,
     target: &Path,
@@ -535,7 +430,7 @@ pub fn install(
     }
     let _owner = install_owner()?;
     progress::step("Verify", "started", "");
-    let entries = verified_package(package)?;
+    let (entries, hashes) = verified_package_with_hashes(package)?;
     progress::step("Verify", "succeeded", "");
     let list_standard = resolve_list_standard(target)?;
     safe_tree(target)?;
@@ -553,10 +448,15 @@ pub fn install(
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_nanos();
-    let version = format!(
-        "{}-{stamp:x}",
-        &digest(&package.join("x64/Featherkey.dll"))?[..16]
-    );
+    let dll64_hash = hashes
+        .get(Path::new("x64/Featherkey.dll"))
+        .map(String::as_str)
+        .ok_or("安裝包缺少 x64/Featherkey.dll")?;
+    let dll32_hash = hashes
+        .get(Path::new("x86/Featherkey.dll"))
+        .map(String::as_str)
+        .ok_or("安裝包缺少 x86/Featherkey.dll")?;
+    let version = format!("{}-{stamp:x}", &dll64_hash[..16]);
     let binaries = target.join("versions").join(&version);
     fs::create_dir_all(&binaries)?;
     if let Err(error) = stage_files(package, &entries, &binaries) {
@@ -579,6 +479,7 @@ pub fn install(
         package,
         binaries: &binaries,
         version: &version,
+        dll_hashes: (dll64_hash, dll32_hash),
         list_standard,
         backup: &backup,
         previous: None,

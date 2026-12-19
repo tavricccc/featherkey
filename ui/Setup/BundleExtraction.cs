@@ -20,14 +20,14 @@ internal static class BundleExtraction
             string text;
             try { text = File.ReadAllText(StatusFile).Trim(); }
             catch (FileNotFoundException) { return; }
-            catch (IOException) { await Task.Delay(100); continue; }
+            catch (IOException) { await Task.Delay(50); continue; }
             if (text == "done") return;
             if (text.StartsWith("failed ", StringComparison.Ordinal))
                 throw new InvalidDataException("解開安裝檔案失敗：" + text["failed ".Length..]);
             var parts = text.Split(' ');
             if (parts is ["running", var done, var total] && double.TryParse(done, out var d) && double.TryParse(total, out var t) && t > 0)
                 progress(Math.Min(100, 100 * d / t));
-            await Task.Delay(200);
+            await Task.Delay(50);
         }
     }
 }

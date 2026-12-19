@@ -1,5 +1,4 @@
 using System.Text.Json;
-using CommunityToolkit.Mvvm.ComponentModel;
 namespace Shanjie_UI.Setup;
 
 /// <summary>`featherkey-manager install-status`: read unelevated before anything changes.</summary>
@@ -62,35 +61,33 @@ internal sealed record SetupEvent(string Stage, string Status, string Message, i
 
 internal enum StepState { Pending, Running, Succeeded, Failed }
 
-internal sealed partial class SetupStep(string stage, string label) : ObservableObject
+internal sealed class SetupStep(string stage, string label, params string[] matches)
 {
     internal string Stage { get; } = stage;
-    public string Label { get; } = label;
-    private StepState state;
-    internal StepState State
-    {
-        get => state;
-        set { if (SetProperty(ref state, value)) { OnPropertyChanged(nameof(Glyph)); OnPropertyChanged(nameof(Opacity)); OnPropertyChanged(nameof(IsRunning)); OnPropertyChanged(nameof(ShowsGlyph)); } }
-    }
-    // Segoe Fluent Icons: circle, check, error; a running step shows a ProgressRing instead.
-    public string Glyph => state switch { StepState.Succeeded => "", StepState.Failed => "", _ => "" };
-    public bool IsRunning => state == StepState.Running;
-    public bool ShowsGlyph => !IsRunning;
-    public double Opacity => state == StepState.Pending ? 0.5 : 1;
+    internal IReadOnlyList<string> Matches { get; } = matches.Length > 0 ? matches : [stage];
+    internal string Label { get; } = label;
+    internal StepState State { get; set; }
+    internal bool Covers(string stage) => Matches.Contains(stage, StringComparer.Ordinal);
 }
 
 internal static class SetupStages
 {
-    internal static readonly (string Stage, string Label)[] Install =
+    internal static readonly (string Stage, string Label, string[] Matches)[] Install =
     [
-        (Download, "下載模型"), ("Verify", "校驗安裝包"), ("Copy", "複製檔案"), ("Models", "放置模型"), ("Checkpoint", "保存目前狀態"),
-        ("Register64", "註冊 64 位元輸入法"), ("Register32", "註冊 32 位元輸入法"), ("Profiles", "更新輸入法清單"),
-        ("LaunchPaths", "更新啟動路徑"), ("AppEntry", "登記到已安裝的應用程式"), ("Login", "設定登入時啟動核心"),
-        ("Validate", "校驗安裝結果"), ("Cleanup", "清除舊版本"), (Runtime, "啟動常駐核心"),
+        ("Verify", "校驗安裝包", ["Verify"]),
+        ("Copy", "複製程式檔案", ["Copy"]),
+        ("Models", "準備語言模型", ["Models"]),
+        ("Register", "註冊輸入法", ["Checkpoint", "Register"]),
+        ("System", "更新系統設定", ["Profiles", "LaunchPaths", "AppEntry", "Login"]),
+        ("Validate", "驗證並清除舊版", ["Validate", "Cleanup"]),
+        (Runtime, "啟動常駐核心", [Runtime]),
     ];
-    internal static readonly (string Stage, string Label)[] Uninstall =
+    internal static readonly (string Stage, string Label, string[] Matches)[] Uninstall =
     [
-        ("Stop", "停止常駐核心與登入啟動"), ("Unregister", "移除輸入法註冊"), ("Remove", "移除程式檔案"), ("Data", "處理個人資料"),
+        ("Stop", "停止常駐核心與登入啟動", ["Stop"]),
+        ("Unregister", "移除輸入法註冊", ["Unregister"]),
+        ("Remove", "移除程式檔案", ["Remove"]),
+        ("Data", "處理個人資料", ["Data"]),
     ];
     /// <summary>The unelevated follow-up that starts the core once the elevated part reports success.</summary>
     internal const string Runtime = "Runtime";
@@ -98,8 +95,9 @@ internal static class SetupStages
     internal const string Download = "Download";
     internal static string Label(string stage) => stage switch
     {
+        Download => "下載模型",
         "Rollback" => "回復安裝前狀態",
         "LegacyPermissions" => "修復舊版權限",
-        _ => Install.Concat(Uninstall).FirstOrDefault(s => s.Stage == stage).Label ?? stage,
+        _ => Install.Concat(Uninstall).FirstOrDefault(s => s.Stage == stage || s.Matches.Contains(stage)).Label ?? stage,
     };
 }

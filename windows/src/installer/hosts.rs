@@ -58,20 +58,57 @@ pub fn restart_stale(current: &Path) -> Result<Vec<String>> {
 /// repeats. Windows' own components are left out: the user cannot close or reopen them on purpose.
 /// A process that cannot be inspected is skipped.
 pub fn programs_in_use(target: &Path, current: Option<&Path>) -> Result<Vec<String>> {
+    use std::{
+        collections::HashMap,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Mutex,
+        },
+    };
     let windows = std::env::var_os("SystemRoot").map(PathBuf::from);
     let processes = session_processes()?;
-    let names: BTreeSet<String> = processes
-        .iter()
-        .filter(|process| {
-            loaded_dlls(process.pid).iter().any(|dll| {
-                owned_dll(dll, target) && !current.is_some_and(|current| dll.starts_with(current))
-            })
-        })
-        .filter_map(|process| executable(visible_owner(process, &processes)?.pid))
-        .filter(|path| is_user_program(path, windows.as_deref()))
-        .map(|path| display_name(&path))
-        .collect();
-    Ok(names.into_iter().collect())
+    // Filter out Windows components and our own processes before taking module snapshots,
+    // and group by owner executable so multi-process apps stop scanning once one process matches.
+    let mut owner_paths: HashMap<u32, Option<PathBuf>> = HashMap::new();
+    let mut by_owner: HashMap<PathBuf, Vec<u32>> = HashMap::new();
+    for process in &processes {
+        let Some(owner) = visible_owner(process, &processes) else {
+            continue;
+        };
+        let path = owner_paths.entry(owner.pid).or_insert_with(|| {
+            executable(owner.pid).filter(|path| is_user_program(path, windows.as_deref()))
+        });
+        if let Some(path) = path {
+            by_owner.entry(path.clone()).or_default().push(process.pid);
+        }
+    }
+    let groups: Vec<(PathBuf, Vec<u32>)> = by_owner.into_iter().collect();
+    let next = AtomicUsize::new(0);
+    let names = Mutex::new(BTreeSet::new());
+    let workers = super::worker_count(groups.len());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let groups = &groups;
+            let next = &next;
+            let names = &names;
+            scope.spawn(move || loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some((path, pids)) = groups.get(index) else {
+                    break;
+                };
+                let holds_stale = pids.iter().any(|&pid| {
+                    loaded_dlls(pid).iter().any(|dll| {
+                        owned_dll(dll, target)
+                            && !current.is_some_and(|current| dll.starts_with(current))
+                    })
+                });
+                if holds_stale {
+                    names.lock().unwrap().insert(display_name(path));
+                }
+            });
+        }
+    });
+    Ok(names.into_inner().unwrap().into_iter().collect())
 }
 
 /// The program a web view belongs to, or the process itself. None when that program has already exited.

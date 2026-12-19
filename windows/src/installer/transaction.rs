@@ -6,17 +6,15 @@ use crate::registry_snapshot::{self, Location, Saved};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    Register64,
-    Register32,
+    Register,
     Profiles,
     LaunchPaths,
     AppEntry,
     Login,
     Validate,
 }
-const PHASES: [Phase; 7] = [
-    Phase::Register64,
-    Phase::Register32,
+const PHASES: [Phase; 6] = [
+    Phase::Register,
     Phase::Profiles,
     Phase::LaunchPaths,
     Phase::AppEntry,
@@ -99,6 +97,7 @@ pub struct Native<'a> {
     pub package: &'a Path,
     pub binaries: &'a Path,
     pub version: &'a str,
+    pub dll_hashes: (&'a str, &'a str),
     pub list_standard: bool,
     pub backup: &'a Path,
     pub previous: Option<Checkpoint>,
@@ -245,16 +244,14 @@ impl Effects for Native<'_> {
         Ok(checkpoint)
     }
     fn apply(&mut self, phase: Phase) -> Result<()> {
-        atomic_file(
-            &self.backup.join("phase.txt"),
-            format!("{phase:?}").as_bytes(),
-        )?;
+        fs::write(self.backup.join("phase.txt"), format!("{phase:?}"))?;
         journal::event(self.backup, &format!("{phase:?}"), "started", "")?;
         match phase {
-            Phase::Register64 | Phase::Register32 => {
-                let arch = if phase == Phase::Register64 { "x64" } else { "x86" };
+            Phase::Register => {
                 // The checkpoint precedes the attempt, including partial regsvr failure.
-                regsvr(&self.binaries.join(arch).join("Featherkey.dll"), arch, false)?;
+                for arch in ["x64", "x86"] {
+                    regsvr(&self.binaries.join(arch).join("Featherkey.dll"), arch, false)?;
+                }
             }
             Phase::Profiles => set_listed(self.list_standard)?,
             Phase::LaunchPaths => {
@@ -299,11 +296,11 @@ impl Effects for Native<'_> {
                         &serde_json::json!({"expected_listed":self.list_standard,"registered64":registered64,"registered32":registered32,"listed":listed,"dll64":registry_dll(KEY_WOW64_64KEY)?,"dll32":registry_dll(KEY_WOW64_32KEY)?}),
                     )?,
                 )?;
-                for (arch, view) in [("x64", KEY_WOW64_64KEY), ("x86", KEY_WOW64_32KEY)] {
+                for (arch, view, expected_hash) in [("x64", KEY_WOW64_64KEY, self.dll_hashes.0), ("x86", KEY_WOW64_32KEY, self.dll_hashes.1)] {
                     let dll = self.binaries.join(arch).join("Featherkey.dll");
                     if registry_dll(view)?.as_ref() != Some(&dll)
                         || !crate::installation::registered_only_standard(view)?
-                        || digest(&dll)? != digest(&self.package.join(arch).join("Featherkey.dll"))?
+                        || digest(&dll)? != expected_hash
                     {
                         return Err(format!("{arch} 安裝註冊校驗失敗。").into());
                     }
@@ -480,20 +477,21 @@ mod tests {
         }
         fn apply(&mut self, phase: Phase) -> Result<()> {
             match phase {
-                Phase::Register64 | Phase::Register32 => {
-                    let arch = if phase == Phase::Register64 { 0 } else { 1 };
-                    self.state.dlls[arch] = Some(format!("new{arch}"));
-                    if self.fail == Some(Fault::Com(arch)) {
-                        return Err("injected after COM write".into());
-                    }
-                    self.state.profiles[arch] = 1;
-                    if self.fail == Some(Fault::Profile(arch)) {
-                        return Err("injected during profile registration".into());
-                    }
-                    for category in 0..4 {
-                        self.state.categories[arch] |= 1 << category;
-                        if self.fail == Some(Fault::Category(arch, category)) {
-                            return Err("injected during category registration".into());
+                Phase::Register => {
+                    for arch in 0..2 {
+                        self.state.dlls[arch] = Some(format!("new{arch}"));
+                        if self.fail == Some(Fault::Com(arch)) {
+                            return Err("injected after COM write".into());
+                        }
+                        self.state.profiles[arch] = 1;
+                        if self.fail == Some(Fault::Profile(arch)) {
+                            return Err("injected during profile registration".into());
+                        }
+                        for category in 0..4 {
+                            self.state.categories[arch] |= 1 << category;
+                            if self.fail == Some(Fault::Category(arch, category)) {
+                                return Err("injected during category registration".into());
+                            }
                         }
                     }
                 }

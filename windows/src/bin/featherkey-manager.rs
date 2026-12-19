@@ -223,10 +223,20 @@ fn run() -> Result<()> {
         Some("profiles") => installer::profiles(args.iter().any(|s|s=="--remove"))?,
         Some("install") => {
             let package=std::env::current_exe()?.parent().unwrap().parent().unwrap().to_owned();
+            let was_installed = installer::current_binaries()?.is_some();
             let pending = installer::install(&package, &target, downloads.as_deref())?;
             // Without the new version's path every holder would count as outdated.
             let in_use = installer::current_binaries().ok().flatten().map_or(String::new(), |current| report_in_use(&target, Some(&current)));
-            announce(&format!("已更新輕羽注音，並設定登入後啟動常駐核心。\n舊版本與舊安裝紀錄已清除，只保留最新一份。\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後刪除。\n請重新開啟使用輸入法的程式，並登出再登入。{in_use}"),dialog);
+            let mut summary = if was_installed {
+                "已更新輕羽注音，並設定登入後啟動常駐核心。".to_owned()
+            } else {
+                "已完成輕羽注音安裝，並設定登入後啟動常駐核心。".to_owned()
+            };
+            if pending > 0 {
+                summary.push_str(&format!("\n另有 {pending} 個仍被開啟中程式使用的檔案，會在重新登入或重新開機後自動刪除。"));
+            }
+            summary.push_str(&in_use);
+            announce(&summary,dialog);
         }
         Some("uninstall") => {
             let delete=args.iter().any(|s|s=="--delete-user-data");let keep=args.iter().any(|s|s=="--keep-user-data");
