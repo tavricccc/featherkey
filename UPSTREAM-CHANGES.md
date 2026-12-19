@@ -31,6 +31,7 @@ Windows 在準備出貨資料時，將 `data/packs/` 的「蟹堡王」與 143 �
 | `core/src/engine.rs` 目前詞段 | 候選窗沒開時，上游 `active_span` 以游標前一字找解碼詞段；方案 1（Windows 互動）改以游標上的字找，與組字列反白一致，不再在詞首時底線落到前一個詞。方案 0 與上游一致 | `prepare-candidates.ps1` |
 | `core/src/engine.rs` 微軟注音符號 | 方案 1 的直接符號鍵可依 Windows 設定指定全形。空組字的直送規則會送出指定的全形符號 | `prepare-candidates.ps1`、`platform/input_windows.rs`、`shared/src/input.rs` |
 | `core/src/engine.rs` 按鍵 | `key` 改為 Windows 入口（上游原函式改名 `key_original`），兩種按鍵方案都經過它：字面數字、可關閉的單獨聲調、純注音輸出、「標點保留未完成讀音」（掛在上游 `insert_punct`／`insert_half_punct`）、原鍵混打與容錯、Enter 只提交游標前。原鍵混打用的英文詞表由 Windows 以上游工具產生，核對 v0.6.0 記錄的雜湊後編進核心 | `prepare-keys.ps1`、`prepare-smart-input.ps1`、`platform/key_options_windows.rs`、`platform/smart_input_windows.rs`、`platform/smart_input/`、`platform/composition_windows.rs` |
+| `core/src/engine.rs` 網址 | 混打保留常見網址協定的大小寫；從游標前的組字辨識協定與 `://`，接續的英數、標點以半形原樣插入 | `platform/smart_input/url.rs`、`platform/smart_input/official.rs`、`platform/smart_input_windows.rs` |
 | `core/src/engine.rs` 英文正式寫法 | 上游的表查不到時，再查一份多字產品名（如 `claudecode` → `Claude Code`）；使用者自訂的寫法排在兩者之前，開啟引擎時一次載入。上游英文與原鍵混打都經同一個查詢。英文詞的候選寫法去掉空格再產生，可選回原本打的字 | `prepare-smart-input.ps1`、`platform/smart_input/official.rs`、`platform/smart_input/multiword-names.txt` |
 | `core/src/engine.rs` 字根提示與預測 | 字根提示顯示時，組字左右移動保留原預測列。選取預測仍以原讀音範圍取代，從組字中間開一般候選時使用游標所在詞段。上游的預測列只在游標位於結尾時存在，所以這兩條只在字根提示保留預測列時起作用 | `prepare-smart-input.ps1`、`platform/smart_input_windows.rs`、`windows/src/tsf/keys.rs` |
 | `core/src/engine.rs` 組字上限 | Windows 選項位元 30 把方案 1 的逐段送出上限從 31 提高到 `MAX_SYLLABLES`（128） | `prepare-smart-input.ps1` |
