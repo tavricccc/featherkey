@@ -293,7 +293,9 @@ internal static class SetupVerifier
             done.ShowStatus(upgrade);
             done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音。"));
             Check(doneTitle.Text == "更新完成", $"Upgrade title wrong: {doneTitle.Text}");
-            Check(hint.Text.Contains("重開一次") && hint.Text.Contains("自動切換"), "Update completion is missing the handoff hint");
+            Check(hint.Text.Length == 0, "Update completion without in-use programs should not show a restart hint");
+            done.Finish(new(SetupOutcome.Succeeded, "已更新輕羽注音。") { InUse = ["Chrome", "LINE", "Discord"] });
+            Check(hint.Text.Contains("重開一次") && hint.Text.Contains("自動切換"), "Update completion with in-use programs is missing the handoff hint");
             done.Finish(new(SetupOutcome.Cancelled, "已取消。"));
             Check(hint.Text.Length == 0, "Cancelled update shows a restart hint");
 

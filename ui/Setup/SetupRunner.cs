@@ -9,6 +9,8 @@ internal sealed record SetupResult(SetupOutcome Outcome, string Message)
 {
     /// <summary>Programs to reopen or close before the old input method files can go.</summary>
     internal IReadOnlyList<string> InUse { get; init; } = [];
+    /// <summary>Best-effort post-install warnings (such as stderr from starting the core) kept separate from the routine summary.</summary>
+    internal string Warnings { get; init; } = "";
 }
 
 /// <summary>
@@ -100,9 +102,10 @@ internal static class SetupRunner
         if (process.ExitCode == 0 && result?.Status == "succeeded")
         {
             if (runtime) report(new(SetupStages.Runtime, "succeeded", stdout, null, null));
-            // The core and shell restarts are best effort and print their own notes after the result.
+            // Keep routine stdout summary separate from best-effort warnings on stderr.
             string notes = string.Join("\n", stdout.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !result.Message.Contains(l)));
-            return new(SetupOutcome.Succeeded, notes.Length == 0 ? result.Message : result.Message + "\n" + notes + (stderr.Length == 0 ? "" : "\n" + stderr)) { InUse = inUse };
+            string summary = notes.Length == 0 ? result.Message : result.Message + "\n" + notes;
+            return new(SetupOutcome.Succeeded, summary) { InUse = inUse, Warnings = stderr };
         }
         // ERROR_CANCELLED from ShellExecuteEx: the user declined the UAC prompt.
         if (result is null && stderr.Contains("0x800704C7", StringComparison.OrdinalIgnoreCase))

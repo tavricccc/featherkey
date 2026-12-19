@@ -1,8 +1,4 @@
 using System.Text.Json;
-using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Text;
-using Microsoft.UI.Xaml;
-using Windows.UI.Text;
 namespace Shanjie_UI.Setup;
 
 /// <summary>`featherkey-manager install-status`: read unelevated before anything changes.</summary>
@@ -65,48 +61,13 @@ internal sealed record SetupEvent(string Stage, string Status, string Message, i
 
 internal enum StepState { Pending, Running, Succeeded, Failed }
 
-internal sealed partial class SetupStep(string stage, string label, params string[] matches) : ObservableObject
+internal sealed class SetupStep(string stage, string label, params string[] matches)
 {
     internal string Stage { get; } = stage;
     internal IReadOnlyList<string> Matches { get; } = matches.Length > 0 ? matches : [stage];
-    public string Label { get; } = label;
-    private StepState state;
-    private string detail = "";
-
+    internal string Label { get; } = label;
+    internal StepState State { get; set; }
     internal bool Covers(string stage) => Matches.Contains(stage, StringComparer.Ordinal);
-
-    internal StepState State
-    {
-        get => state;
-        set
-        {
-            if (!SetProperty(ref state, value)) return;
-            OnPropertyChanged(nameof(Opacity));
-            OnPropertyChanged(nameof(IsRunning));
-            OnPropertyChanged(nameof(PendingVisibility));
-            OnPropertyChanged(nameof(SucceededVisibility));
-            OnPropertyChanged(nameof(FailedVisibility));
-            OnPropertyChanged(nameof(LabelWeight));
-            if (value != StepState.Running) Detail = "";
-        }
-    }
-
-    public string Detail
-    {
-        get => detail;
-        internal set
-        {
-            if (SetProperty(ref detail, value)) OnPropertyChanged(nameof(DetailVisibility));
-        }
-    }
-
-    public bool IsRunning => state == StepState.Running;
-    public Visibility PendingVisibility => state == StepState.Pending ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SucceededVisibility => state == StepState.Succeeded ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility FailedVisibility => state == StepState.Failed ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility DetailVisibility => detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public FontWeight LabelWeight => state == StepState.Running ? FontWeights.SemiBold : FontWeights.Normal;
-    public double Opacity => state == StepState.Pending ? 0.48 : 1;
 }
 
 internal static class SetupStages

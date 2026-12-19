@@ -48,11 +48,8 @@ public sealed partial class QuickSetupView
 
     Page Welcome()
     {
-        var hero = new Grid { Width = 168, Height = 112, HorizontalAlignment = HorizontalAlignment.Center };
-        if (!Motion.HighContrast) hero.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 168, Height = 112, Fill = Glow() });
-        var logo = new Image { Source = new BitmapImage(new Uri("ms-appx:///Assets/Square150x150Logo.scale-200.png")), Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetAccessibilityView(logo, AccessibilityView.Raw);
-        hero.Children.Add(logo);
+        var hero = new HeroLogo();
+        var logo = hero.LogoImage;
         string title = reopened ? "初始設定" : "歡迎使用輕羽注音";
         string lead = reopened ? "直接套用預設設定，或按「自訂」從已儲存的設定一步一步挑選。按「取消」不會改動任何東西。"
             : "按下「使用預設設定」就能立刻開始打字；想依習慣逐項挑選，可以按「自訂」。";
@@ -111,17 +108,6 @@ public sealed partial class QuickSetupView
         yield return Meet("mixing", () => Intro("中文打到一半，直接打英文", "不必先切換；常見的英文名稱還會寫成正確的大小寫。", Scene(QuickSetupDemos.Mixing(questions.ZhuyinFace), 210)));
         yield return Meet("learn", () => Intro("越用越懂你", "改選過的字它會記得，下次先拿出來。", Scene(QuickSetupDemos.Learning(true), 290)));
         yield return Meet("local", () => Intro("你打的字只留在這台電腦", "選字、學習和詞庫都在本機。只有檢查更新和下載模型時會連上網路。", new LocalScene()));
-    }
-
-    /// A soft accent light behind the logo.
-    static Brush Glow()
-    {
-        var accent = Motion.AccentColor;
-        var brush = new RadialGradientBrush();
-        brush.GradientStops.Add(new GradientStop { Offset = 0, Color = Motion.WithAlpha(accent, 0.30) });
-        brush.GradientStops.Add(new GradientStop { Offset = 0.6, Color = Motion.WithAlpha(accent, 0.08) });
-        brush.GradientStops.Add(new GradientStop { Offset = 1, Color = Motion.WithAlpha(accent, 0) });
-        return brush;
     }
 
     /// A question: title and short copy with the answers on the left, the demo of the chosen answer on the right.
