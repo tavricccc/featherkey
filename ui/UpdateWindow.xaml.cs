@@ -49,9 +49,9 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
             _ when latest is not null => $"發現新版本（{latest.Label}）",
             _ => "檢查更新",
         };
-        bool showPill = latest is not null && u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Downloading or UpdateState.Installing;
-        VersionPill.Visibility = showPill ? Visibility.Visible : Visibility.Collapsed;
-        if (showPill) VersionPillText.Text = $"{u.CurrentVersion} → {latest!.Version}";
+        bool showVersion = latest is not null && u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Downloading or UpdateState.Installing;
+        VersionText.Visibility = showVersion ? Visibility.Visible : Visibility.Collapsed;
+        if (showVersion) VersionText.Text = $"{u.CurrentVersion} → {latest!.Version}";
         StatusText.Text = u.State switch
         {
             UpdateState.Idle or UpdateState.Checking => "正在向 GitHub 查詢…",

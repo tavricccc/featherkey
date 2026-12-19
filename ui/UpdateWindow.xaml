@@ -5,7 +5,6 @@
             <Style x:Key="SetupTitle" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{ThemeResource SjText1Brush}"/></Style>
             <Style x:Key="SetupBody" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/><Setter Property="LineHeight" Value="20"/><Setter Property="Foreground" Value="{ThemeResource SjText2Brush}"/></Style>
             <Style x:Key="OptionCard" TargetType="Border"><Setter Property="CornerRadius" Value="14"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="16,14"/><Setter Property="Background" Value="{ThemeResource SjFillControlBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource SjStrokeBrush}"/></Style>
-            <Style x:Key="VersionBadge" TargetType="Border"><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="12,4"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Background" Value="{ThemeResource SjFillControlBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource SjStrokeBrush}"/><Setter Property="BorderThickness" Value="1"/></Style>
         </Grid.Resources>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid x:Name="AppTitleBar" Height="48" Padding="20,0,8,0" Background="Transparent"><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"><Button Style="{StaticResource SjIconButton}" Click="MinimizeWindow" ToolTipService.ToolTip="最小化" AutomationProperties.Name="最小化"><controls:Icon Glyph="minus" Width="16" Height="16"/></Button><Button x:Name="CloseButton" Style="{StaticResource SjIconButton}" Click="CloseWindow" ToolTipService.ToolTip="關閉" AutomationProperties.Name="關閉"><controls:Icon Glyph="close" Width="16" Height="16"/></Button></StackPanel></Grid>
@@ -13,9 +12,7 @@
             <StackPanel Spacing="10" Margin="0,4,0,16">
                 <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-48_altform-lightunplated.png" Width="60" Height="60" Margin="0,4,0,2"/>
                 <TextBlock x:Name="TitleText" Style="{StaticResource SetupTitle}"/>
-                <Border x:Name="VersionPill" Style="{StaticResource VersionBadge}" Visibility="Collapsed">
-                    <TextBlock x:Name="VersionPillText" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource SjText2Brush}"/>
-                </Border>
+                <TextBlock x:Name="VersionText" Style="{StaticResource SetupBody}" FontWeight="Medium" Visibility="Collapsed"/>
                 <TextBlock x:Name="StatusText" Style="{StaticResource SetupBody}" IsTextSelectionEnabled="True"/>
                 <ProgressBar x:Name="Progress" Minimum="0" Maximum="1" Height="6" MinHeight="6" CornerRadius="3" Margin="16,4" Background="{ThemeResource SjFillControlBrush}"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">

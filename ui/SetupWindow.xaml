@@ -6,7 +6,6 @@
             <Style x:Key="SetupTitle" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{ThemeResource SjText1Brush}"/></Style>
             <Style x:Key="SetupBody" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/><Setter Property="LineHeight" Value="20"/><Setter Property="Foreground" Value="{ThemeResource SjText2Brush}"/></Style>
             <Style x:Key="OptionCard" TargetType="Border"><Setter Property="CornerRadius" Value="14"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="16,14"/><Setter Property="Background" Value="{ThemeResource SjFillControlBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource SjStrokeBrush}"/></Style>
-            <Style x:Key="VersionBadge" TargetType="Border"><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="12,4"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Background" Value="{ThemeResource SjFillControlBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource SjStrokeBrush}"/><Setter Property="BorderThickness" Value="1"/></Style>
         </Grid.Resources>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid x:Name="AppTitleBar" Height="48" Padding="20,0,8,0" Background="Transparent"><TextBlock x:Name="TitleText" Visibility="Collapsed"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"><Button Style="{StaticResource SjIconButton}" Click="MinimizeWindow" ToolTipService.ToolTip="最小化" AutomationProperties.Name="最小化"><controls:Icon Glyph="minus" Width="16" Height="16"/></Button><Button x:Name="CloseButton" Style="{StaticResource SjIconButton}" Click="CloseWindow" ToolTipService.ToolTip="關閉" AutomationProperties.Name="關閉"><controls:Icon Glyph="close" Width="16" Height="16"/></Button></StackPanel></Grid>
@@ -15,31 +14,18 @@
                 <StackPanel x:Name="WelcomePage" Spacing="12">
                     <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-48_altform-lightunplated.png" Width="64" Height="64" Margin="0,6,0,2"/>
                     <TextBlock x:Name="WelcomeTitle" Text="安裝輕羽注音" Style="{StaticResource SetupTitle}"/>
-                    <Border x:Name="VersionPill" Style="{StaticResource VersionBadge}" Visibility="Collapsed">
-                        <TextBlock x:Name="VersionPillText" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource SjText2Brush}"/>
-                    </Border>
+                    <TextBlock x:Name="VersionText" Style="{StaticResource SetupBody}" FontWeight="Medium" Visibility="Collapsed"/>
                     <TextBlock x:Name="WelcomeText" Style="{StaticResource SetupBody}"/>
                     <Border Style="{StaticResource OptionCard}" Margin="0,4,0,0">
-                        <StackPanel Spacing="12">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <controls:Icon Glyph="shield" Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource SjAccentTextBrush}"/>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="本機運作，保護隱私" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}"/>
-                                    <TextBlock x:Name="WelcomePrivacy" Style="{StaticResource HelpText}" Text="輸入內容、詞庫與選字學習皆留在本機，不上傳雲端。"/>
-                                </StackPanel>
-                            </Grid>
-                            <Border Height="1" Background="{ThemeResource SjStrokeBrush}"/>
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <controls:Icon Glyph="gear" Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource SjText2Brush}"/>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="安裝位置與系統權限" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}"/>
-                                    <TextBlock x:Name="WelcomeTarget" Style="{StaticResource HelpText}" IsTextSelectionEnabled="True"/>
-                                    <TextBlock Style="{StaticResource HelpText}" Text="將請求系統管理員權限以註冊輸入法、設定登入啟動核心與更新檢查。"/>
-                                </StackPanel>
-                            </Grid>
-                        </StackPanel>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <controls:Icon Glyph="gear" Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource SjText2Brush}"/>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="安裝位置與系統權限" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource SjText1Brush}"/>
+                                <TextBlock x:Name="WelcomeTarget" Style="{StaticResource HelpText}" IsTextSelectionEnabled="True"/>
+                                <TextBlock Style="{StaticResource HelpText}" Text="將請求系統管理員權限以註冊輸入法、設定登入啟動核心與更新檢查。"/>
+                            </StackPanel>
+                        </Grid>
                     </Border>
                     <InfoBar x:Name="StatusError" Severity="Error" IsClosable="False" Title="無法讀取目前的安裝狀態"/>
                 </StackPanel>

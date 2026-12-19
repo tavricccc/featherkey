@@ -75,14 +75,11 @@ public sealed partial class SetupWindow : UserControl
         status = value; StatusError.IsOpen = false;
         bool upgrade = IsUpgrade, reinstall = IsReinstall;
         WelcomeTitle.Text = upgrade ? "更新輕羽注音" : reinstall ? "重新安裝輕羽注音" : "安裝輕羽注音";
-        VersionPill.Visibility = Visibility.Visible;
-        VersionPillText.Text = upgrade ? $"{value.InstalledVersion} → {value.PackageVersion}" : $"版本 {value.PackageVersion}";
+        VersionText.Visibility = Visibility.Visible;
+        VersionText.Text = upgrade ? $"{value.InstalledVersion} → {value.PackageVersion}" : $"版本 {value.PackageVersion}";
         WelcomeText.Text = !value.Installed ? "這台電腦還沒有安裝輕羽注音，將進行全新安裝。"
             : reinstall ? $"已安裝相同版本 {value.InstalledVersion}，將重新安裝並修復註冊。"
             : "個人詞庫、選字學習與設定都會完整保留。";
-        WelcomePrivacy.Text = value.Installed
-            ? "更新時會保留你的個人詞庫、選字學習與所有設定。"
-            : "輸入內容、詞庫與選字學習皆留在本機，不上傳雲端。";
         WelcomeTarget.Text = value.Target.Length == 0 ? "" : value.Target;
         if (value.InstalledVersion is { } installed) UninstallTitle.Text = $"解除安裝輕羽注音 {installed}";
         if (page == Page.Welcome) PrimaryButton.Content = InstallActionLabel();
