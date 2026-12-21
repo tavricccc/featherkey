@@ -242,6 +242,45 @@ mod windows_composition_tests {
         assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit,"你你你你你");
     }
     #[test]
+    fn enter_to_cursor_preserves_reranked_path_and_advances_left_context() {
+        let mut e = engine(false, true);
+        e.set_windows_input_options(1 << 21);
+        for _ in 0..4 { type_keys(&mut e, "su3"); }
+        // Simulate a reranked path whose words differ from the raw unigram/n-gram display.
+        e.path = ["擬", "你", "你", "逆"]
+            .into_iter()
+            .map(|w| PathWord { word: w.into(), lp: -0.1, sinit: false, is_punct: false, delta: 0.0, syllables: 1, mixed: false })
+            .collect();
+        e.display = "擬你你逆".into();
+        e.left = "前文".into();
+        e.key(Key::new(KeyKind::Left)).unwrap();
+        e.key(Key::new(KeyKind::Left)).unwrap();
+        let out = e.key(Key::new(KeyKind::Enter)).unwrap();
+        assert_eq!(out.commit, "擬你", "head keeps reranked text instead of re-decoding");
+        assert_eq!(out.preedit, "你逆", "tail keeps reranked text instead of reverting to n-gram");
+        assert_eq!(e.left, "擬你", "left context advances via context_key");
+        assert!(e.recur.len() > 0, "recurrence set keeps pairs from committed head");
+        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "你逆");
+    }
+    #[test]
+    fn enter_to_cursor_mid_word_falls_back_to_refresh_and_updates_left_context() {
+        let mut e = engine(false, true);
+        e.set_windows_input_options(1 << 21);
+        type_keys(&mut e, "su3cl3ji3");
+        // Single multi-syllable PathWord spanning 0..2, cut at cursor = 1.
+        e.path = vec![
+            PathWord { word: "你好".into(), lp: -0.1, sinit: false, is_punct: false, delta: 0.0, syllables: 2, mixed: false },
+            PathWord { word: "我".into(), lp: -0.1, sinit: false, is_punct: false, delta: 0.0, syllables: 1, mixed: false },
+        ];
+        e.display = "你好我".into();
+        e.key(Key::new(KeyKind::Left)).unwrap();
+        e.key(Key::new(KeyKind::Left)).unwrap();
+        let out = e.key(Key::new(KeyKind::Enter)).unwrap();
+        assert_eq!(out.commit, "你");
+        assert_eq!(out.preedit, "好我");
+        assert_eq!(e.left, "你");
+    }
+    #[test]
     fn reading_candidate_near_composition_limit_keeps_surrounding_text() {
         let mut e = engine(false,false);
         for _ in 0..MAX_SYLLABLES-1 { type_keys(&mut e,"su3"); }
@@ -295,11 +334,50 @@ impl Engine {
         Ok(Some(self.view(true, commit)))
     }
 
+    fn split_path_at(path: &[PathWord], n: usize) -> Option<(Vec<PathWord>, Vec<PathWord>)> {
+        let mut taken = 0usize;
+        for (idx, pw) in path.iter().enumerate() {
+            if taken == n {
+                return Some((path[..idx].to_vec(), path[idx..].to_vec()));
+            }
+            taken += pw.syllables;
+            if taken > n {
+                return None;
+            }
+        }
+        None
+    }
+
+    fn advance_left_after_commit(&mut self, left: &str, left_full: &str, left_cut: bool, commit: &str) {
+        let combined_left = format!("{left}{commit}");
+        let ck = context_key(&combined_left);
+        self.left = if ck == SENTINEL { String::new() } else { ck };
+        if let Some(l) = self.tinylm.as_ref().and_then(|m| m.left_len()) {
+            let base = if left_full.is_empty() {
+                combined_left
+            } else {
+                format!("{left_full}{commit}")
+            };
+            self.left_cut = left_cut || base.chars().nth(l).is_some();
+            self.left_full = last_chars(&base, l);
+            self.recur = RecurGrams::from_text(&base);
+        } else {
+            let base = format!("{left_full}{commit}");
+            self.left_full = english_tail(&base).map_or_else(String::new, |(_, kept)| kept);
+            self.left_cut = false;
+            self.recur = RecurGrams::from_text(&combined_left);
+        }
+        self.recur_gen = self.recur_gen.wrapping_add(1);
+    }
+
     /// Sends the first `n` units (never inside a fixed word) and keeps the rest composing, the cursor
     /// moving with its text. The whole composition is still learned as one when it is finally sent.
     fn commit_front(&mut self, n: usize) -> Result<String, EngineError> {
         let cursor = self.cursor.saturating_sub(n);
         let left = self.left.clone();
+        let left_full = self.left_full.clone();
+        let left_cut = self.left_cut;
+        let split_path = Self::split_path_at(&self.path, n);
         let rest_syls = self.syls.split_off(n);
         let (head, tail): (Vec<_>, Vec<_>) = std::mem::take(&mut self.fixed).into_iter().partition(|f| f.end <= n);
         self.fixed = head;
@@ -308,14 +386,27 @@ impl Engine {
         self.typed_literals = keep.into_iter().collect();
         let rest_literals: HashMap<usize,String> = moved.into_iter().map(|(i,text)| (i - n, text)).collect();
         self.cursor = n;
-        self.refresh()?;
+        let tail_path = if let Some((head_path, tail_path)) = split_path {
+            self.display = head_path.iter().map(|p| p.word.as_str()).collect();
+            self.path = head_path;
+            Some(tail_path)
+        } else {
+            self.refresh()?;
+            None
+        };
         let commit = self.take_commit();
-        self.left = left + &commit;
+        self.advance_left_after_commit(&left, &left_full, left_cut, &commit);
         self.syls = rest_syls;
         self.fixed = rest_fixed;
         self.typed_literals = rest_literals;
         self.cursor = cursor;
-        self.refresh()?;
+        if let Some(tail_path) = tail_path {
+            self.display = tail_path.iter().map(|p| p.word.as_str()).collect();
+            self.path = tail_path;
+            self.mixed_sync();
+        } else {
+            self.refresh()?;
+        }
         Ok(commit)
     }
 
