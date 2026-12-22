@@ -38,10 +38,11 @@ fn windows_load_personal_capped_core(
     data_dir: &std::path::Path,
     lm: &Lm,
     demote: Option<&Demote>,
+    mode: AssetMode,
 ) -> Result<crate::lm::CappedCore, Option<crate::predidx::PredidxError>> {
     let base = Arc::new(view.core_view());
     if let Some(path) = crate::windows_personal_index_path(view, lm.sha256()) {
-        if let Ok(mut mapped) = crate::predidx::open(&path, base.clone(), lm, demote) {
+        if let Ok(mut mapped) = crate::predidx::open_mode(&path, base.clone(), lm, demote, mode) {
             if let Ok(cap) = stream_curated_word_bits(&base, data_dir, true) {
                 mapped.set_curated(&cap);
                 return Ok(mapped);
@@ -57,7 +58,7 @@ fn windows_load_personal_capped_core(
         );
         if crate::lexbin::write_atomic(&path, &image).is_ok() {
             drop(image);
-            if let Ok(mut mapped) = crate::predidx::open(&path, base.clone(), lm, demote) {
+            if let Ok(mut mapped) = crate::predidx::open_mode(&path, base.clone(), lm, demote, mode) {
                 if let Ok(cap) = stream_curated_word_bits(&base, data_dir, true) {
                     mapped.set_curated(&cap);
                     return Ok(mapped);
@@ -80,28 +81,29 @@ impl Engine {
         demote: Option<&Demote>,
     ) -> Result<crate::lm::CappedCore, Option<crate::predidx::PredidxError>> {
         let view = self.lex.core_view();
+        let mode = self.asset_mode;
         if self.windows_personal_lexicon {
-            return windows_load_personal_capped_core(&view, data_dir, lm, demote);
+            return windows_load_personal_capped_core(&view, data_dir, lm, demote, self.asset_mode);
         }
         let Some(model_dir) = index_dir.filter(|d| *d != data_dir) else {
-            return load_capped_core(&view, data_dir, lm, demote);
+            return load_capped_core_mode(&view, data_dir, lm, demote, self.asset_mode);
         };
         let forced = PREDIDX_BIN
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         if forced.is_some() {
-            return load_capped_core(&view, data_dir, lm, demote);
+            return load_capped_core_mode(&view, data_dir, lm, demote, self.asset_mode);
         }
         let path = model_dir.join(PREDIDX_BIN_FILE);
         if matches!(
             std::fs::symlink_metadata(&path),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound
         ) {
-            return load_capped_core(&view, data_dir, lm, demote);
+            return load_capped_core_mode(&view, data_dir, lm, demote, self.asset_mode);
         }
         let base = Arc::new(view.core_view());
-        match crate::predidx::open(&path, base.clone(), lm, demote) {
+        match crate::predidx::open_mode(&path, base.clone(), lm, demote, mode) {
             Ok(mut mapped) => {
                 let cap = stream_curated_word_bits(&base, data_dir, true).map_err(|_| None)?;
                 mapped.set_curated(&cap);

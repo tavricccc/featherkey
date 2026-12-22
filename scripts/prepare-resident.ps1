@@ -9,7 +9,7 @@ foreach ($contract in @('pub fn new_with_personal(', 'pub fn load_lm(', 'pub fn 
 }
 $content = $content.Replace('pub fn new_with_personal(', 'fn new_with_personal_uncached(').Replace('pub fn load_lm(', 'fn load_lm_uncached(').Replace('pub fn load_tinylm(', 'fn load_tinylm_uncached(').Replace('pub fn load_colloquial(', 'fn load_colloquial_uncached(')
 $install = '    fn install_lm(&mut self, lm: Arc<Lm>, shared: Option<&Shared>) -> Result<(), EngineError> {'
-$attach = '            None => match load_capped_core(&self.lex.core_view(), dir, &lm, Some(&demote)) {'
+$attach = '            None => match load_capped_core_mode(&self.lex.core_view(), dir, &lm, Some(&demote), self.asset_mode) {'
 $dataDir = '    data_dir: Option<PathBuf>,'
 $dataDirInit = '            data_dir: None,'
 foreach ($contract in @($install,$attach,$dataDir,$dataDirInit)) {

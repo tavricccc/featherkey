@@ -99,7 +99,7 @@ mod windows_pack_cache_tests {
                 assert!(Arc::ptr_eq(anchor.word_boost.as_ref().unwrap(), cached.word_boost.as_ref().unwrap()));
                 let expected_score = if personal.is_some() { -1.0 } else { -7.0 };
                 let entries = cached.lex.entries(&["ㄇㄠ".into(), "ㄆㄠ".into(), "ㄇㄠ".into()]);
-                assert_eq!(entries, [("貓泡貓", expected_score)]);
+                assert_eq!(entries, [("貓泡貓".into(), expected_score)]);
                 assert!(cached.lex.is_overlay_only("貓泡貓"));
                 cached.set_key_scheme(1).unwrap();
                 cached.set_prediction(false).unwrap();
@@ -624,6 +624,12 @@ mod windows_pack_cache_tests {
     }
 }
 
+/// How every Windows engine reads the bundled files. Measurement switch while comparing the two modes.
+fn windows_asset_mode() -> AssetMode {
+    static MODE: OnceLock<AssetMode> = OnceLock::new();
+    *MODE.get_or_init(|| if std::env::var_os("FK_MEMFIRST").is_some() { AssetMode::MemoryFirst } else { AssetMode::SpeedFirst })
+}
+
 type FileStamp = Vec<(std::path::PathBuf, u64, Option<std::time::SystemTime>)>;
 type UpgradedTables = (
     Option<Arc<DigitTable>>,
@@ -737,7 +743,7 @@ fn core_resource_stamp(data: &Path, personal: Option<&Path>) -> Result<FileStamp
         paths.push(p.to_owned());
     }
     // Optional like the pack: present files are part of the key, a missing one is not an error.
-    for name in ["digits.tsv", "mixed-words.tsv", "english-next.tsv", "english.tsv", WORD_BOOST_FILE] {
+    for name in ["digits.tsv", "mixed-words.tsv", "english-next.tsv", "english.tsv", ENGAUTO_BIN_FILE, WORD_BOOST_FILE] {
         let file = data.join(name);
         if file.is_file() { paths.push(file); }
     }
@@ -807,6 +813,7 @@ impl Engine {
                 let entry = cache.remove(index);
                 if let (Some(lex), Some((digit, mixed, en, auto, word_boost))) = (entry.1.upgrade(), entry.2.upgrade()) {
                     let mut engine = Engine::with_lexicon(lex, layout);
+                    engine.asset_mode = windows_asset_mode();
                     engine.data_dir = Some(data.to_owned());
                     engine.windows_personal_lexicon = personal.is_some();
                     engine.digit_table = digit;
@@ -879,6 +886,7 @@ impl Engine {
             };
             if let Some((lex, (digit, mixed, en, auto, word_boost))) = cached_lex {
                 let mut engine = Engine::with_lexicon(lex, layout);
+                engine.asset_mode = shared.asset_mode;
                 engine.data_dir = Some(shared.data_dir.clone());
                 engine.digit_table = digit;
                 engine.mixed = mixed.flatten();
@@ -997,7 +1005,7 @@ impl Engine {
                 // Upstream S2k: a model without its classes.sjc is a failed load, never a class-less model.
                 let forced = LMIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let idx = forced.as_deref().map_or(crate::lm::LmIdxFrom::Beside, crate::lm::LmIdxFrom::File);
-                let loaded = Arc::new(Lm::load_indexed_for_profile(path, idx, self.profile).map_err(|e| {
+                let loaded = Arc::new(Lm::load_indexed_for_profile_mode(path, idx, self.profile, self.asset_mode).map_err(|e| {
                     if let crate::lm::LmError::Index(kind) = e { self.lmidx_error = Some(kind); }
                     EngineError::LoadFailed
                 })?);
@@ -1037,6 +1045,7 @@ impl Engine {
                 let dir = self.data_dir.clone().ok_or(EngineError::LoadFailed)?;
                 let temp_shared = Shared {
                     data_dir: dir,
+                    asset_mode: self.asset_mode,
                     lex_core: Arc::new(self.lex.core_view()),
                     capped_core,
                     lm: lm.clone(),
