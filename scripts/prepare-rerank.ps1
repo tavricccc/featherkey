@@ -18,7 +18,7 @@ $edits = @(
     @("        forget_pred_in(&self.pred_scratch, &self.pred_epoch);`n    }", "        forget_pred_in(&self.pred_scratch, &self.pred_epoch);`n        self.forget_rerank_tree();`n    }"),
     @("    pred_epoch: std::sync::atomic::AtomicU64,`n", "    pred_epoch: std::sync::atomic::AtomicU64,`n    /// The same for the rerank jobs' kept rows; moves as well when a job made before the text was cleared has run after it.`n    tree_epoch: std::sync::atomic::AtomicU64,`n"),
     @("            pred_epoch: std::sync::atomic::AtomicU64::new(0),`n", "            pred_epoch: std::sync::atomic::AtomicU64::new(0),`n            tree_epoch: std::sync::atomic::AtomicU64::new(0),`n"),
-    @("        self.rerank_ll_with(Backend::DEFAULT, cands, k).map(Some)", "        self.rerank_ll_kept(cands, k).map(Some)"),
+    @("        self.rerank_ll_with(Backend::DEFAULT, cands, k).map(Some)", "        if Backend::DEFAULT == Backend::Plain {`n            return self.rerank_ll_kept(cands, k).map(Some);`n        }`n        self.rerank_ll_with(Backend::DEFAULT, cands, k).map(Some)"),
     @("    held: std::sync::atomic::AtomicBool,`n}", "    held: std::sync::atomic::AtomicBool,`n    /// The model's ``pred_epoch`` when the job was made: what a job outliving the left text computed is not kept.`n    epoch: u64,`n}"),
     @("held: std::sync::atomic::AtomicBool::new(true) }", "held: std::sync::atomic::AtomicBool::new(true), epoch: model.pred_epoch() }"),
     @("            self.model.rerank_pending.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);`n", "            self.model.rerank_pending.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);`n            if self.epoch != self.model.pred_epoch() {`n                self.model.forget_rerank_tree();`n            }`n")
