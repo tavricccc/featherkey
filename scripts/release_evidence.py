@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 VERSION_FILES = ('RELEASE-CHANNEL.json', 'ui/Shanjie.UI.csproj', 'windows/Cargo.lock', 'windows/Cargo.toml')
 # Get-CoreSerialTests in core-shards.psm1 gives the reasons; tests/release_parallel.ps1 compares the two lists.
-SERIAL_CORE = ('engine_lm', 'engine_replay', 'engine_newword', 'engine_share')
+SERIAL_CORE = ('engine_lm', 'engine_replay', 'engine_newword', 'engine_share', 'engine_predict')
 REQUIRED_JOBS = ('Plan', 'Windows Release / x64', 'Windows Release / x86', 'Windows Release / Core',
                  'Windows Release / CTest', 'Windows Release / CTest x64', 'Windows Release / CTest x86',
                  'Windows Release / Core cap', 'Windows Release / Core mixed', 'Windows Release / Core share',

@@ -20,8 +20,9 @@ function Get-CoreTestNames([string]$ProjectRoot) {
 
 # Suites that run with one test thread: the first three assert per-key latency, and engine_share asserts which
 # trigram tables are still deferred in the language model the whole process shares (LM_CACHE on Windows).
+# engine_predict scores the prediction row with the small model the process shares: another test clearing its left text drops the row job.
 # SERIAL_CORE in release_evidence.py is the same list; tests/release_parallel.ps1 compares the two.
-function Get-CoreSerialTests { 'engine_lm','engine_replay','engine_newword','engine_share' }
+function Get-CoreSerialTests { 'engine_lm','engine_replay','engine_newword','engine_share','engine_predict' }
 
 function Get-CoreSourceFingerprint([string]$ProjectRoot) {
     $paths=@('UPSTREAM.json','MODEL-SOURCES.json','.cargo/config.toml',
