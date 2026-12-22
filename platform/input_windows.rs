@@ -137,13 +137,13 @@ impl Engine {
             let protect = std::fs::read_to_string(data.join(RERANK_PROTECT_FILE)).map_err(|_| EngineError::LoadFailed)?;
             Arc::new(lex.with_protected(&protect).map_err(|_| EngineError::LoadFailed)?)
         } else {
-            load_lexicon_over(shared_core, data, (packs != 0).then_some((pack_dir.as_path(), packs)), None, true, windows_asset_mode())
+            load_lexicon_over(shared_core, data, (packs != 0).then_some((pack_dir.as_path(), packs)), None, true, WINDOWS_ASSET_MODE)
                 .map_err(|_| EngineError::LoadFailed)?.0
         };
         let demote = std::fs::read_to_string(data.join("demote.tsv")).map_err(|_| EngineError::LoadFailed)?;
         if !Demote::parse(&demote).is_some_and(|d| d.check(&lex)) { return Err(EngineError::LoadFailed); }
         let mut engine = Engine::with_lexicon(lex, layout);
-        engine.asset_mode = windows_asset_mode();
+        engine.asset_mode = WINDOWS_ASSET_MODE;
         engine.data_dir = Some(data.to_path_buf());
         engine.windows_personal_lexicon = personal.is_some();
         (engine.word_boost_file, engine.word_boost) = load_word_boosts(
@@ -161,7 +161,7 @@ impl Engine {
             engine.auto_table = auto_table;
         } else {
             engine.digit_table = windows_digit_table(data);
-            engine.auto_table = load_auto_table_mode(data, windows_asset_mode())?;
+            engine.auto_table = load_auto_table_mode(data, WINDOWS_ASSET_MODE)?;
             if let Ok(text) = std::fs::read_to_string(data.join("mixed-words.tsv")) { engine.set_mixed_words(&text); }
             match std::fs::read_to_string(data.join("english-next.tsv")) {
                 Ok(text) => engine.en_table = Some(Arc::new(EnglishTable::parse(&text).map_err(|_| EngineError::LoadFailed)?)),

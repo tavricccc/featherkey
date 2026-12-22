@@ -624,11 +624,9 @@ mod windows_pack_cache_tests {
     }
 }
 
-/// How every Windows engine reads the bundled files. Measurement switch while comparing the two modes.
-fn windows_asset_mode() -> AssetMode {
-    static MODE: OnceLock<AssetMode> = OnceLock::new();
-    *MODE.get_or_init(|| if std::env::var_os("FK_MEMFIRST").is_some() { AssetMode::MemoryFirst } else { AssetMode::SpeedFirst })
-}
+/// Every Windows engine maps the bundled files whole. Upstream's default reads them in blocks to keep the resident set
+/// small; here that doubled the core's CPU time and p95 latency per key and used more private memory.
+const WINDOWS_ASSET_MODE: AssetMode = AssetMode::SpeedFirst;
 
 type FileStamp = Vec<(std::path::PathBuf, u64, Option<std::time::SystemTime>)>;
 type UpgradedTables = (
@@ -813,7 +811,7 @@ impl Engine {
                 let entry = cache.remove(index);
                 if let (Some(lex), Some((digit, mixed, en, auto, word_boost))) = (entry.1.upgrade(), entry.2.upgrade()) {
                     let mut engine = Engine::with_lexicon(lex, layout);
-                    engine.asset_mode = windows_asset_mode();
+                    engine.asset_mode = WINDOWS_ASSET_MODE;
                     engine.data_dir = Some(data.to_owned());
                     engine.windows_personal_lexicon = personal.is_some();
                     engine.digit_table = digit;
