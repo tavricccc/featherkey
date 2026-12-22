@@ -25,6 +25,7 @@ $content = $content.Replace($install, @'
 '@.TrimEnd())
 $content = $content.Replace($attach, '            None => match self.windows_load_capped_core(dir, index_dir, &lm, Some(&demote)) {')
 $content += "`n" + (Get-Content "$root/platform/resident_predidx_windows.rs" -Raw)
+$content += "`n" + (Get-Content "$root/platform/resident_files_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_rerank_windows.rs" -Raw)
 Set-Content $engine $content -Encoding utf8NoBOM

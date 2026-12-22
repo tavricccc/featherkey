@@ -58,7 +58,8 @@ fn windows_load_personal_capped_core(
         );
         if crate::lexbin::write_atomic(&path, &image).is_ok() {
             drop(image);
-            if let Ok(mut mapped) = crate::predidx::open_mode(&path, base.clone(), lm, demote, mode) {
+            if let Ok(mut mapped) = crate::predidx::open_mode(&path, base.clone(), lm, demote, mode)
+            {
                 if let Ok(cap) = stream_curated_word_bits(&base, data_dir, true) {
                     mapped.set_curated(&cap);
                     return Ok(mapped);
