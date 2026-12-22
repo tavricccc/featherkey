@@ -1,0 +1,36 @@
+{
+  "asset_hashes": [
+    "eb6fb69abf8d062b80479e20d2b1608381af2a6d51ba96435d62d3ca47015f22",
+    "e3fb60561ea0c9a1908e8c4fc2cd8c28c36ffacd015ba45c17223a046148eb5a",
+    "4c1071f2d6fb609c47724ddb1aace69f9b458c2cc69026ea9fe4d4b749a8ff43",
+    "81c2470d3956ee3a2c9377d7b8bc317739c1fe5b0c4793c29d6228a848fec8c4",
+    "a3263ef3682f6bad26bc0728ebe2165981275f74fc1f80d5abb1c617c2a931a9",
+    "ee109fb284cbd5fea8db825752fec5b8a08deb6541d772dc682091e2c99c70d4",
+    "880ee87c6cbedf4097a8f73540de335a5bfe6abb48413513a83e7f75254e985a",
+    "eb42bc3cfae7b1fc8bafef8726f2927ac75ac9d81db5005f2972570d323d147d",
+    "d7f992acad76adcc828043d8e5c7423503cc10954147e2c9b6fe014362137fd7"
+  ],
+  "checked_at": "2026-12-22T07:50:01.267751+00:00",
+  "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
+  "evaluation": {
+    "chat": 18,
+    "formal": 18,
+    "sample_count": 20,
+    "state": "evaluated"
+  },
+  "id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
+  "plan_sha256": "ccbc328abc54235775163d5fc7480ffe9502134a80951ff25fbdee98b94f4613",
+  "profile_id": "windows-bundle-v1",
+  "source_commit": "92c6c6dbeda182ee55dcb0ebf568225e75c6f6f3",
+  "state": "usable",
+  "target": "windows-x64",
+  "technical": {
+    "background_reranks_applied": 1,
+    "mapped_equivalent": true,
+    "native_input_and_commit": true,
+    "ranking": 0,
+    "semantic_jobs_run": 2,
+    "source_and_side_pairs_checked": true,
+    "usable": true
+  }
+}
