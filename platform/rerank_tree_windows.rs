@@ -44,7 +44,11 @@ impl Drop for Node {
 
 impl RerankTree {
     fn new(epoch: u64) -> Self {
-        Self { nodes: Vec::new(), call: 0, epoch }
+        Self {
+            nodes: Vec::new(),
+            call: 0,
+            epoch,
+        }
     }
 
     /// Only the text of the current epoch is kept.
@@ -56,7 +60,9 @@ impl RerankTree {
     }
 
     fn child(&self, parent: usize, token: u32) -> Option<usize> {
-        self.nodes.iter().position(|n| n.token == token && n.parent == parent)
+        self.nodes
+            .iter()
+            .position(|n| n.token == token && n.parent == parent)
     }
 
     /// The nodes along `tokens`, made (without rows yet) where missing.
@@ -64,7 +70,14 @@ impl RerankTree {
         let mut at = ROOT;
         let path = tokens.iter().map(|&token| {
             at = self.child(at, token).unwrap_or_else(|| {
-                self.nodes.push(Node { parent: at, token, last_call: 0, kv: Box::default(), hidden: Box::default(), next: Vec::new() });
+                self.nodes.push(Node {
+                    parent: at,
+                    token,
+                    last_call: 0,
+                    kv: Box::default(),
+                    hidden: Box::default(),
+                    next: Vec::new(),
+                });
                 self.nodes.len() - 1
             });
             self.nodes[at].last_call = self.call;
@@ -83,7 +96,11 @@ impl RerankTree {
     }
 
     fn drop_old(&mut self) {
-        let keep = if self.nodes.len() > MAX_NODES { 1 } else { KEEP_CALLS };
+        let keep = if self.nodes.len() > MAX_NODES {
+            1
+        } else {
+            KEEP_CALLS
+        };
         let oldest = (self.call + 1).saturating_sub(keep);
         // A used node's parent was used in the same call, so no kept node loses its parent.
         let mut kept = 0;
@@ -110,7 +127,10 @@ impl RerankTree {
 impl TinyLm {
     /// `rerank_ll_with` on the default backend, computing only what the last calls did not.
     pub(super) fn rerank_ll_kept(&self, cands: &[&str], k: &str) -> Result<Vec<f64>, TinyLmError> {
-        let seqs = cands.iter().map(|c| self.sequence(k, c)).collect::<Result<Vec<_>, _>>()?;
+        let seqs = cands
+            .iter()
+            .map(|c| self.sequence(k, c))
+            .collect::<Result<Vec<_>, _>>()?;
         if seqs.iter().all(|(q, st)| q.len() <= *st) {
             return Ok(vec![0.0; seqs.len()]);
         }
@@ -118,7 +138,10 @@ impl TinyLm {
         let scratch = loan.as_mut();
         let epoch = self.tree_epoch.load(std::sync::atomic::Ordering::SeqCst);
         // Out of the scratch while it changes, so a panic part way drops it instead of leaving it half computed.
-        let mut tree = scratch.tree.take().unwrap_or_else(|| RerankTree::new(epoch));
+        let mut tree = scratch
+            .tree
+            .take()
+            .unwrap_or_else(|| RerankTree::new(epoch));
         tree.sync(epoch);
         tree.call += 1;
         let ll = self.score_tree(&mut tree, &seqs, scratch);
@@ -128,15 +151,29 @@ impl TinyLm {
     }
 
     pub(super) fn forget_rerank_tree(&self) {
-        self.tree_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.tree_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         forget_pred_in(&self.scratch, &self.tree_epoch);
     }
 
-    fn score_tree(&self, tree: &mut RerankTree, seqs: &[(Vec<u32>, usize)], scratch: &mut Scratch) -> Vec<f64> {
+    fn score_tree(
+        &self,
+        tree: &mut RerankTree,
+        seqs: &[(Vec<u32>, usize)],
+        scratch: &mut Scratch,
+    ) -> Vec<f64> {
         let first_new = tree.nodes.len();
         // The last token of a sequence predicts nothing, so it needs no row.
-        let paths: Vec<Vec<usize>> =
-            seqs.iter().map(|(q, st)| if q.len() > *st { tree.walk(&q[..q.len() - 1]) } else { Vec::new() }).collect();
+        let paths: Vec<Vec<usize>> = seqs
+            .iter()
+            .map(|(q, st)| {
+                if q.len() > *st {
+                    tree.walk(&q[..q.len() - 1])
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
         if first_new < tree.nodes.len() {
             self.compute_nodes(tree, first_new, scratch);
         }
@@ -144,20 +181,36 @@ impl TinyLm {
         let scored: Vec<Vec<(usize, u32)>> = seqs
             .iter()
             .zip(&paths)
-            .map(|((q, st), path)| path.iter().zip(&q[1..]).skip(st - 1).map(|(&node, &token)| (node, token)).collect())
+            .map(|((q, st), path)| {
+                path.iter()
+                    .zip(&q[1..])
+                    .skip(st - 1)
+                    .map(|(&node, &token)| (node, token))
+                    .collect()
+            })
             .collect();
         self.predict_next(tree, &scored, scratch);
         let term = |&(node, token): &(usize, u32)| {
-            tree.nodes[node].next.iter().find(|(t, _)| *t == token).expect("predicted just above").1
+            tree.nodes[node]
+                .next
+                .iter()
+                .find(|(t, _)| *t == token)
+                .expect("predicted just above")
+                .1
         };
-        scored.iter().map(|pairs| pairs.iter().map(term).fold(0.0, |ll, t| ll + t)).collect()
+        scored
+            .iter()
+            .map(|pairs| pairs.iter().map(term).fold(0.0, |ll, t| ll + t))
+            .collect()
     }
 
     /// The rows of the nodes from `first_new` on: the forward pass of `shared_prefix_ll`, every sum in its order.
     fn compute_nodes(&self, tree: &mut RerankTree, first_new: usize, scratch: &mut Scratch) {
         let be = Backend::DEFAULT;
         let d = self.d;
-        let paths: Vec<Vec<usize>> = (first_new..tree.nodes.len()).map(|n| tree.path_to(n)).collect();
+        let paths: Vec<Vec<usize>> = (first_new..tree.nodes.len())
+            .map(|n| tree.path_to(n))
+            .collect();
         let rows = paths.len();
         let rd = mul_checked(rows, d);
         let x = ensure_len(&mut scratch.x, rd);
@@ -166,21 +219,37 @@ impl TinyLm {
         let (seg0, rest) = ensure_len(&mut scratch.big, mul_checked(12, rd)).split_at_mut(4 * rd);
         let (fc1, tanh_buf) = rest.split_at_mut(4 * rd);
 
-        for ((node, path), row) in tree.nodes[first_new..].iter_mut().zip(&paths).zip(x.chunks_exact_mut(d)) {
+        for ((node, path), row) in tree.nodes[first_new..]
+            .iter_mut()
+            .zip(&paths)
+            .zip(x.chunks_exact_mut(d))
+        {
             node.kv = vec![0.0; mul_checked(self.layers.len(), 2 * d)].into();
             self.emb_row(node.token as usize, row);
-            row.iter_mut().zip(&self.pos[(path.len() - 1) * d..][..d]).for_each(|(o, p)| *o += p);
+            row.iter_mut()
+                .zip(&self.pos[(path.len() - 1) * d..][..d])
+                .for_each(|(o, p)| *o += p);
         }
         for (li, l) in self.layers.iter().enumerate() {
             let (qkv, att) = seg0.split_at_mut(3 * rd);
             bias_rows_into(&l.qkv_b, rows, qkv);
             layer_norm_into(x, &l.ln1_w, &l.ln1_b, ln);
             self.mul(be, ln, &l.qkv_w, qkv, (rows, d, 3 * d), false);
-            for (node, row) in tree.nodes[first_new..].iter_mut().zip(qkv.chunks_exact(3 * d)) {
+            for (node, row) in tree.nodes[first_new..]
+                .iter_mut()
+                .zip(qkv.chunks_exact(3 * d))
+            {
                 node.kv[2 * li * d..][..2 * d].copy_from_slice(&row[d..]);
             }
-            for ((path, row), out) in paths.iter().zip(qkv.chunks_exact(3 * d)).zip(att.chunks_exact_mut(d)) {
-                let kv: Vec<&[f32]> = path.iter().map(|&n| &tree.nodes[n].kv[2 * li * d..][..2 * d]).collect();
+            for ((path, row), out) in paths
+                .iter()
+                .zip(qkv.chunks_exact(3 * d))
+                .zip(att.chunks_exact_mut(d))
+            {
+                let kv: Vec<&[f32]> = path
+                    .iter()
+                    .map(|&n| &tree.nodes[n].kv[2 * li * d..][..2 * d])
+                    .collect();
                 self.attend(&row[..d], &kv, out);
             }
             bias_rows_into(&l.proj_b, rows, proj);
@@ -207,20 +276,35 @@ impl TinyLm {
         let scale = (dh as f32).sqrt();
         out.fill(0.0);
         for (hd, (q, o)) in q.chunks_exact(dh).zip(out.chunks_exact_mut(dh)).enumerate() {
-            let mut s: Vec<f32> =
-                kv.iter().map(|r| q.iter().zip(&r[hd * dh..][..dh]).map(|(a, b)| a * b).sum::<f32>() / scale).collect();
+            let mut s: Vec<f32> = kv
+                .iter()
+                .map(|r| {
+                    q.iter()
+                        .zip(&r[hd * dh..][..dh])
+                        .map(|(a, b)| a * b)
+                        .sum::<f32>()
+                        / scale
+                })
+                .collect();
             let m = s.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
             s.iter_mut().for_each(|e| *e = (*e - m).exp());
             let sum: f32 = s.iter().sum();
             for (s, r) in s.iter().zip(kv) {
                 let w = s / sum;
-                o.iter_mut().zip(&r[d + hd * dh..][..dh]).for_each(|(o, v)| *o += w * v);
+                o.iter_mut()
+                    .zip(&r[d + hd * dh..][..dh])
+                    .for_each(|(o, v)| *o += w * v);
             }
         }
     }
 
     /// Fills `Node::next` for every pair not asked before; one row of logits per node that misses any.
-    fn predict_next(&self, tree: &mut RerankTree, scored: &[Vec<(usize, u32)>], scratch: &mut Scratch) {
+    fn predict_next(
+        &self,
+        tree: &mut RerankTree,
+        scored: &[Vec<(usize, u32)>],
+        scratch: &mut Scratch,
+    ) {
         let mut missing: Vec<(usize, u32)> = scored
             .iter()
             .flatten()
@@ -249,7 +333,9 @@ impl TinyLm {
             exp_into(be, z, &mut e);
             let log_sum = e.iter().map(|&x| x as f64).sum::<f64>().ln();
             for &(node, token) in *pairs {
-                tree.nodes[node].next.push((token, (z[token as usize] as f64 - log_sum) / LN10));
+                tree.nodes[node]
+                    .next
+                    .push((token, (z[token as usize] as f64 - log_sum) / LN10));
             }
         }
     }
@@ -260,11 +346,22 @@ mod tests {
     use super::*;
 
     fn model() -> TinyLm {
-        TinyLm::load(&Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("data/lm/tinylm.sjtl")).unwrap()
+        TinyLm::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("data/lm/tinylm.sjtl"),
+        )
+        .unwrap()
     }
 
     fn kept(m: &TinyLm) -> usize {
-        m.scratch.lock().unwrap().as_ref().and_then(|s| s.tree.as_ref()).map_or(0, |t| t.nodes.len())
+        m.scratch
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|s| s.tree.as_ref())
+            .map_or(0, |t| t.nodes.len())
     }
 
     fn check(kept: &TinyLm, fresh: &TinyLm, cands: &[&str], key: &str) {
