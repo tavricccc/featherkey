@@ -90,6 +90,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool BeautyPack { get; set; }
     [ObservableProperty] public partial bool MedicalPack { get; set; }
     [ObservableProperty] public partial bool LegalPack { get; set; }
+    [ObservableProperty] public partial bool AstroPack { get; set; }
+    [ObservableProperty] public partial bool AcgmemePack { get; set; }
     [ObservableProperty] public partial bool MemePack { get; set; }
     /// Upstream makes no rerank job while 避免敏感詞 is off, so both rerank choices grey with it.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RerankLevelEnabled))] public partial bool Rerank { get; set; }

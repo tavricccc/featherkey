@@ -17,7 +17,7 @@ internal sealed partial class QuickSetupDraft
     internal const int MarkExclamation = 1 << 1, MarkQuestion = 1 << 20;
     const int CommonMarks = MarkExclamation | MarkQuestion | 1 << 9 | 1 << 10 | 1 << 16, UpstreamHalfMarks = 0x006099FF;
     static readonly string[] SoundPairs = ["fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "fuzzy_sh_s"];
-    static readonly string[] Packs = ["acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack"];
+    static readonly string[] Packs = ["acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack", "astro_pack", "acgmeme_pack"];
 
     void Forget(string section, params string[] keys) { foreach (string key in keys) choices.Remove((section, key)); }
 

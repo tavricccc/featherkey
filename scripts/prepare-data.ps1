@@ -17,11 +17,12 @@ if (!(Test-Path -LiteralPath $attribution)) { throw 'Run prepare-models.ps1 befo
 $lexiconNames = @(Get-ChildItem -LiteralPath "$upstream/data/lexicon" -File | ForEach-Object Name)
 $compiledLexiconName = 'lexicon-core.sjlx'
 $compiledIndexName = 'predidx-core.sjpi'
+$compiledEnglishName = 'english-auto.sjea'
 $builtin = (Get-Content -LiteralPath "$root/MODEL-SOURCES.json" -Raw | ConvertFrom-Json).builtin
 $bigram = $builtin.assets | Where-Object role -eq 'bigram'
 $modelFolder = Join-Path $data $builtin.folder
 $modelPath = Join-Path $modelFolder $bigram.filename
-$expectedRootNames=@($lexiconNames)+@($compiledLexiconName)
+$expectedRootNames=@($lexiconNames)+@($compiledLexiconName,$compiledEnglishName)
 $existingRootNames=if(Test-Path -LiteralPath $data){@(Get-ChildItem -LiteralPath $data -File | ForEach-Object Name)}else{@()}
 $outputPaths = @("$Output/packs",$Licenses,"$Output/$($builtin.folder)/$compiledIndexName") + @($expectedRootNames | ForEach-Object { "$Output/$_" }) + @($existingRootNames | ForEach-Object { "$Output/$_" })
 $inputPaths = @(
@@ -32,7 +33,7 @@ $inputPaths = @(
     'build/core/src/eval.rs','build/core/src/tone3.rs','build/core/src/map_lexicon.rs',
     'build/core/src/mmap.rs','build/core/Cargo.toml',
     'build/core/src/predidx.rs','build/core/src/predict.rs','build/core/src/lm.rs',
-    'build/core/src/map_predidx.rs',"$Output/$($builtin.folder)/$($bigram.filename)"
+    'build/core/src/map_predidx.rs','build/core/src/english_auto.rs','build/core/src/map_english.rs',"$Output/$($builtin.folder)/$($bigram.filename)"
 ) + $upstreamLexiconBackports
 $attributionHash = (Get-FileHash -LiteralPath $attribution -Algorithm SHA256).Hash.ToLowerInvariant()
 $inputKey = Get-ContentFingerprint -Root $root -Paths $inputPaths -Values @($pin,$Output,$Licenses,$attributionHash)
@@ -76,13 +77,15 @@ try {
         foreach ($pack in @('acg','it','meme','beauty')) {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
-        Copy-Item "$exportRoot/data/packs/quotes-add.tsv","$exportRoot/data/packs/quotes.json" "$data/packs" -Force
+        foreach ($pack in @('quotes','acgmeme')) {
+            Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
+        }
         foreach ($pack in 'acg','quotes') {
             [IO.File]::AppendAllText("$data/packs/$pack-add.tsv", [IO.File]::ReadAllText("$root/data/packs/$pack-add.tsv"))
         }
         Copy-Item "$root/LICENSES/spongebob-quotes.md" $licenseDir -Force
         # Off until chosen, but always shipped as upstream's app bundles them, with boost and protect tables.
-        foreach ($pack in @('medical','legal')) {
+        foreach ($pack in @('medical','legal','astro')) {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack-boost.tsv","$exportRoot/data/packs/$pack-protect.tsv","$exportRoot/data/packs/$pack-sources.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
         # The English list of Windows mixed input is compiled into the core; its notices live in this repo since upstream 0.6.1 dropped the list.
@@ -107,6 +110,7 @@ try {
     $images = @(
         @{Name=$compiledLexiconName; Folder=$data; Tool='map-lexicon'; Arguments=@($data); Category='data.lexicon-binary'}
         @{Name=$compiledIndexName; Folder=$modelFolder; Tool='map-predidx'; Arguments=@($data,$modelPath); Category='data.prediction-index'}
+        @{Name=$compiledEnglishName; Folder=$data; Tool='map-english'; Arguments=@($data); Category='data.english-image'}
     )
     foreach ($image in $images) {
         Invoke-Timed -Name "Compile and publish $($image.Name)" -Category $image.Category -Details @{upstream_commit=$pin} -Action {

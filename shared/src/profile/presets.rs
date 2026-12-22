@@ -17,6 +17,8 @@ pub(super) const PERSONAL: [(&str, &[&str]); 3] = [
             "meme_pack",
             "medical_pack",
             "legal_pack",
+            "astro_pack",
+            "acgmeme_pack",
             "model_id",
             "model_revision",
             "rerank",

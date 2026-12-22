@@ -29,8 +29,8 @@ foreach ($name in $expected.Keys | Sort-Object) {
 }
 
 # --- Word packs: every upstream pack is shipped by prepare-data.ps1, has a profile switch, and is on by default. ---
-# Upstream leaves quotes, medical and legal off; here every pack is on (docs/MICROSOFT-IME-DIFFS.md), and a new one starts on too.
-$packs = @{ acg = @('acg_pack', '1'); it = @('it_pack', '1'); quotes = @('quote_pack', '1'); meme = @('meme_pack', '1'); beauty = @('beauty_pack', '1'); medical = @('medical_pack', '1'); legal = @('legal_pack', '1') }
+# Upstream leaves quotes, medical, legal, astro and acgmeme off; here every pack is on (docs/MICROSOFT-IME-DIFFS.md), and a new one starts on too.
+$packs = @{ acg = @('acg_pack', '1'); it = @('it_pack', '1'); quotes = @('quote_pack', '1'); meme = @('meme_pack', '1'); beauty = @('beauty_pack', '1'); medical = @('medical_pack', '1'); legal = @('legal_pack', '1'); astro = @('astro_pack', '1'); acgmeme = @('acgmeme_pack', '1') }
 $upstreamPacks = Get-ChildItem (Join-Path $upstream 'packs') -Filter '*.json' -File | ForEach-Object { $_.BaseName }
 foreach ($id in $upstreamPacks) { if (!$packs.ContainsKey($id)) { Fail "Upstream pack '$id' is new: ship it in prepare-data.ps1, add its switch to the profiles and shared/src/profile.rs, and list it here, on by default." } }
 foreach ($id in $packs.Keys) { if ($id -notin $upstreamPacks) { Fail "Pack '$id' is no longer in upstream; remove it here, in the profiles and in prepare-data.ps1." } }
@@ -162,6 +162,7 @@ if ($Dist) {
             if (!(Same-AsUpstream $built "packs/$name")) { Fail "dist/data/packs/$name differs from upstream." }
         }
     }
+    if (!(Test-Path (Join-Path $data 'english-auto.sjea') -PathType Leaf)) { Fail 'dist/data is missing english-auto.sjea.' }
     foreach ($name in $assets.Keys) {
         $built = Join-Path $data "models/builtin/$name"
         if (!(Test-Path $built)) { Fail "dist/data/models/builtin is missing $name." }
