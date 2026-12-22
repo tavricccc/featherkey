@@ -56,6 +56,12 @@ pub(crate) fn touch() {
     LAST_REQUEST.store(now(), std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Frees working memory and caches the next key rebuilds; composition, candidates and pending work stay.
+pub(crate) fn release_caches(engine: &mut crate::engine::Engine) {
+    // SAFETY: `handle` is null, which the call accepts, or the live handle of the engine borrowed here exclusively.
+    unsafe { shanjie_core::ffi::shanjie_engine_trim_memory(engine.handle) };
+}
+
 /// Once after every ten idle minutes, gives back what typing read or built: `release_caches` frees the engines'
 /// rebuildable caches, and the mapped views go back to the standby cache.
 pub(crate) fn start_idle_trim(release_caches: impl Fn() + Send + 'static) {

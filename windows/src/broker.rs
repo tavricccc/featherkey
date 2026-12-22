@@ -565,9 +565,8 @@ fn serve_inner(data: &Path, decode: bool) -> io::Result<()> {
     }
     let _warm = warm; // Keep resources resident even with no input clients.
     crate::memory::trim_mapped_views();
-    let sessions: session::Sessions = Default::default();
-    let idle_sessions = sessions.clone();
-    crate::memory::start_idle_trim(move || session::release_caches(&idle_sessions));
+    let sessions = session::Sessions::default();
+    session::start_idle_trim(&sessions);
     exit_when_superseded(data);
     crate::word_helper::start_resident(data);
     unsafe { windows::Win32::System::Threading::SetEvent(warmed) }.map_err(|e| io::Error::other(e.to_string()))?;

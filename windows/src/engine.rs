@@ -859,11 +859,6 @@ impl Engine {
             |c| c.pending,
         )
     }
-    /// Frees working memory and caches the next key rebuilds; composition, candidates and pending work stay.
-    pub fn release_caches(&mut self) {
-        // SAFETY: `handle` is null or this engine's live handle, used only through `&mut self`; the call accepts null.
-        unsafe { shanjie_engine_trim_memory(self.handle) };
-    }
     pub fn reset(&mut self, discard: bool) -> Option<Snapshot> {
         // Commit confirms pending Windows selection learning; discard only drops it.
         self.perform(crate::broker::Op::Reset(discard))
