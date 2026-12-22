@@ -20,7 +20,7 @@ Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux
 | `ui/` | WinUI 3 設定程式（C#／XAML）、初始設定、模型下載與更新／安裝畫面；資料保存與安裝變更透過原生介面執行 |
 | `tests/support/` | C++ 測試 adapter，不進安裝包 |
 
-Rust DLL 使用靜態 CRT，x64 與 x86 各一份（x86 供 32 位元 App 載入）。前端通常透過 Named Pipe 連到同一個 x64 常駐核心 `ShanjieCore`。各 TSF 工作階段各有引擎，共用可重用的詞庫、模型及索引；`SHANJIE_CORE_LOCAL` 則把引擎留在宿主程序。核心忙碌或斷線時，前端依請求序號確認結果，只重建已確認的未提交組字。每個工作階段各配一條專用 `Shanjie rerank` 背景執行緒，維持 `THREAD_PRIORITY_NORMAL` 並保持程序 `NORMAL_PRIORITY_CLASS` 與其餘執行緒優先序不變；背景語意校正的結果仍靠有序號的請求套用，一般 Enter 沿用已顯示的選字提交。左右鍵、Home 或 End 移動組字游標時作廢待套用的校正，增刪文字觸發新解碼時可再校正。選用的 `rerank-timing` Cargo feature 預設關閉，僅於隔離實驗輸出純數值時間線事件。
+Rust DLL 使用靜態 CRT，x64 與 x86 各一份（x86 供 32 位元 App 載入）。前端通常透過 Named Pipe 連到同一個 x64 常駐核心 `ShanjieCore`。各 TSF 工作階段各有引擎，共用可重用的詞庫、模型及索引；`SHANJIE_CORE_LOCAL` 則把引擎留在宿主程序。核心忙碌或斷線時，前端依請求序號確認結果，只重建已確認的未提交組字。每個工作階段各配一條專用 `Shanjie rerank` 背景執行緒，維持 `THREAD_PRIORITY_NORMAL` 並保持程序 `NORMAL_PRIORITY_CLASS` 與其餘執行緒優先序不變；背景語意校正的結果仍靠有序號的請求套用，一般 Enter 沿用已顯示的選字提交。左右鍵、Home 或 End 移動組字游標時作廢待套用的校正，增刪文字觸發新解碼時可再校正。連續十分鐘沒有輸入時，核心釋放各工作階段可重建的快取並把映射頁還給系統，下一鍵再補回。選用的 `rerank-timing` Cargo feature 預設關閉，僅於隔離實驗輸出純數值時間線事件。
 
 安裝驗證完成後，安裝程式發布機器端的 `tip-version.txt`。已啟用的 TSF 轉接器留在原 App 的執行緒，等組字、候選、按鍵及編輯工作完成且新版常駐核心已就緒，再從同架構的版本目錄啟用新版，還原中英和全半形。切換失敗時恢復舊實例。切換後仍保留舊 DLL 映射以供尚未釋放的 TSF 物件使用。新版核心還沒就緒、暫時載入失敗或切換失敗時，轉接器從 2 秒起加倍間隔重試，最長 2 分鐘。缺少交接介面的版本不重試。首次從不支援交接的版本升級時，舊核心沒有閒置退出機制，可能保留至登出。更新會啟動新版核心，舊版核心繼續服務尚未切換的實例；已發布其他版本、沒有連線，且閒置超過可恢復工作階段的 5 分鐘後自行結束。更新後只重啟仍載入不支援交接 DLL 的殼層程式（SearchHost、StartMenuExperienceHost、TextInputHost、ShellExperienceHost）。
 
