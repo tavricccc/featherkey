@@ -4,7 +4,8 @@
 //! SHA-256), so right after a load all of them sit in the core's working set although decoding reads
 //! a small part. Dropping the mapped pages after a load leaves them in the system's standby cache;
 //! the pages decoding needs come back on their next read (a soft fault while they are cached).
-//! Private memory is never trimmed, so nothing is written to the page file.
+//! Private memory is never trimmed from the working set, so nothing is written to the page file; what can be
+//! rebuilt is freed instead.
 use std::ffi::c_void;
 use windows::Win32::System::Memory::{VirtualQuery, VirtualUnlock, MEMORY_BASIC_INFORMATION, MEM_COMMIT, MEM_MAPPED};
 
@@ -55,18 +56,24 @@ pub(crate) fn touch() {
     LAST_REQUEST.store(now(), std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Trims the mapped views once after every ten idle minutes, so pages read while typing go back to the standby cache
-/// while nobody types.
-pub(crate) fn start_idle_trim() {
+/// Once after every ten idle minutes, gives back what typing read or built: `release_caches` frees the engines'
+/// rebuildable caches, and the mapped views go back to the standby cache.
+pub(crate) fn start_idle_trim(release_caches: impl Fn() + Send + 'static) {
     touch();
-    let _ = std::thread::Builder::new().name("Featherkey idle trim".into()).spawn(|| {
+    let _ = std::thread::Builder::new().name("Featherkey idle trim".into()).spawn(move || {
         let mut trimmed_after = None;
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
             let last = LAST_REQUEST.load(std::sync::atomic::Ordering::Relaxed);
-            if now().saturating_sub(last) >= IDLE_TRIM.as_secs() && trimmed_after != Some(last) {
+            let left = IDLE_TRIM.saturating_sub(idle());
+            if trimmed_after == Some(last) {
+                // Nobody typed since: the next trim is at least ten minutes away.
+                std::thread::sleep(IDLE_TRIM);
+            } else if left.is_zero() {
+                release_caches();
                 trim_mapped_views();
                 trimmed_after = Some(last);
+            } else {
+                std::thread::sleep(left);
             }
         }
     });

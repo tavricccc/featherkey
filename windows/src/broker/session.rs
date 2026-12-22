@@ -74,6 +74,15 @@ impl Drop for Connection {
         CONNECTIONS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
+/// Frees what the sessions' engines can rebuild. A session answering a request right now is skipped: it is not idle.
+pub(super) fn release_caches(sessions: &Sessions) {
+    let states: Vec<_> = sessions.lock().unwrap().values().cloned().collect();
+    for state in states {
+        if let Ok(mut state) = state.try_lock() {
+            state.engine.release_caches();
+        }
+    }
+}
 const MAX_SESSIONS: usize = 256;
 /// The session `id`, built when there is none. Building can load the resources for seconds, so it runs outside the
 /// lock: other clients keep opening and resuming. If a retry of the same client got there first, its session stands.
