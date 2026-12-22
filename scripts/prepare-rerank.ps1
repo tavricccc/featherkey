@@ -10,6 +10,8 @@ $source = [IO.File]::ReadAllText($file).Replace("`r`n", "`n")
 $edits = @(
     @("use std::path::Path;`n`nconst MAGIC:", "use std::path::Path;`n`nmod rerank_tree;`n`nconst MAGIC:"),
     @("    pred: Option<PredCache>,`n}", "    pred: Option<PredCache>,`n    /// The rows the last rerank calls computed; in the rerank jobs' scratch only.`n    tree: Option<rerank_tree::RerankTree>,`n}"),
+    # The kept rows leave few to compute: the scratch grows to what a call needs instead of committing its largest size (about 40 MB) up front.
+    @("            Self::with_heap_capacity(cap)`n        }`n    }`n`n    fn grow_to(&mut self, need: usize) {`n        match &mut self.storage {`n            #[cfg(unix)]`n            ScratchStorage::Anon", "            let _ = cap;`n            Self::with_heap_capacity(None)`n        }`n    }`n`n    fn grow_to(&mut self, need: usize) {`n        match &mut self.storage {`n            #[cfg(unix)]`n            ScratchStorage::Anon"),
     @("            pred: None,`n", "            pred: None,`n            tree: None,`n"),
     @("fn sync_pred(g: &mut Option<Scratch>, now: u64) {`n", "fn sync_pred(g: &mut Option<Scratch>, now: u64) {`n    if let Some(t) = g.as_mut().and_then(|s| s.tree.as_mut()) {`n        t.sync(now);`n    }`n"),
     @("    held();`n    drop(g);`n", "    if let Some(t) = g.as_mut().and_then(|s| s.tree.as_mut()) {`n        t.sync(epoch.load(std::sync::atomic::Ordering::SeqCst));`n    }`n    held();`n    drop(g);`n"),
