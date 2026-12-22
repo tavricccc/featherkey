@@ -62,6 +62,7 @@ Copy-Item (Join-Path $root 'platform/lexicon_windows.rs') (Join-Path $output 'sr
 $content += "`ninclude!(`"lexicon_windows.rs`");`n"
 Set-Content $lib $content -Encoding utf8NoBOM
 & "$PSScriptRoot/prepare-lm.ps1" -CorePath $output
+& "$PSScriptRoot/prepare-rerank.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-candidates.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-keys.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-smart-input.ps1" -CorePath $output

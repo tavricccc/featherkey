@@ -40,6 +40,7 @@ Windows 在準備出貨資料時，將 `data/packs/` 的「蟹堡王」與 143 �
 | `core/src/learn_store.rs` | 學習資料夾的 DACL 加上 `OICI`，並把資料夾與學習檔的擁有者固定為目前使用者。上游的資料夾只放學習檔，所以不帶繼承；Windows 的設定、詞庫與更新下載也在裡面，沒有繼承時，管理員權限建立的檔案會讓一般權限無法存取。仍只寫入物件本身，既有檔案與硬連結對端不受影響 | `prepare-learning-access.ps1` |
 | `core/src/digits.rs` | 混打專用的欄位正規化查詢 `Legal::tail_units_mixed` 與 `Scorer::decide_mixed`（混打關閉時與上游一致） | `prepare-smart-input.ps1` |
 | `core/src/ffi.rs` | 追加 Windows 專用的輸入選項、標點、讀音、聯想與混打 ABI（`shanjie_windows_*`），不改上游既有簽名 | `platform/*_windows_ffi.rs`、`windows/src/engine.rs` |
+| `core/src/tinylm.rs` | 語意校正保留最近幾次算過的字（字首樹），多打一個字只算新的字；分數與上游逐位元相同。前文清除或釋放記憶體時一併清掉。工作區改為用多少長多少，不預留最大值 | `prepare-rerank.ps1`、`platform/rerank_tree_windows.rs` |
 | `core/Cargo.toml` | 加入資料映像建置工具 `map-lexicon`、`map-predidx`、`map-english` | `prepare-lm.ps1`、`platform/map_*.rs` |
 | `core/src/mmap.rs` | 開檔時允許刪除共用，更新與替換檔案不必等核心結束 | `prepare-lm.ps1` |
 
