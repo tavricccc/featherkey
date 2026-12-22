@@ -60,6 +60,7 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `engine.chat_apps` | 自動時算聊天的程式；未設定用內建清單 | 未設定；保留 |
 | `engine.acg_pack`／`engine.it_pack`／`engine.quote_pack` | 動漫遊戲／資訊 AI／經典台詞詞包。動漫與遊戲詞說明顯示套件內 `acg.json` 的資料更新日期。[BopoMola #183](https://github.com/Nanako0129/BopoMola/pull/183) | 全 1；保留 |
 | `engine.medical_pack`／`engine.legal_pack` | 醫學與藥品詞包（17,294 詞）、法律與法規詞包（669 詞），連同詞包加權與保護表 | 1、1／1、1；保留 |
+| `engine.astro_pack`／`engine.acgmeme_pack` | 命理與占星詞包（2,016 詞，連同詞包加權與保護表）、動畫迷因台詞詞包（110 句） | 1、1／1、1；保留 |
 | `engine.rerank`／`engine.rerank_level` | 語意校正與等級 | 1、standard；保留 |
 | `engine.fuzzy_en_eng`、`fuzzy_zh_z`、`fuzzy_ch_c`、`fuzzy_sh_s`、`fuzzy_adjacent` | 模糊音與鄰鍵打錯 | 全 0；保留 |
 | `engine.prediction` | 未完成讀音的即時預測 | 0／1 |
@@ -114,14 +115,15 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 
 上游範本（S 欄）照善解輸入法的預設，只有下面幾項不同。和善解不同的新決定記在這裡。
 
-| 項目 | 輕羽注音 | 善解輸入法 v1.1.0 |
+| 項目 | 輕羽注音 | 善解輸入法 v1.3.1 |
 | --- | --- | --- |
-| 經典台詞（`engine.quote_pack`）、醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`） | 開。詞包一律預設開啟，上游之後新增的也是；schema 13 以前的設定檔升級時開啟一次，之後手動關閉會保留 | 關 |
+| 經典台詞（`engine.quote_pack`）、醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`）、命理與占星詞（`engine.astro_pack`）、動畫迷因台詞（`engine.acgmeme_pack`） | 開。詞包一律預設開啟，上游之後新增的也是；schema 13 以前的設定檔升級時開啟一次，之後手動關閉會保留 | 關 |
 | 中英混打（`input.mixed_input`／`input.upstream_english`） | 新設定檔預設「原鍵混打」（`1`、`0`），既有設定檔保留原本的混打模式 | 上游英文（自動判斷） |
+| 資料讀取模式 | 速度優先（整檔映射）。Windows 實測每鍵 CPU 時間與 p95 延遲約為記憶體優先的一半，私有記憶體也較少；沒有設定可調 | 記憶體優先（分塊讀取） |
 | 反白加詞（`add_word`） | 開 | 沒有這項功能 |
 | 玻璃濃度（`glass_tint`） | 42，有最低濃度 | 沒有這個設定 |
 | 標點保留未完成讀音 | 新設定檔關；舊版升級的設定檔開 | 關 |
-| 輸出模式（`input.zhuyin_only`／`input.simplified_output`） | 「中英文 → 文字輸出」的輸出模式三選一。簡體中文輸出用 OpenCC `tw2s` 轉換交給 App 的漢字（含內碼輸入的字），組字、候選與學習使用繁體 | 沒有簡體中文輸出 |
+| 輸出模式（`input.zhuyin_only`／`input.simplified_output`） | 「中英文 → 文字輸出」的輸出模式三選一。簡體中文輸出用 OpenCC `tw2s` 轉換交給 App 的漢字（含內碼輸入的字），組字、候選與學習使用繁體 | 有簡體中文輸出，做法不同；沒有純注音輸出 |
 | 字根查詢 | 「選字 → 字根提示」。送出後反查和組字時查字皆預設關，共用倉頡／速成碼表，預設倉頡。可點選結果，或按 ↑ 進字根列。組字內的 → 先移動游標，到末尾後可再按 → 開始選字根，從第一個結果按 ← 可回到原組字。Tab 進入預測詞，↓ 開一般候選；收合後可再按 ↑ 進字根列。只有兩個以上的字根才查字。字根結果保留在組字中，可繼續輸入或按 Enter 送出。反查在游標旁短暫顯示 | 沒有這些設定 |
 | 網址與英文寫法 | 混打辨識為英文的 http、https、ftp、ftps、ws、wss、file 保留輸入大小寫，自訂寫法仍優先。接著輸入的冒號與 `://` 後連續的網址字元使用半形 | 套用英文正式寫法與標點設定 |
 | 多字英文專名 | 連著打的產品名補上空格，例如 `claudecode` 寫成 `Claude Code`。名單在 `platform/smart_input/multiword-names.txt`，上游的正式寫法表查不到才用，不自動拆字。大小寫條件與開關沿用英文正式拼寫。英數狀態不改寫 | 正式寫法表只收單字 |

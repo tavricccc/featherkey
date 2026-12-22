@@ -119,18 +119,18 @@ impl Engine {
                 let reading = &self.syls[start..end];
                 let lexicon = self.lex.entries_with(reading, self.colloq_on());
                 // Upstream new-word learning covers readings without a strong dictionary word.
-                if lexicon.iter().all(|&(_, score)| score <= NEWWORD_SHADOW) { continue; }
+                if lexicon.iter().all(|(_, score)| *score <= NEWWORD_SHADOW) { continue; }
                 // A single re-pick can correct a dictionary word such as 原件 → 原鍵; a run whose characters were all picked counts too.
                 let previous = original[start..end].iter().copied().collect::<Option<String>>();
                 let explicit = picked[start..end].iter().all(|&p| p)
                     && (start == 0 || !picked[start - 1])
                     && (end == picked.len() || !picked[end]);
-                if !explicit && !lexicon.iter().any(|&(w, _)| Some(w) == previous.as_deref())
+                if !explicit && !previous.as_deref().is_some_and(|shown| lexicon.iter().any(|(w, _)| *w == shown))
                     && !previous.as_deref().is_some_and(|w| self.windows_confirmed.has(reading, w))
                 {
                     continue;
                 }
-                if lexicon.iter().any(|&(w, _)| w == word) || self.windows_confirmed.has(reading, &word) {
+                if lexicon.iter().any(|(w, _)| *w == word) || self.windows_confirmed.has(reading, &word) {
                     if self.windows_confirmed.has_choice(reading) {
                         switched |= self.windows_confirmed.prefer(&reading.to_vec(), &word, today);
                     }
@@ -238,13 +238,13 @@ impl Engine {
             row.retain(|item| item.word != word);
             row.insert(0, Pred {
                 word: word.to_string(), reading: reading.to_vec(), start: query.start,
-                key: query.key.clone(), weight,
+                key: query.key.clone(), weight, from_next: false,
             });
             for (i, alternate) in self.windows_confirmed.candidates(reading).filter(|&w| w != word).take(PREDICT_MAX - 1).enumerate() {
                 row.retain(|item| item.word != alternate);
                 row.insert(i + 1, Pred {
                     word: alternate.to_string(), reading: reading.to_vec(), start: query.start,
-                    key: query.key.clone(), weight: 0.0,
+                    key: query.key.clone(), weight: 0.0, from_next: false,
                 });
             }
         }
@@ -280,14 +280,14 @@ impl Engine {
         Ok(())
     }
 
-    fn apply_pred(&mut self, p: Pred) -> Result<Output, EngineError> {
+    fn apply_pred(&mut self, p: Pred, chain: bool) -> Result<Output, EngineError> {
         if self.restore_windows_selection() { self.refresh()?; }
         if self.mixed_input && !self.mixed_latin {
             // A prediction pick consumes the unfinished phonetic suffix and its raw keys.
             self.mixed_raw.clear();
             self.mixed_shifted_end = 0;
         }
-        let out = self.apply_pred_without_selection_learning(p)?;
+        let out = self.apply_pred_without_selection_learning(p, chain)?;
         self.preview_windows_selection();
         Ok(out)
     }

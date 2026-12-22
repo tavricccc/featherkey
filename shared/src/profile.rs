@@ -13,11 +13,11 @@ pub const FUZZY_KEYS: [&str; 6] = ["fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "
 /// replaces the list.
 pub const CHAT_APPS: &str = "discord.exe;line.exe;slack.exe;telegram.exe;whatsapp.exe;whatsapp.root.exe;messenger.exe";
 /// Settings that change how the core is built: a change to any of them opens a new engine.
-pub const REBUILD: [(&str, &str); 33] = [
+pub const REBUILD: [(&str, &str); 35] = [
     ("engine", "ranking"), ("engine", "chat_apps"),
     ("engine", "model_id"), ("engine", "model_revision"),
     ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"),
-    ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"),
+    ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"), ("engine", "astro_pack"), ("engine", "acgmeme_pack"),
     ("engine", "rerank"), ("engine", "rerank_level"),
     ("engine", FUZZY_KEYS[0]), ("engine", FUZZY_KEYS[1]), ("engine", FUZZY_KEYS[2]),
     ("engine", FUZZY_KEYS[3]), ("engine", FUZZY_KEYS[4]), ("engine", FUZZY_KEYS[5]),
@@ -341,7 +341,7 @@ mod tests {
     }
     #[test]
     fn word_packs_are_on_by_default_and_switched_on_once() {
-        const PACKS: [&str; 7] = ["acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack"];
+        const PACKS: [&str; 9] = ["acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack", "astro_pack", "acgmeme_pack"];
         let all = crate::protocol::Config::default().packs();
         for (windows, interaction) in [(true, "windows"), (false, "shanjie")] {
             assert!(PACKS.iter().all(|key| template(windows).flag("engine", key, false)), "{interaction} template");

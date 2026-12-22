@@ -14,8 +14,11 @@ Replace-LearningContract '            learner: Learner::default(),' "           
 Replace-LearningContract 'struct Fixed {' "#[derive(Clone)]`nstruct Fixed {`n    picked: bool,"
 if ([regex]::Matches($content, [regex]::Escape('Fixed { start')).Count -ne 4) { throw 'Upstream Fixed constructors changed.' }
 $content = $content.Replace('Fixed { start', 'Fixed { picked: false, start')
+$multilineFixed = "self.fixed.push(Fixed {`n                start:"
+if ([regex]::Matches($content, [regex]::Escape($multilineFixed)).Count -ne 2) { throw 'Upstream multiline Fixed constructors changed.' }
+$content = $content.Replace($multilineFixed, "self.fixed.push(Fixed {`n                picked: false,`n                start:")
 Replace-LearningContract '    fn choose(&mut self, idx: usize) -> Result<(), EngineError> {' '    fn choose_without_selection_learning(&mut self, idx: usize) -> Result<(), EngineError> {'
-Replace-LearningContract '    fn apply_pred(&mut self, mut p: Pred) -> Result<Output, EngineError> {' '    fn apply_pred_without_selection_learning(&mut self, mut p: Pred) -> Result<Output, EngineError> {'
+Replace-LearningContract '    fn apply_pred(&mut self, mut p: Pred, chain: bool) -> Result<Output, EngineError> {' '    fn apply_pred_without_selection_learning(&mut self, mut p: Pred, chain: bool) -> Result<Output, EngineError> {'
 Replace-LearningContract '    fn learn_commit(&mut self, display: &str) {' '    fn learn_commit_original(&mut self, display: &str) {'
 Replace-LearningContract '    fn persist(&mut self, touched: &[Record]) {' "    fn persist(&mut self, touched: &[Record]) {`n        if self.learner.windows_preview_active() { return; }"
 Replace-LearningContract '    pub fn key(&mut self, key: Key) -> Result<Output, EngineError> {' "    pub fn key(&mut self, key: Key) -> Result<Output, EngineError> {`n        if self.restore_windows_selection() { self.refresh()?; }"
@@ -32,10 +35,11 @@ Replace-LearningContract '        self.store = Some(store);' "        self.store
 Replace-LearningContract '        self.learner.clear();' "        self.learner.clear();`n        let confirmed = self.windows_confirmed.clear();"
 Replace-LearningContract '        store.clear()?;' "        store.clear()?;`n        confirmed?;"
 Replace-LearningContract "            f.pre = None;`n            f.displaced_new.clear();" "            f.picked = false;`n            f.pre = None;`n            f.displaced_new.clear();"
-Replace-LearningContract "                f.pre = None;`n            }`n        }`n        self.learner.forget(reading, word);" "                f.picked = false;`n                f.pre = None;`n            }`n        }`n        self.learner.forget(reading, word);`n        self.windows_confirmed.forget(reading, word);"
-Replace-LearningContract '        let pre = self.learning.then(String::new);' @'
+Replace-LearningContract "                f.pre = None;`n            }`n            // docs/spec/learning.md §9.1" "                f.picked = false;`n                f.pre = None;`n            }`n            // docs/spec/learning.md §9.1"
+Replace-LearningContract '        self.learner.forget(reading, word);' "        self.learner.forget(reading, word);`n        self.windows_confirmed.forget(reading, word);"
+Replace-LearningContract '        let pre = (self.learning && !suppress_multi).then(String::new);' @'
         // A confirmed word picked from the row is counted by its own store, not taught as a new word.
-        let pre = (self.learning && !(self.windows_confirmed.has(&reading, &word) && !self.in_lexicon(&reading, &word))).then(String::new);
+        let pre = (self.learning && !suppress_multi && !(self.windows_confirmed.has(&reading, &word) && !self.in_lexicon(&reading, &word))).then(String::new);
 '@.TrimEnd()
 Replace-LearningContract '        let (m, end) = (reading.len(), self.cursor);' @'
         let (m, end) = (reading.len(), self.cursor);
@@ -98,7 +102,8 @@ Replace-LearningContract "        }`n        self.variant_move_for(&mut list, &m
         self.promote_learned_characters(self.cand_span(anchor_start, 1).0, first + kept, &mut list);
         // Fuzzy input
 '@.TrimEnd()
-Replace-LearningContract '        all.truncate(PREDICT_MAX);' "        self.prefer_learned_prediction(&r.plan, &mut all, today);`n        all.truncate(PREDICT_MAX);"
+# The row after a picked prediction already leads with learned next words; the word just picked must not return to it.
+Replace-LearningContract "                order_pred_by_model(&mut row, m);`n            }`n            row" "                order_pred_by_model(&mut row, m);`n            }`n            self.prefer_learned_prediction(&r.plan, &mut row, today);`n            row.truncate(PREDICT_MAX);`n            row"
 $content += "`n" + (Get-Content "$root/platform/selection_learning_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/confirmed_words_windows.rs" -Raw)
 Set-Content $file $content -Encoding utf8NoBOM

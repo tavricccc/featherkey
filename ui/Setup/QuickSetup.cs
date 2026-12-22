@@ -49,7 +49,7 @@ internal sealed partial class QuickSetupDraft
     /// Carried into a template: what a template never decides and what would hurt to lose — the chosen language
     /// model, the word packs, the chat-app list and the personal dictionary file. A subset of `PERSONAL` in shared/src/profile.rs.
     internal static readonly (string Section, string Key)[] Carried = [
-        ("engine", "model_id"), ("engine", "model_revision"), ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"), ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"),
+        ("engine", "model_id"), ("engine", "model_revision"), ("engine", "acg_pack"), ("engine", "it_pack"), ("engine", "beauty_pack"), ("engine", "meme_pack"), ("engine", "quote_pack"), ("engine", "medical_pack"), ("engine", "legal_pack"), ("engine", "astro_pack"), ("engine", "acgmeme_pack"),
         ("engine", "chat_apps"), ("input", "dictionary"), ("input", "english_writings"), ("input", "raw_preedit")];
     internal static string BackupPath => ProfileStore.Path + ".before-quick-setup.bak";
     readonly string baseline;

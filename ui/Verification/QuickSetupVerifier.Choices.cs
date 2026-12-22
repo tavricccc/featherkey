@@ -27,7 +27,7 @@ internal static partial class QuickSetupVerifier
         draft.Fuzzy = FuzzyChoice.Both; draft.PackUse = PackChoice.None; draft.Output = OutputChoice.Simplified; draft.MarksFull = false;
         var d = draft.Current;
         Check(new[] { "fuzzy_en_eng", "fuzzy_zh_z", "fuzzy_ch_c", "fuzzy_sh_s", "fuzzy_adjacent" }.All(k => d.Flag("engine", k, false)) && !d.Flag("engine", "fuzzy_one_sym", false), "all sounds should set the four pairs and nothing else");
-        Check(new[] { "acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack" }.All(k => !d.Flag("engine", k, true)), "closing the packs missed one");
+        Check(new[] { "acg_pack", "it_pack", "beauty_pack", "meme_pack", "quote_pack", "medical_pack", "legal_pack", "astro_pack", "acgmeme_pack" }.All(k => !d.Flag("engine", k, true)), "closing the packs missed one");
         Check(!d.Flag("input", "zhuyin_only", true) && d.Flag("input", "simplified_output", false), "simplified output should replace Zhuyin only");
         Check(!d.Flag("punctuation", "windows_custom_punct", true) && d.Number("punctuation", "windows_full_punct_mask", 0) == 4, "half-width marks lost the ticked keys");
         draft.Fuzzy = FuzzyChoice.Own; draft.PackUse = PackChoice.Own; draft.Output = OutputChoice.Zhuyin; draft.MarksFull = true;

@@ -84,6 +84,12 @@ pub struct Config {
     /// The law and regulation pack; upstream ships it off.
     #[serde(default)]
     pub legal: bool,
+    /// The astrology and divination pack; upstream ships it off.
+    #[serde(default)]
+    pub astro: bool,
+    /// The anime meme quote pack; upstream ships it off.
+    #[serde(default)]
+    pub acgmeme: bool,
     /// File of the user's own English writings in the profile folder; empty: none.
     #[serde(default)]
     pub english_writings: String,
@@ -97,6 +103,8 @@ pub const PACK_MEME: u32 = 8;
 pub const PACK_BEAUTY: u32 = 16;
 pub const PACK_MEDICAL: u32 = 32;
 pub const PACK_LEGAL: u32 = 64;
+pub const PACK_ASTRO: u32 = 128;
+pub const PACK_ACGMEME: u32 = 256;
 impl Default for Config {
     /// The built-in model with upstream's defaults, Standard layout, chat profile.
     fn default() -> Self {
@@ -119,13 +127,15 @@ impl Default for Config {
             quotes: true,
             medical: true,
             legal: true,
+            astro: true,
+            acgmeme: true,
             english_writings: String::new(),
         }
     }
 }
 impl Config {
     pub fn packs(&self) -> u32 {
-        (if self.acg { PACK_ACG } else { 0 }) | (if self.quotes { PACK_QUOTES } else { 0 }) | (if self.it { PACK_IT } else { 0 }) | (if self.meme { PACK_MEME } else { 0 }) | (if self.beauty { PACK_BEAUTY } else { 0 }) | (if self.medical { PACK_MEDICAL } else { 0 }) | (if self.legal { PACK_LEGAL } else { 0 })
+        (if self.acg { PACK_ACG } else { 0 }) | (if self.quotes { PACK_QUOTES } else { 0 }) | (if self.it { PACK_IT } else { 0 }) | (if self.meme { PACK_MEME } else { 0 }) | (if self.beauty { PACK_BEAUTY } else { 0 }) | (if self.medical { PACK_MEDICAL } else { 0 }) | (if self.legal { PACK_LEGAL } else { 0 }) | (if self.astro { PACK_ASTRO } else { 0 }) | (if self.acgmeme { PACK_ACGMEME } else { 0 })
     }
     /// The engine settings of a profile.
     pub fn from_profile(p: &crate::profile::Document) -> Self {
@@ -148,6 +158,8 @@ impl Config {
             quotes: p.flag("engine", "quote_pack", true),
             medical: p.flag("engine", "medical_pack", true),
             legal: p.flag("engine", "legal_pack", true),
+            astro: p.flag("engine", "astro_pack", true),
+            acgmeme: p.flag("engine", "acgmeme_pack", true),
             english_writings: p.get("input", "english_writings", "").to_owned(),
         }
     }

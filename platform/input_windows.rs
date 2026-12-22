@@ -137,12 +137,13 @@ impl Engine {
             let protect = std::fs::read_to_string(data.join(RERANK_PROTECT_FILE)).map_err(|_| EngineError::LoadFailed)?;
             Arc::new(lex.with_protected(&protect).map_err(|_| EngineError::LoadFailed)?)
         } else {
-            load_lexicon_over(shared_core, data, (packs != 0).then_some((pack_dir.as_path(), packs)), None, true)
+            load_lexicon_over(shared_core, data, (packs != 0).then_some((pack_dir.as_path(), packs)), None, true, WINDOWS_ASSET_MODE)
                 .map_err(|_| EngineError::LoadFailed)?.0
         };
         let demote = std::fs::read_to_string(data.join("demote.tsv")).map_err(|_| EngineError::LoadFailed)?;
         if !Demote::parse(&demote).is_some_and(|d| d.check(&lex)) { return Err(EngineError::LoadFailed); }
         let mut engine = Engine::with_lexicon(lex, layout);
+        engine.asset_mode = WINDOWS_ASSET_MODE;
         engine.data_dir = Some(data.to_path_buf());
         engine.windows_personal_lexicon = personal.is_some();
         (engine.word_boost_file, engine.word_boost) = load_word_boosts(
@@ -160,7 +161,7 @@ impl Engine {
             engine.auto_table = auto_table;
         } else {
             engine.digit_table = windows_digit_table(data);
-            engine.auto_table = std::fs::read_to_string(data.join("english.tsv")).ok().and_then(|t| AutoTable::parse(&t)).map(Arc::new);
+            engine.auto_table = load_auto_table_mode(data, WINDOWS_ASSET_MODE)?;
             if let Ok(text) = std::fs::read_to_string(data.join("mixed-words.tsv")) { engine.set_mixed_words(&text); }
             match std::fs::read_to_string(data.join("english-next.tsv")) {
                 Ok(text) => engine.en_table = Some(Arc::new(EnglishTable::parse(&text).map_err(|_| EngineError::LoadFailed)?)),
@@ -317,7 +318,7 @@ impl Engine {
             }
             if let Some(entry) = HALF_PUNCT_SHIFT.iter().find(|entry| entry.keycap == key) {
                 let full = if self.punct_layout == 1 { entry.full1 } else { entry.full0 };
-                if entry.ascii == ch || full == ch {
+                if entry.ascii == ch || full.chars().eq([ch]) {
                     return Some(key);
                 }
             }
@@ -464,7 +465,7 @@ mod windows_privacy_tests {
         e.set_left_context("隔離前文隔離前文");
         for ch in "su3".chars() { e.key(Key::ch(ch,0)).unwrap(); }
         assert!(!e.left.is_empty() && e.recur.len()>0);
-        e.open_candidates_with_anchor(vec![Pred{word:"妳".into(),reading:vec!["ㄋㄧˇ".into()],start:0,key:"前文".into(),weight:1.0}], None, None);
+        e.open_candidates_with_anchor(vec![Pred{word:"妳".into(),reading:vec!["ㄋㄧˇ".into()],start:0,key:"前文".into(),weight:1.0,from_next:false}], None, None);
         assert!(!e.cands.as_ref().unwrap().rows.is_empty());
         let shown=e.display.clone();
         e.windows_pause_learning();
@@ -505,7 +506,7 @@ mod personal_lexicon_tests {
                 for (r,w) in [("ㄨㄛˇ","我"),("ㄏㄠˇ","好"),("ㄧ","一"),("ㄌㄧˇ","李"),("ㄇㄧˇ-ㄎㄚ","米卡"),("ㄉㄧㄢˋ-ㄋㄠˇ","電腦"),("ㄋㄧˇ-ㄏㄠˇ","你好"),("ㄓㄨˋ","著")] {
                     let key: Vec<_> = r.split('-').map(str::to_owned).collect();
                     let entries: Vec<_> = e.lex.entries(&key).into_iter().filter(|item| item.0==w).collect();
-                    assert_eq!(entries,[(w,-1.0)],"packs={packs} reading={r}");
+                    assert_eq!(entries,[(w.into(),-1.0)],"packs={packs} reading={r}");
                 }
                 assert!(e.lex.manual().iter().any(|(w,r)| w==['好'] && r==["ㄏㄠˇ"]));
                 assert!(e.lex.manual().iter().any(|(w,r)| w==['著'] && r==["ㄓㄜ˙"]));

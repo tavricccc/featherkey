@@ -217,6 +217,8 @@
                             <controls:SettingToggle x:Name="MemePackToggle" Label="迷因與直播用語" Description="139 個迷因、網路及直播用語；變更會重新載入核心。" IsOn="{x:Bind Vm.MemePack, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="醫學與藥品詞" Description="17,294 個醫學、藥品與醫療院所相關詞；變更會重新載入核心。" IsOn="{x:Bind Vm.MedicalPack, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="法律與法規詞" Description="669 個法律、法規與常見法律用語；變更會重新載入核心。" IsOn="{x:Bind Vm.LegalPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="命理與占星詞" Description="2,016 個命理、易經、風水、占星與塔羅相關詞；變更會重新載入核心。" IsOn="{x:Bind Vm.AstroPack, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="動畫迷因台詞" Description="110 句常見的動畫迷因短句；變更會重新載入核心。" IsOn="{x:Bind Vm.AcgmemePack, Mode=TwoWay}"/>
                         </controls:SettingCard>
                         <TextBlock Text="選字學習" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>

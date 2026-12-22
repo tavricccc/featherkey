@@ -85,7 +85,7 @@ foreach ($limit in @(
     $content = $content.Replace($limit[0],$limit[1])
 }
 Replace-SmartContract '        self.syls.insert(c, reading);' "        self.typed_literals = std::mem::take(&mut self.typed_literals).into_iter().map(|(i,text)| (if i >= c { i+1 } else { i },text)).collect();`n        self.syls.insert(c, reading);"
-Replace-SmartContract '        self.syls.remove(i);' "        self.typed_literals = std::mem::take(&mut self.typed_literals).into_iter().filter(|(index,_)| *index != i).map(|(index,text)| (if index > i { index-1 } else { index },text)).collect();`n        self.syls.remove(i);"
+Replace-SmartContract '        self.syls.drain(start..end);' "        self.typed_literals = std::mem::take(&mut self.typed_literals).into_iter().filter(|(index,_)| *index < start || *index >= end).map(|(index,text)| (if index >= end { index - (end-start) } else { index },text)).collect();`n        self.syls.drain(start..end);"
 Replace-SmartContract '        self.syls.splice(start..end, reading);' "        self.typed_literals = std::mem::take(&mut self.typed_literals).into_iter().filter(|(i,_)| *i < start || *i >= end).map(|(i,text)| (if i >= end { i - (end-start) + m } else { i },text)).collect();`n        self.syls.splice(start..end, reading);"
 Replace-SmartContract '    fn choose(&mut self, idx: usize) -> Result<(), EngineError> {' "    fn choose(&mut self, idx: usize) -> Result<(), EngineError> {`n        if self.choose_windows_literal(idx)? { return Ok(()); }"
 Replace-SmartContract '    fn forget_highlighted(&mut self) -> Result<(), EngineError> {' "    fn forget_highlighted(&mut self) -> Result<(), EngineError> {`n        if self.cands.as_ref().is_some_and(|c| c.literals.contains_key(&c.sel)) { return Ok(()); }"

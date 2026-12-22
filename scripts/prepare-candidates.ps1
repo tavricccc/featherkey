@@ -55,19 +55,21 @@ $windowsSymbol = @'
 '@
 Replace-Contract $oldWindowsSymbol $windowsSymbol
 $idleWindowsSymbol = @'
-                    return Ok(self.view(true, c.to_string()));
-                }
                 self.clear_left();
+                if self.fw() {
+                    return Ok(self.view(true, out_c.to_string()));
+                }
                 return self.passthrough(String::new());
             }
         } else {
 '@
 $idleWindowsSymbolCommit = @'
-                    return Ok(self.view(true, c.to_string()));
-                }
                 self.clear_left();
                 // App passthrough would type the key's ASCII value instead of this configured symbol.
-                return if c.is_ascii() { self.passthrough(String::new()) } else { Ok(self.view(true, c.to_string())) };
+                if self.fw() || !out_c.is_ascii() {
+                    return Ok(self.view(true, out_c.to_string()));
+                }
+                return self.passthrough(String::new());
             }
         } else {
 '@

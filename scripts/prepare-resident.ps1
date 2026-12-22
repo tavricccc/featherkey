@@ -9,7 +9,7 @@ foreach ($contract in @('pub fn new_with_personal(', 'pub fn load_lm(', 'pub fn 
 }
 $content = $content.Replace('pub fn new_with_personal(', 'fn new_with_personal_uncached(').Replace('pub fn load_lm(', 'fn load_lm_uncached(').Replace('pub fn load_tinylm(', 'fn load_tinylm_uncached(').Replace('pub fn load_colloquial(', 'fn load_colloquial_uncached(')
 $install = '    fn install_lm(&mut self, lm: Arc<Lm>, shared: Option<&Shared>) -> Result<(), EngineError> {'
-$attach = '            None => match load_capped_core(&self.lex.core_view(), dir, &lm, Some(&demote)) {'
+$attach = '            None => match load_capped_core_mode(&self.lex.core_view(), dir, &lm, Some(&demote), self.asset_mode) {'
 $dataDir = '    data_dir: Option<PathBuf>,'
 $dataDirInit = '            data_dir: None,'
 foreach ($contract in @($install,$attach,$dataDir,$dataDirInit)) {
@@ -25,6 +25,7 @@ $content = $content.Replace($install, @'
 '@.TrimEnd())
 $content = $content.Replace($attach, '            None => match self.windows_load_capped_core(dir, index_dir, &lm, Some(&demote)) {')
 $content += "`n" + (Get-Content "$root/platform/resident_predidx_windows.rs" -Raw)
+$content += "`n" + (Get-Content "$root/platform/resident_files_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_rerank_windows.rs" -Raw)
 Set-Content $engine $content -Encoding utf8NoBOM

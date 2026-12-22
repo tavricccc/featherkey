@@ -99,7 +99,7 @@ mod windows_pack_cache_tests {
                 assert!(Arc::ptr_eq(anchor.word_boost.as_ref().unwrap(), cached.word_boost.as_ref().unwrap()));
                 let expected_score = if personal.is_some() { -1.0 } else { -7.0 };
                 let entries = cached.lex.entries(&["ㄇㄠ".into(), "ㄆㄠ".into(), "ㄇㄠ".into()]);
-                assert_eq!(entries, [("貓泡貓", expected_score)]);
+                assert_eq!(entries, [("貓泡貓".into(), expected_score)]);
                 assert!(cached.lex.is_overlay_only("貓泡貓"));
                 cached.set_key_scheme(1).unwrap();
                 cached.set_prediction(false).unwrap();
@@ -624,7 +624,6 @@ mod windows_pack_cache_tests {
     }
 }
 
-type FileStamp = Vec<(std::path::PathBuf, u64, Option<std::time::SystemTime>)>;
 type UpgradedTables = (
     Option<Arc<DigitTable>>,
     Option<Option<Arc<MixedTable>>>,
@@ -698,82 +697,6 @@ fn model_matches_shared(path: &Path, lm: &Arc<Lm>) -> bool {
     }
     std::fs::read(path).is_ok_and(|bytes| crate::eval::sha256_hex(&bytes) == lm.sha256())
 }
-/// The main model with the files that load with it (`Lm::load` reads them beside it).
-fn model_stamp(path: &Path) -> Result<FileStamp, EngineError> {
-    let folder = path.parent().ok_or(EngineError::LoadFailed)?;
-    let mut paths = vec![path.to_owned()];
-    if folder.join("classes.sjc").exists() { paths.push(folder.join("classes.sjc")); }
-    for side in ["kn.sjkn", "trigram.sjt3", "trigram-chat.sjt3"].map(|name| folder.join(name)) {
-        if side.exists() {
-            paths.push(side);
-        }
-    }
-    stamp_files(paths)
-}
-fn stamp_files(paths: Vec<std::path::PathBuf>) -> Result<FileStamp, EngineError> {
-    paths
-        .into_iter()
-        .map(|p| {
-            let m = std::fs::metadata(&p).map_err(|_| EngineError::LoadFailed)?;
-            Ok((p, m.len(), m.modified().ok()))
-        })
-        .collect()
-}
-fn core_resource_stamp(data: &Path, personal: Option<&Path>) -> Result<FileStamp, EngineError> {
-    let mut paths: Vec<_> = [
-        "mcbpmf-data.txt",
-        "overlay-add.tsv",
-        "sandhi-add.tsv",
-        "names-add.tsv",
-        "demote.tsv",
-        "variant-order.tsv",
-        "rerank-protect.tsv",
-        "std-exempt.tsv",
-    ]
-    .iter()
-    .map(|name| data.join(name))
-    .collect();
-    if let Some(p) = personal {
-        paths.push(p.to_owned());
-    }
-    // Optional like the pack: present files are part of the key, a missing one is not an error.
-    for name in ["digits.tsv", "mixed-words.tsv", "english-next.tsv", "english.tsv", WORD_BOOST_FILE] {
-        let file = data.join(name);
-        if file.is_file() { paths.push(file); }
-    }
-    let mut stamp = stamp_files(paths)?;
-    let image = data.join(LEXICON_BIN_FILE);
-    match std::fs::symlink_metadata(&image) {
-        Ok(_) => {
-            // Identify real targets as well as the lookup paths. A development
-            // symlink can be retargeted while its former target is still mapped.
-            let mut targets = Vec::new();
-            for (i, name) in crate::lexbin::SOURCES.into_iter().enumerate() {
-                let p = data.join(name);
-                if i < crate::lexbin::REQUIRED_SOURCES || p.exists() {
-                    targets.push(p.canonicalize().map_err(|_| EngineError::LoadFailed)?);
-                }
-            }
-            targets.push(image.canonicalize().map_err(|_| EngineError::LoadFailed)?);
-            stamp.extend(stamp_files(targets)?);
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return Err(EngineError::LoadFailed),
-    }
-    Ok(stamp)
-}
-fn resource_stamp(data: &Path, packs: u32, mut stamp: FileStamp) -> Result<FileStamp, EngineError> {
-    let mut pack_paths = Vec::new();
-    // A missing pack file contributes nothing, so it is absent from the stamp rather than an error.
-    for (flag, name) in PACK_FILES {
-        let pack = data.join("packs").join(name);
-        if packs & flag != 0 && pack.is_file() {
-            pack_paths.push(pack);
-        }
-    }
-    stamp.extend(stamp_files(pack_paths)?);
-    Ok(stamp)
-}
 fn remember_lex_entry(core_stamp: FileStamp, full_stamp: (u32, FileStamp), engine: &Engine) -> Result<(), EngineError> {
     let tables = WeakTables::from_engine(engine);
     {
@@ -807,6 +730,7 @@ impl Engine {
                 let entry = cache.remove(index);
                 if let (Some(lex), Some((digit, mixed, en, auto, word_boost))) = (entry.1.upgrade(), entry.2.upgrade()) {
                     let mut engine = Engine::with_lexicon(lex, layout);
+                    engine.asset_mode = WINDOWS_ASSET_MODE;
                     engine.data_dir = Some(data.to_owned());
                     engine.windows_personal_lexicon = personal.is_some();
                     engine.digit_table = digit;
@@ -879,6 +803,7 @@ impl Engine {
             };
             if let Some((lex, (digit, mixed, en, auto, word_boost))) = cached_lex {
                 let mut engine = Engine::with_lexicon(lex, layout);
+                engine.asset_mode = shared.asset_mode;
                 engine.data_dir = Some(shared.data_dir.clone());
                 engine.digit_table = digit;
                 engine.mixed = mixed.flatten();
@@ -997,7 +922,7 @@ impl Engine {
                 // Upstream S2k: a model without its classes.sjc is a failed load, never a class-less model.
                 let forced = LMIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let idx = forced.as_deref().map_or(crate::lm::LmIdxFrom::Beside, crate::lm::LmIdxFrom::File);
-                let loaded = Arc::new(Lm::load_indexed_for_profile(path, idx, self.profile).map_err(|e| {
+                let loaded = Arc::new(Lm::load_indexed_for_profile_mode(path, idx, self.profile, self.asset_mode).map_err(|e| {
                     if let crate::lm::LmError::Index(kind) = e { self.lmidx_error = Some(kind); }
                     EngineError::LoadFailed
                 })?);
@@ -1037,6 +962,7 @@ impl Engine {
                 let dir = self.data_dir.clone().ok_or(EngineError::LoadFailed)?;
                 let temp_shared = Shared {
                     data_dir: dir,
+                    asset_mode: self.asset_mode,
                     lex_core: Arc::new(self.lex.core_view()),
                     capped_core,
                     lm: lm.clone(),
