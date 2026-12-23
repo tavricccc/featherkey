@@ -66,38 +66,24 @@
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-22T18:51:33.166697+00:00",
+      "checked_at": "2026-12-23T07:34:35.358171+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "b937c3961b788ebefb88fe2ec671d5aa44fa7b73c75fcb76ea10f9f22179da16",
+      "plan_sha256": "f307068cffdc8dabbd5b41250b4cd7d63f8fce0396a22080c483ae805f47406e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
       "source_commit": "fe70cd812e9a6d0d245c01c0fae97398d8cbfb01",
       "state": "invalid",
-      "target": "windows-x86"
+      "target": "windows-x64"
     },
     {
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-22T18:46:40.449360+00:00",
+      "checked_at": "2026-12-23T07:33:06.869051+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "b937c3961b788ebefb88fe2ec671d5aa44fa7b73c75fcb76ea10f9f22179da16",
-      "profile_id": "windows-bundle-v1",
-      "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "fe70cd812e9a6d0d245c01c0fae97398d8cbfb01",
-      "state": "invalid",
-      "target": "windows-x64"
-    },
-    {
-      "asset_hashes": [
-        "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
-      ],
-      "checked_at": "2026-12-22T18:51:36.417154+00:00",
-      "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-      "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "b937c3961b788ebefb88fe2ec671d5aa44fa7b73c75fcb76ea10f9f22179da16",
+      "plan_sha256": "f307068cffdc8dabbd5b41250b4cd7d63f8fce0396a22080c483ae805f47406e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
       "source_commit": "fe70cd812e9a6d0d245c01c0fae97398d8cbfb01",
@@ -108,15 +94,29 @@
       "asset_hashes": [
         "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
       ],
-      "checked_at": "2026-12-22T18:46:42.294188+00:00",
+      "checked_at": "2026-12-23T07:34:37.328057+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "b937c3961b788ebefb88fe2ec671d5aa44fa7b73c75fcb76ea10f9f22179da16",
+      "plan_sha256": "f307068cffdc8dabbd5b41250b4cd7d63f8fce0396a22080c483ae805f47406e",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
       "source_commit": "fe70cd812e9a6d0d245c01c0fae97398d8cbfb01",
       "state": "invalid",
       "target": "windows-x64"
+    },
+    {
+      "asset_hashes": [
+        "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
+      ],
+      "checked_at": "2026-12-23T07:33:08.756010+00:00",
+      "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
+      "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
+      "plan_sha256": "f307068cffdc8dabbd5b41250b4cd7d63f8fce0396a22080c483ae805f47406e",
+      "profile_id": "windows-bundle-v1",
+      "reason": "Native checker exited 1: Native model probe failed\n",
+      "source_commit": "fe70cd812e9a6d0d245c01c0fae97398d8cbfb01",
+      "state": "invalid",
+      "target": "windows-x86"
     }
   ],
   "source_snapshot": "abc214f38b52a74e4a7b5ca02539a290cea37234dba4a922816056a8accdd2a8",
