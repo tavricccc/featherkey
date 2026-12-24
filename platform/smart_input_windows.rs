@@ -253,6 +253,11 @@ impl Engine {
         if self.mixed_latin && self.mixed_raw.bytes().any(|ch| ch.is_ascii_alphabetic()) {
             out.english_run_utf16_len = self.mixed_raw.encode_utf16().count() as u32;
             out.english_run_utf16_start = out.cursor_utf16 - out.english_run_utf16_len;
+            // Upstream's `active_span` ran before this run was known; without a window the run is the active part.
+            if self.cands.is_none() {
+                out.active_span_utf16_start = out.english_run_utf16_start;
+                out.active_span_utf16_len = out.english_run_utf16_len;
+            }
         }
         if self.is_mixed_hint() {
             out.candidates = vec![self.pending(), self.mixed_raw.clone()];
