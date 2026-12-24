@@ -4,6 +4,10 @@ impl Engine {
             if key.modifiers & !MOD_SHIFT != 0 {
                 return self.passthrough(String::new());
             }
+            if let Some(out) = self.mixed_completion_key(key)? {
+                return Ok(out);
+            }
+            self.clear_pred();
             if key.kind == KeyKind::Char
                 && key.modifiers == 0
                 && key.ch.is_ascii_digit()
