@@ -138,3 +138,18 @@ fn completions_follow_the_typed_case_and_writing_options() {
     }
     item(&e.view(true, String::new()), "GITHUB");
 }
+#[test]
+fn entered_completions_mark_the_typed_letters_as_active() {
+    for (before, start) in [("", 0), ("su3", 1)] {
+        let mut e = completing_engine();
+        type_keys(&mut e, before);
+        type_keys(&mut e, "gith");
+        let out = e.key(Key::new(KeyKind::Tab)).unwrap();
+        assert_eq!(out.selected, Some(0));
+        assert_eq!(
+            (out.active_span_utf16_start, out.active_span_utf16_len),
+            (start, 4),
+            "the letters a completion replaces, not the word before them"
+        );
+    }
+}
