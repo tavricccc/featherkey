@@ -191,3 +191,28 @@ fn check_prediction_guard(e: &mut Engine) {
     }
     assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "RTX4090");
 }
+
+#[test]
+#[ignore = "Reads the built data and model in dist/data; scripts/verify.ps1 and the release job run it after the build"]
+fn raw_mixing_completes_english_words_with_builtin_data() {
+    let data = test_data_root();
+    let mut e = Engine::new(&data, Layout::Standard).unwrap();
+    e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
+    e.set_windows_input_options(0);
+    e.set_mixed_input(true);
+    e.set_mixed_english_writing(false);
+    e.set_prediction(true).unwrap();
+    for (keys, shown) in [("win", "windows"), ("su3win", "你windows")] {
+        let out = press(&mut e, keys);
+        assert_eq!(out.selected, None);
+        let index = out
+            .candidates
+            .iter()
+            .position(|word| word == "windows")
+            .unwrap_or_else(|| panic!("windows is not in {:?}", out.candidates));
+        e.key(Key::new(KeyKind::Tab)).unwrap();
+        let digit = char::from_digit(index as u32 + 1, 10).unwrap();
+        assert_eq!(e.key(Key::ch(digit, 0)).unwrap().preedit, shown);
+        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, shown);
+    }
+}

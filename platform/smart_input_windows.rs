@@ -15,6 +15,7 @@ include!("smart_input/url.rs");
 include!("smart_input/readings.rs");
 include!("smart_input/latin.rs");
 include!("smart_input/shift.rs");
+include!("smart_input/completion.rs");
 include!("smart_input/mixed.rs");
 
 #[cfg(test)]
@@ -23,6 +24,7 @@ mod windows_smart_tests {
     include!("smart_input/test_mixing.rs");
     include!("smart_input/test_writing.rs");
     include!("smart_input/test_custom_writing.rs");
+    include!("smart_input/test_completion.rs");
 }
 
 // The selection-learning overlay also patches the public key boundary here.
@@ -225,6 +227,10 @@ impl Engine {
             self.windows_raw.clear();
             // windows_key built its output while the raw key still overlapped the
             // new digit buffer. Rebuild after transferring ownership, exactly once.
+            out = self.view(out.handled, out.commit);
+        } else if self.mixed_latin && self.pred_sel.is_none() {
+            // The run changed, or its row was left: show the completions of the letters now typed.
+            self.recompute_pred();
             out = self.view(out.handled, out.commit);
         }
         Ok(self.mixed_view(out))
