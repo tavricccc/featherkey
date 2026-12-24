@@ -340,6 +340,28 @@ int wmain(int argc,wchar_t**argv) {
             require(SUCCEEDED(keys->OnTestKeyDown(context.Get(), 'H', flags('H', false), &offered)) && !offered, 1295);
             require(store->text == L"漢 F 你 g C ab" && compositions() == 0, 1296);
 
+            // Keypad digits outside a composition follow the document, not the last character this IME sent (#365).
+            v.lVal = 1;
+            require(SUCCEEDED(mode->SetValue(serviceClient, &v)) && chinese(), 1525);
+            store->externalText(L"漢");
+            down(VK_NUMPAD3);
+            down(VK_NUMPAD0);
+            if (compositions()) down(VK_RETURN);
+            require(store->text == L"漢 30" && compositions() == 0, 1526);
+            for (int key : {int('S'), int('U'), int('3'), VK_RETURN}) down(key);
+            require(store->text == L"漢 30 你" && compositions() == 0, 1527);
+            store->externalText(L"漢 30 你 ");
+            down(VK_NUMPAD3);
+            if (compositions()) down(VK_RETURN);
+            require(store->text == L"漢 30 你 3" && compositions() == 0, 1528);
+            store->externalText(L"漢");
+            down(VK_NUMPAD3);
+            if (compositions()) down(VK_RETURN);
+            require(store->text == L"漢 3" && compositions() == 0, 1530);
+            v.lVal = 0;
+            require(SUCCEEDED(mode->SetValue(serviceClient, &v)) && !chinese(), 1529);
+            store->externalText(L"漢 F 你 g C ab");
+
             // Modified keys still reach the host, including Ctrl+Alt and the next key in a private field.
             keyboard(VK_CONTROL, VK_MENU);
             require(SUCCEEDED(keys->OnTestKeyDown(context.Get(), 'D', flags('D', false), &offered)) && !offered, 1152);
