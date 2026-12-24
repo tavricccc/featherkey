@@ -1,4 +1,4 @@
-use super::service::{compartment, output, pick_associated, range, selection, Data, ModeSwitch, Service_Impl, State};
+use super::service::{compartment, output, pick_associated, Data, ModeSwitch, Service_Impl, State};
 use crate::{
     engine::Snapshot,
     input::{self, Special},
@@ -80,30 +80,6 @@ fn ascii_key(vk: WPARAM, flags: LPARAM) -> Result<Option<char>> {
         )
     };
     Ok((length == 1 && (32..=126).contains(&text[0])).then(|| text[0] as u8 as char))
-}
-
-fn left_context(context: &ITfContext, cookie: u32) -> Result<String> {
-    unsafe {
-        let left = range(selection(context, cookie)?);
-        left.Collapse(cookie, TF_ANCHOR_START)?;
-        let mut moved = 0;
-        // Read the upstream shell's 256 UTF-16 units, then pass only
-        // the current line and the core's last 64 Unicode scalars.
-        left.ShiftStart(cookie, -256, &mut moved, std::ptr::null())?;
-        let mut text = [0u16; 256];
-        let mut count = 0;
-        left.GetText(cookie, 0, &mut text, &mut count)?;
-        let mut units = &text[..count as usize];
-        if units.first().is_some_and(|u| (0xdc00..=0xdfff).contains(u)) {
-            units = &units[1..];
-        }
-        if units.last().is_some_and(|u| (0xd800..=0xdbff).contains(u)) {
-            units = &units[..units.len() - 1];
-        }
-        let text = String::from_utf16(units).map_err(|_| Error::from_hresult(E_INVALIDARG))?;
-        let line = text.rsplit(['\r', '\n', '\u{000b}', '\u{000c}', '\u{0085}', '\u{2028}', '\u{2029}', '\0']).next().unwrap();
-        Ok(line.chars().rev().take(64).collect::<Vec<_>>().into_iter().rev().collect())
-    }
 }
 
 /// Only Tab actions that are known to belong to the IME may wait for a write lock.
@@ -367,53 +343,6 @@ impl Data {
             s.shift_epoch = super::modifiers::epoch();
         }
     }
-    pub(super) fn insert_english_spacing(self: &Rc<Self>, context: &ITfContext, ch: char) -> bool {
-        if self.watch(context).is_err() {
-            return false;
-        }
-        let inserted = Rc::new(std::cell::Cell::new(false));
-        let result = inserted.clone();
-        let target = context.clone();
-        let data = self.clone();
-        // Optional formatting must either complete synchronously or leave the original key to the host.
-        let _ = self.request(context, TF_ES_SYNC | TF_ES_READWRITE, move |cookie| {
-            if unsafe { super::privacy::private_scope(&target, cookie)? } {
-                return Ok(());
-            }
-            let previous = left_context(&target, cookie)?;
-            if shanjie_shell::spacing::last(&previous).is_some_and(shanjie_shell::spacing::is_han) {
-                unsafe {
-                    target.cast::<ITfInsertAtSelection>()?
-                        .InsertTextAtSelection(cookie, INSERT_TEXT_AT_SELECTION_FLAGS(0), &[b' ' as u16, ch as u16])?;
-                }
-                result.set(true);
-            }
-            data.ascii_spacing_continuation.set(true);
-            Ok(())
-        });
-        inserted.get()
-    }
-    /// Whether the English key will get a CJK space, read before the key is claimed. IMM32 hosts
-    /// (MobaXterm, PuTTY) drop a key that OnTestKeyDown claims and OnKeyDown then hands back.
-    fn english_spacing_applies(self: &Rc<Self>, context: &ITfContext) -> bool {
-        let spaced = Rc::new(std::cell::Cell::new(false));
-        let result = spaced.clone();
-        let target = context.clone();
-        let data = self.clone();
-        let _ = self.request(context, TF_ES_SYNC | TF_ES_READ, move |cookie| {
-            if unsafe { super::privacy::private_scope(&target, cookie)? } {
-                return Ok(());
-            }
-            if shanjie_shell::spacing::last(&left_context(&target, cookie)?).is_some_and(shanjie_shell::spacing::is_han) {
-                result.set(true);
-            } else {
-                data.ascii_spacing_continuation.set(true);
-            }
-            Ok(())
-        });
-        spaced.get()
-    }
-
     pub(super) fn commit_ascii(self: &Rc<Self>, context: &ITfContext, cookie: u32, ch: char) -> Result<bool> {
         let mut out = {
             let mut s = self.state.borrow_mut();
@@ -512,6 +441,7 @@ impl Data {
         // During code entry a keypad digit is part of the code, handled with the special input below.
         let numpad = self.chinese() && self.state.borrow().special.mode == 0 && numpad_literal(vk, key, &state);
         if numpad || (p.flag("shortcuts", "ctrl_punctuation", true) && input::is_punctuation(key)) {
+            let _ = self.idle_left_context(context, cookie, false);
             let mark = if numpad { char::from_u32(key.ch).unwrap().to_string() } else { input::punctuation(key).into() };
             let out = {
                 let mut s = self.state.borrow_mut();
@@ -627,23 +557,13 @@ impl Data {
             let Some(ch) = ascii_key(vk, flags)? else {
                 return Ok(false);
             };
+            let _ = self.idle_left_context(context, cookie, false);
             return self.commit_ascii(context, cookie, ch);
         }
         {
-            let composing = !self.state.borrow().snapshot.preedit.is_empty();
-            if !composing {
-                // A composition starts here: what was before the cursor last time is no longer known.
-                self.state.borrow_mut().spacing_prev = None;
-            }
-            let spacing = p.flag("input", "cjk_spacing", false);
-            if !composing && self.state.borrow().engine.privacy_allowed() && (p.flag("input", "context", true) || spacing) {
-                let value = left_context(context, cookie).unwrap_or_default();
-                if spacing {
-                    self.state.borrow_mut().spacing_prev = shanjie_shell::spacing::last(&value);
-                }
-                if p.flag("input", "context", true) {
-                    output(self.state.borrow_mut().engine.perform(crate::broker::Op::Context(value)))?;
-                }
+            let core_context = p.flag("input", "context", true);
+            if let Some(value) = self.idle_left_context(context, cookie, core_context).filter(|_| core_context) {
+                output(self.state.borrow_mut().engine.perform(crate::broker::Op::Context(value)))?;
             }
             let out = {
                 let mut s = self.state.borrow_mut();
