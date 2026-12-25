@@ -13,6 +13,8 @@ use std::{
 };
 type Raw = *mut c_void;
 mod identity;
+mod security;
+pub(crate) use security::{app_container, elevated, user_sid, Security};
 #[link(name = "kernel32")]
 unsafe extern "system" {
     pub(crate) fn CreateNamedPipeW(
@@ -58,78 +60,6 @@ unsafe extern "system" {
         descriptor: *mut Raw,
         size: *mut u32,
     ) -> i32;
-}
-#[repr(C)]
-pub(crate) struct Security {
-    length: u32,
-    descriptor: Raw,
-    inherit: i32,
-}
-pub(crate) fn user_sid() -> io::Result<String> {
-    unsafe {
-        let mut token = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), 8, &mut token) == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let mut needed = 0;
-        GetTokenInformation(token, 1, std::ptr::null_mut(), 0, &mut needed);
-        // usize alignment is required by TOKEN_USER's embedded SID pointer.
-        let mut buf = vec![0usize; (needed as usize + 7) / std::mem::size_of::<usize>()];
-        let ok = GetTokenInformation(
-            token,
-            1,
-            buf.as_mut_ptr().cast(),
-            (buf.len() * std::mem::size_of::<usize>()) as u32,
-            &mut needed,
-        );
-        CloseHandle(token);
-        if ok == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let sid = *(buf.as_ptr() as *const Raw);
-        let mut text = std::ptr::null_mut();
-        if ConvertSidToStringSidW(sid, &mut text) == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let mut n = 0;
-        while *text.add(n) != 0 {
-            n += 1;
-        }
-        let result = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
-        LocalFree(text.cast());
-        Ok(result)
-    }
-}
-/// Sandboxed WinUI/Store hosts cannot spawn or inspect the medium-integrity core.
-pub(crate) fn app_container() -> bool {
-    unsafe {
-        let mut token = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), 8, &mut token) == 0 {
-            return false;
-        }
-        let mut value = 0u32;
-        let mut needed = 0;
-        // TokenIsAppContainer = 29.
-        let ok = GetTokenInformation(token, 29, (&mut value as *mut u32).cast(), 4, &mut needed);
-        CloseHandle(token);
-        ok != 0 && value != 0
-    }
-}
-/// An elevated host (installer dialog, admin console) must not start the core: the core
-/// would inherit the admin token and every ordinary app would then talk to it.
-pub(crate) fn elevated() -> bool {
-    unsafe {
-        let mut token = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), 8, &mut token) == 0 {
-            return false;
-        }
-        let mut value = 0u32;
-        let mut needed = 0;
-        // TokenElevation = 20.
-        let ok = GetTokenInformation(token, 20, (&mut value as *mut u32).cast(), 4, &mut needed);
-        CloseHandle(token);
-        ok != 0 && value != 0
-    }
 }
 fn executable(data: &Path) -> PathBuf {
     data.parent().unwrap_or(data).join("tools").join(crate::brand::CORE)
