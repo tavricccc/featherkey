@@ -27,6 +27,8 @@ $content = $content.Replace($attach, '            None => match self.windows_loa
 $content += "`n" + (Get-Content "$root/platform/resident_predidx_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_files_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_windows.rs" -Raw)
+$content += "`n" + (Get-Content "$root/platform/resident_tests_windows.rs" -Raw)
+$content += "`n" + (Get-Content "$root/platform/resident_image_tests_windows.rs" -Raw)
 $content += "`n" + (Get-Content "$root/platform/resident_rerank_windows.rs" -Raw)
 Set-Content $engine $content -Encoding utf8NoBOM
 Add-Content (Join-Path $CorePath 'src/ffi.rs') @'
