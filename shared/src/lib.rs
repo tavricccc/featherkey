@@ -7,4 +7,5 @@ pub mod writings;
 pub mod models;
 pub mod catalog;
 pub mod spacing;
+pub mod panel;
 pub mod symbols;
