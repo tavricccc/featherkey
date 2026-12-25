@@ -19,7 +19,7 @@ fn panel_key(vk: WPARAM, shift: bool) -> Option<Key> {
     Some(match VIRTUAL_KEY(vk.0 as u16) {
         VK_BACK => Key::Erase,
         VK_ESCAPE => Key::Escape,
-        VK_RETURN => Key::Pick { keep: shift },
+        VK_RETURN => Key::Pick { close: shift },
         VK_LEFT => Key::Left,
         VK_RIGHT => Key::Right,
         VK_UP => Key::Up,

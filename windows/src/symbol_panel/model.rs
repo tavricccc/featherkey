@@ -12,9 +12,9 @@ pub(crate) enum Key {
     Type(char),
     Erase,
     Escape,
-    /// Types the selected entry; `keep` leaves the panel open.
+    /// Types the selected entry; the panel stays open for the next one unless `close`.
     Pick {
-        keep: bool,
+        close: bool,
     },
     Left,
     Right,
@@ -52,6 +52,8 @@ pub(super) struct Model {
     /// The typed keys, and how the box shows them.
     pub query: String,
     pub label: String,
+    /// An entry was typed since the search last changed: the next key starts another search.
+    used: bool,
     pub shown: Vec<EntryRef>,
     pub selected: usize,
     /// First row on screen.
@@ -71,6 +73,7 @@ impl Model {
             page: 0,
             query: String::new(),
             label: String::new(),
+            used: false,
             shown: Vec::new(),
             selected: 0,
             top: 0,
@@ -97,6 +100,7 @@ impl Model {
     }
 
     fn refresh(&mut self) {
+        self.used = false;
         let side = self.side;
         let mut entries = if !self.query.is_empty() {
             let found = panel::search(&self.query, side);
@@ -150,6 +154,9 @@ impl Model {
         let at = self.selected;
         match key {
             Key::Type(c) => {
+                if self.used && c != ' ' {
+                    self.query.clear();
+                }
                 if self.query.len() < LONGEST_SEARCH && !(self.query.is_empty() && c == ' ') {
                     self.query.push(c);
                     self.refresh();
@@ -161,12 +168,12 @@ impl Model {
                 self.refresh();
                 Outcome::Redraw
             }
-            Key::Escape if self.armed && !self.query.is_empty() => {
+            Key::Escape if self.armed && !self.used && !self.query.is_empty() => {
                 self.show_page(self.page);
                 Outcome::Redraw
             }
             Key::Escape => Outcome::Close,
-            Key::Pick { keep } => self.insert(at, !keep),
+            Key::Pick { close } => self.insert(at, close),
             Key::Left => self.select(at.saturating_sub(1)),
             Key::Right => self.select(at + 1),
             Key::Up if at < COLUMNS => Outcome::Nothing,
@@ -205,6 +212,7 @@ impl Model {
         };
         panel::remember(&mut self.recent, entry);
         self.recent_changed = true;
+        self.used = true;
         Outcome::Insert { entry, close }
     }
 }

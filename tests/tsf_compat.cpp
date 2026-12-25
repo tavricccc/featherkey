@@ -420,6 +420,7 @@ int wmain(int argc,wchar_t**argv) {
             require(store->text.empty() && compositions()==0,1509);
             down(VK_RETURN);
             require(store->text==L"。" && compositions()==0,1504);
+            down(VK_ESCAPE);
             wchar_t local[32768];GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
             auto path=std::wstring(local)+L"\\Featherkey\\profile.ini";
             require(WritePrivateProfileStringW(L"shortcuts",L"symbol_keyboard",L"0",path.c_str()),1505);
@@ -430,9 +431,10 @@ int wmain(int argc,wchar_t**argv) {
             require(proxy->GetPreservedKey(context.Get(),&chord,&id)==S_OK,1508);
             keyboard(VK_CONTROL,VK_MENU);
             require(SUCCEEDED(keys->OnPreservedKey(context.Get(),id,&accepted)) && accepted,1510);
-            // Escape clears a search first, then closes the panel; English works in the same box.
+            // Escape clears a search; Enter keeps the panel open and the next key starts another search. English works too.
             keyboard(0);down('R');down(VK_ESCAPE);for(int key : {'E','U','R','O'}) down(key);down(VK_RETURN);
-            require(store->text==L"。€" && compositions()==0,1511);
+            for(int key : {'E','U','R','O'}) down(key);down(VK_RETURN);down(VK_ESCAPE);
+            require(store->text==L"。€€" && compositions()==0,1511);
             keyboard(VK_CONTROL,VK_MENU);accepted=FALSE;
         }
         require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&accepted))&&accepted,1106);
