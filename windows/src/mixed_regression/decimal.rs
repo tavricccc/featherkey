@@ -44,6 +44,41 @@ fn raw_decimal_fuzzy_and_standalone_tone_combinations_keep_literal_input() {
     }
 }
 
+/// Upstream v1.3.2 reads a hurried `8 1 7` as ㄅㄚ˙ and turns it back into digits when more digits follow.
+#[test]
+#[ignore = "Reads the built data and model in dist/data; the mixed-input CTest delegate runs it"]
+fn reordered_digit_syllable_turns_back_and_keeps_raw_keys_aligned() {
+    let data = test_data_root();
+    for mixed in [false, true] {
+        let mut e = Engine::new_with_personal(&data, Layout::Standard, None, 0).unwrap();
+        e.load_lm(&data.join("models/builtin/bigram.sjlm")).unwrap();
+        e.set_prediction(false).unwrap();
+        e.set_windows_input_options((1 << 20) | (1 << 21) | (1 << 23) | (1 << 24));
+        e.set_upstream_english(true, true, true, true).unwrap();
+        e.set_mixed_input(mixed);
+        assert_eq!(press(&mut e, "cl3w8 ").preedit, "好他", "mixed={mixed}");
+        e.key(Key::new(KeyKind::Left)).unwrap();
+        assert_eq!(press(&mut e, "817").preedit, "好吧他", "mixed={mixed}");
+        let out = press(&mut e, "12589");
+        assert_eq!(out.preedit, "好81712589他", "mixed={mixed}");
+        // The character behind the number still offers its own keys, not those of the syllable that is gone.
+        e.key(Key::new(KeyKind::End)).unwrap();
+        let opened = e.key(Key::new(KeyKind::Down)).unwrap();
+        let offers = |keys: &str| opened.candidates.iter().any(|word| word == keys);
+        assert_eq!(
+            (offers("w8 "), offers("817")),
+            (mixed, false),
+            "{:?}",
+            opened.candidates
+        );
+        e.key(Key::new(KeyKind::Esc)).unwrap();
+        assert_eq!(
+            e.key(Key::new(KeyKind::Enter)).unwrap().commit,
+            "好81712589他"
+        );
+    }
+}
+
 #[test]
 fn raw_digit_navigation_preserves_editable_literal_and_cursor() {
     for digit in "125890".chars() {
