@@ -11,7 +11,7 @@ function Replace-LearningContract([string]$old, [string]$new) {
 Replace-LearningContract '    learner: Learner,' "    learner: Learner,`n    windows_selection_learning: bool,`n    windows_learning_prefix: Option<WindowsLearningPrefix>,`n    windows_partial_commit: bool,`n    windows_confirmed: ConfirmedWords,"
 Replace-LearningContract '            learner: Learner::default(),' "            learner: Learner::default(),`n            windows_selection_learning: false,`n            windows_learning_prefix: None,`n            windows_partial_commit: false,`n            windows_confirmed: ConfirmedWords::default(),"
 # `picked` marks a word the user chose in the window or the prediction row, by any key or the mouse.
-Replace-LearningContract 'struct Fixed {' "#[derive(Clone)]`nstruct Fixed {`n    picked: bool,"
+Replace-LearningContract 'struct Fixed {' "struct Fixed {`n    picked: bool,"
 if ([regex]::Matches($content, [regex]::Escape('Fixed { start')).Count -ne 4) { throw 'Upstream Fixed constructors changed.' }
 $content = $content.Replace('Fixed { start', 'Fixed { picked: false, start')
 $multilineFixed = "self.fixed.push(Fixed {`n                start:"
