@@ -40,6 +40,7 @@ unsafe fn open(
         animation: Animation::Off,
         recent_file: Some(file),
         remember,
+        kept: Kept::default(),
         pick: Box::new(move |text| sink.borrow_mut().push_str(text)),
     })
     .unwrap()

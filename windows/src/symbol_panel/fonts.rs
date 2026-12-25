@@ -29,7 +29,7 @@ impl Style {
             Style::Status => 12.0,
         }
     }
-    fn emoji(self) -> bool {
+    pub fn emoji(self) -> bool {
         matches!(self, Style::Emoji | Style::TabEmoji)
     }
 }
@@ -42,7 +42,7 @@ pub(super) struct Piece {
     pub middle: f32,
 }
 
-fn regional(c: char) -> bool {
+pub(super) fn regional(c: char) -> bool {
     ('\u{1f1e6}'..='\u{1f1ff}').contains(&c)
 }
 

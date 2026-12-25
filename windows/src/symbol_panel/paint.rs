@@ -1,8 +1,9 @@
 //! Draws the panel with the candidate window's renderer, so both look alike.
 use super::{
-    fonts::{Fonts, Piece, Style},
+    fonts::{regional, Fonts, Piece, Style},
     layout::{self, Area},
     model::{Hit, Model, COLUMNS, ROWS},
+    pictures::{Kept, Picture, Pictures, SQUARE},
 };
 use crate::candidate::{
     raster::{Backdrop, Canvas, Chrome, Ink, Pen, Rect, Shape, Text},
@@ -30,6 +31,7 @@ pub(super) struct Painter {
     pub fonts: std::rc::Rc<Fonts>,
     text: ComObject<Text>,
     pub palette: Palette,
+    pub pictures: Pictures,
     backdrop: RefCell<Backdrop>,
 }
 
@@ -75,11 +77,12 @@ pub(super) struct Look {
 }
 
 impl Painter {
-    pub fn new(fonts: std::rc::Rc<Fonts>, palette: Palette) -> Result<Self> {
+    pub fn new(fonts: std::rc::Rc<Fonts>, palette: Palette, kept: Kept) -> Result<Self> {
         Ok(Self {
             text: Text::new(&fonts.factory)?,
             fonts,
             palette,
+            pictures: Pictures::new(kept),
             backdrop: Default::default(),
         })
     }
@@ -156,6 +159,32 @@ impl Painter {
         self.put(frame, piece, (x, (top + bottom) / 2.0), color, area)
     }
 
+    /// Draws an entry or a tab's icon in the middle of `area`.
+    fn icon(
+        &self,
+        frame: &mut Frame,
+        style: Style,
+        text: &'static str,
+        area: Area,
+        ink: D2D1_COLOR_F,
+    ) -> Result<()> {
+        // Windows spells a country flag with letters, which are drawn at once like any text.
+        if !style.emoji() || text.chars().any(regional) {
+            return self.centered(frame, &self.fonts.piece(style, text)?, area, ink);
+        }
+        let (left, top, right, bottom) = area;
+        let (x, y) = ((left + right - SQUARE) / 2.0, (top + bottom - SQUARE) / 2.0);
+        let at = frame.pixels((x, y, x + SQUARE, y + SQUARE));
+        let picture = Picture::new(text, style, frame.scale, self.palette.text);
+        let clip = frame.canvas.bounds();
+        self.pictures.show(picture, |pixels| {
+            frame
+                .canvas
+                .sprite(clip, at.left, at.top, picture.side(), pixels)
+        });
+        Ok(())
+    }
+
     fn search(&self, frame: &mut Frame, model: &Model) -> Result<()> {
         let area = layout::SEARCH;
         frame.fill(area, ITEM_RADIUS, self.palette.divider);
@@ -215,7 +244,7 @@ impl Painter {
     }
 
     fn tabs(&self, frame: &mut Frame, model: &Model, look: &Look) -> Result<()> {
-        let icons: &[&str] = match model.side {
+        let icons: &[&'static str] = match model.side {
             Side::Emoji => &EMOJI_TABS,
             Side::Symbols => &SYMBOL_TABS,
         };
@@ -225,7 +254,7 @@ impl Painter {
             let ink = self.tint(frame, area, chosen, look.hover == Some(Hit::Page(page)));
             let emoji = page == 0 || model.side == Side::Emoji;
             let style = if emoji { Style::TabEmoji } else { Style::Text };
-            self.centered(frame, &self.fonts.piece(style, icon)?, area, ink)?;
+            self.icon(frame, style, icon, area, ink)?;
         }
         Ok(())
     }
@@ -262,8 +291,7 @@ impl Painter {
             } else {
                 self.palette.text
             };
-            let piece = self.fonts.piece(style, entry.text)?;
-            self.centered(frame, &piece, layout::cell(place), ink)?;
+            self.icon(frame, style, entry.text, layout::cell(place), ink)?;
         }
         if let Some(mark) = layout::scroll_mark(model.top, model.rows()) {
             frame.fill(mark, 1.5, self.palette.number);

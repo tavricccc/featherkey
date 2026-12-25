@@ -6,6 +6,7 @@ mod frame;
 mod layout;
 mod model;
 mod paint;
+mod pictures;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -13,6 +14,7 @@ mod window;
 
 pub(crate) use model::Key;
 use model::{Hit, Model, Outcome, COLUMNS, ROWS};
+pub(crate) use pictures::Kept;
 use shanjie_shell::{
     appearance::Animation,
     panel::{self, EntryRef, Side},
@@ -40,6 +42,8 @@ pub(crate) struct Options {
     pub recent_file: Option<PathBuf>,
     /// Whether what is picked may be remembered; a private field's is not.
     pub remember: bool,
+    /// Emoji pictures of earlier panels.
+    pub kept: Kept,
     pub pick: Box<dyn Fn(&'static str)>,
 }
 
@@ -162,7 +166,7 @@ impl SymbolPanel {
                 recent,
                 Box::new(move |entry| known.drawable(entry)),
             )),
-            painter: paint::Painter::new(fonts, options.palette)?,
+            painter: paint::Painter::new(fonts, options.palette, options.kept)?,
             scale: Cell::new(1.0),
             hover: Cell::new(None),
             pressed: Cell::new(None),

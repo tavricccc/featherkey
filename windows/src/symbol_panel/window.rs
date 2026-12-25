@@ -4,10 +4,11 @@ use super::{
     layout,
     model::Outcome,
     paint,
+    pictures::READY,
     watch::{unwatch, watch, CLOSE},
     State,
 };
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 use windows::{
     core::*,
     Win32::{
@@ -70,6 +71,10 @@ pub(super) unsafe fn create(state: Rc<State>, owner: Option<HWND>, near: RECT) -
     let window = shown?;
     watch(window);
     let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+    // The first frame takes the longest; the animation starts once it is on screen.
+    if state.opened.get().is_some() {
+        state.opened.set(Some(Instant::now()));
+    }
     animate(&state, window);
     Ok(window)
 }
@@ -242,12 +247,18 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
             redraw(&state, window);
             return LRESULT(0);
         }
+        READY => {
+            state.painter.pictures.collect();
+            redraw(&state, window);
+            return LRESULT(0);
+        }
         CLOSE => {
             let _ = DestroyWindow(window);
             return LRESULT(0);
         }
         WM_DESTROY => {
             unwatch(window);
+            state.painter.pictures.stop();
             state.save();
         }
         WM_NCDESTROY => {
