@@ -152,6 +152,10 @@ components:
 
 一般項用 `candidate-item`，目前選取用 `candidate-item-selected`，表面依主題用 `candidate-surface`／`candidate-surface-dark`。被動預測沒有序號與反白，Tab 進入後才出現，Shift＋Tab 或 Esc 退出。聯想候選顯示 Shift＋序號。滑鼠點擊帶原候選索引與 sequence，TSF 拒絕過期點擊。來源：`windows/src/candidate/`、`windows/src/tsf/`。
 
+### 符號與表情面板
+
+沿用候選窗的底、邊線、陰影與 14 DIP 圓角，寬 380 DIP，開在游標下方，放不下就開在上方。由上而下是搜尋框與「表情｜符號」切換、一列分類圖示、10 欄 × 6 列的格子，最下面一行是選取項目的名稱。選取與目前分類用強調色的淡色底（高對比改用系統選取色），鍵盤與滑鼠共用同一個反白，移動時滑過去。搜尋框裡的游標表示鍵盤目前打進面板。操作方式不寫在面板上。
+
 ### 混打注音提示
 
 原鍵混打時，原始按鍵（如 `gj`）留在 App 組字區，組字面板的 `mixed-reading-hint` 以霧藍字與淡色底顯示 `ㄕㄨ`，沒有序號，不能點選。只有提示列時用候選字級；上方提示與候選同時顯示時，提示列字級縮小。聲調完成後轉中文，Enter 保留原文。來源：`platform/smart_input/readings.rs`、`windows/src/candidate/measure.rs`。

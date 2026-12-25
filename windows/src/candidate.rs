@@ -1,15 +1,15 @@
 mod measure;
-mod buffer;
+pub(crate) mod buffer;
 mod events;
 mod layout;
 mod render;
 mod window;
 use buffer::Buffer;
 use events::procedure;
-mod animation;
+pub(crate) mod animation;
 mod grid;
 mod palette;
-mod raster;
+pub(crate) mod raster;
 
 use animation::{animated, progress};
 use grid::{grid_window, COLUMN_ROWS};
@@ -80,7 +80,7 @@ fn mark_units(units: &[u16], chars: usize) -> usize {
 /// From a one-line layout's top to the middle of its glyphs. A CJK font's line box leaves more room above the
 /// characters than below (Noto Sans TC: ascent 1.16 em, the ideographic box 0.88 em above the baseline and
 /// 0.12 em below), so centring the line box leaves the text visibly off; centre the ideographic box instead.
-fn middle(layout: &IDWriteTextLayout, size: f32) -> f32 {
+pub(crate) fn middle(layout: &IDWriteTextLayout, size: f32) -> f32 {
     let mut line = [DWRITE_LINE_METRICS::default()];
     let mut count = 0;
     match unsafe { layout.GetLineMetrics(Some(&mut line), &mut count) } {

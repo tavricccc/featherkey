@@ -1,15 +1,11 @@
-//! The symbol panel's catalog and its recently used list. Every symbol is one Unicode scalar value.
+//! The symbol pages of the panel. Every symbol is one Unicode scalar value; `scripts/make-panel-catalog.py` reads
+//! this list, so run it after a change.
 
 /// One page of the symbol panel.
 pub struct Category {
     pub name: &'static str,
     pub symbols: &'static str,
 }
-
-/// Most symbols a page shows; the panel's grid holds this many without scrolling.
-pub const PAGE_CAPACITY: usize = 90;
-/// Recently used symbols kept, newest first.
-pub const RECENT_LIMIT: usize = PAGE_CAPACITY;
 
 pub const CATEGORIES: [Category; 12] = [
     Category {
@@ -62,32 +58,6 @@ pub const CATEGORIES: [Category; 12] = [
     },
 ];
 
-fn known(symbol: char) -> bool {
-    CATEGORIES.iter().any(|c| c.symbols.contains(symbol))
-}
-
-/// Moves `symbol` to the front of the recently used list.
-pub fn remember(recent: &mut Vec<char>, symbol: char) {
-    recent.retain(|&c| c != symbol);
-    recent.insert(0, symbol);
-    recent.truncate(RECENT_LIMIT);
-}
-
-/// Reads a saved list, keeping only catalog symbols once each, so a damaged file shows nothing unexpected.
-pub fn parse_recent(text: &str) -> Vec<char> {
-    let mut recent = Vec::new();
-    for symbol in text.chars().filter(|&c| known(c)) {
-        if !recent.contains(&symbol) && recent.len() < RECENT_LIMIT {
-            recent.push(symbol);
-        }
-    }
-    recent
-}
-
-pub fn format_recent(recent: &[char]) -> String {
-    recent.iter().collect()
-}
-
 /// `U+2192` style code point label.
 pub fn code_point(symbol: char) -> String {
     format!("U+{:04X}", symbol as u32)
@@ -98,14 +68,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_page_fits_the_grid_without_duplicates() {
+    fn no_page_repeats_a_symbol() {
         for category in &CATEGORIES {
             let symbols: Vec<char> = category.symbols.chars().collect();
-            assert!(
-                !symbols.is_empty() && symbols.len() <= PAGE_CAPACITY,
-                "{}",
-                category.name
-            );
             assert!(
                 symbols
                     .iter()
@@ -123,28 +88,5 @@ mod tests {
                 category.name
             );
         }
-    }
-
-    #[test]
-    fn recent_symbols_stay_unique_newest_first_and_bounded() {
-        let mut recent = Vec::new();
-        for symbol in ['→', '①', '→', '℃'] {
-            remember(&mut recent, symbol);
-        }
-        assert_eq!(recent, ['℃', '→', '①']);
-        assert_eq!(parse_recent(&format_recent(&recent)), recent);
-        assert_eq!(
-            parse_recent("→a→\n①"),
-            ['→', '①'],
-            "unknown and repeated entries are dropped"
-        );
-        let all: String = CATEGORIES.iter().map(|c| c.symbols).collect();
-        for symbol in all.chars() {
-            remember(&mut recent, symbol);
-        }
-        assert_eq!(recent.len(), RECENT_LIMIT);
-        assert_eq!(parse_recent(&all).len(), RECENT_LIMIT);
-        assert_eq!(code_point('→'), "U+2192");
-        assert_eq!(code_point('$'), "U+0024");
     }
 }

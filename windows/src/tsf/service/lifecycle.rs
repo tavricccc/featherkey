@@ -37,7 +37,7 @@ impl Data {
             s.text_sink = TF_INVALID_COOKIE;
             let final_text = if s.snapshot.preedit.is_empty() {
                 String::new()
-            } else if [1, 2, 3].contains(&s.special.mode) {
+            } else if s.special.mode != 0 {
                 let final_text = s.snapshot.preedit.clone();
                 let _ = s.engine.reset(true);
                 final_text
@@ -200,6 +200,7 @@ pub(super) unsafe extern "C" fn changed(context: *mut c_void, kind: u32) {
             }
             12 => data.poll_prediction(),
             13 => data.compose_pending(),
+            14 => data.toggle_panel(shanjie_shell::panel::Side::Emoji, None),
             _ => {
                 let _ = data.refresh();
             }

@@ -8,6 +8,10 @@ use windows::{
 };
 pub(crate) const WORD_CLOSED_MESSAGE:u32=WM_APP+94;
 const COMPOSE_MESSAGE:u32=WM_APP+95;
+pub(crate) const CHANNEL_CLASS:PCWSTR=w!("ShanjieRustProfileControlChannel.v2");
+/// Set on the channel window while this thread's text service opens the emoji panel on `EMOJI_MESSAGE`.
+pub(crate) const EMOJI_OFFER:PCWSTR=w!("Featherkey.EmojiPanel.v1");
+pub(crate) const EMOJI_MESSAGE:u32=WM_APP+96;
 pub struct ControlChannel {
     window: HWND,
     callback: unsafe extern "C" fn(*mut std::ffi::c_void, u32),
@@ -41,7 +45,7 @@ impl ControlChannel {
         let wc = WNDCLASSW {
             lpfnWndProc: Some(watcher_proc),
             hInstance: HINSTANCE(module.0),
-            lpszClassName: w!("ShanjieRustProfileControlChannel.v2"),
+            lpszClassName: CHANNEL_CLASS,
             ..Default::default()
         };
         RegisterClassW(&wc);
@@ -99,6 +103,13 @@ impl ControlChannel {
         if pending { SetTimer(Some(self.window),46,25,None); }
         else { let _=KillTimer(Some(self.window),46); }
     } }
+    pub(crate) fn offer_emoji(&self, offered: bool) {
+        // SAFETY: Sets or clears a marker property on this object's own window.
+        unsafe {
+            let _ = if offered { SetPropW(self.window, EMOJI_OFFER, Some(HANDLE(1usize as _))) }
+            else { RemovePropW(self.window, EMOJI_OFFER).map(|_| ()) };
+        }
+    }
     pub fn stop_retry(&self) {
         unsafe {
             let _ = KillTimer(Some(self.window), 42);
@@ -107,10 +118,11 @@ impl ControlChannel {
 }
 impl Drop for ControlChannel {
     fn drop(&mut self) {
+        self.offer_emoji(false);
         unsafe {
             let _ = DestroyWindow(self.window);
             let _ = UnregisterClassW(
-                w!("ShanjieRustProfileControlChannel.v2"),
+                CHANNEL_CLASS,
                 Some(HINSTANCE(crate::tsf::module().0)),
             );
         }
@@ -147,6 +159,7 @@ unsafe extern "system" fn watcher_proc(
     if !p.is_null() && message == WM_APP+92 { ((*p).callback)((*p).context,6); return LRESULT(0); }
     if !p.is_null() && message == WM_APP+93 { ((*p).callback)((*p).context,7); return LRESULT(0); }
     if !p.is_null() && message == COMPOSE_MESSAGE { ((*p).callback)((*p).context,13); return LRESULT(0); }
+    if !p.is_null() && message == EMOJI_MESSAGE { ((*p).callback)((*p).context,14); return LRESULT(0); }
     if !p.is_null() && message == WORD_CLOSED_MESSAGE { (*p).word_closed.set(wp.0); ((*p).callback)((*p).context,9); return LRESULT(0); }
     if !p.is_null() && message == WM_TIMER && wp.0 == 44 { ((*p).callback)((*p).context,8); return LRESULT(0); }
     if !p.is_null() && message == WM_TIMER && wp.0 == 45 { ((*p).callback)((*p).context,10); return LRESULT(0); }

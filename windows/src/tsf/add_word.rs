@@ -157,6 +157,11 @@ impl Data {
             Err(e)=>{crate::runtime_log::io("word.popup.open",&std::io::Error::from_raw_os_error(e.code().0));self.diagnostic("word.popup.result",Some(&selected.context),None,Some(e.code().0));super::trace(format_args!("word popup: {}",e.code()))}
         }
     }
+    pub(super) fn popup_accepts(&self, vk:WPARAM) -> bool {
+        use {super::keys::held,windows::Win32::UI::Input::KeyboardAndMouse::*};
+        self.word_popup.borrow().as_ref().is_some_and(|p|p.active())
+            && crate::word_popup::Popup::accepts(vk.0,held(VK_CONTROL),held(VK_MENU),held(VK_LWIN)||held(VK_RWIN))
+    }
     pub(super) fn word_closed(&self) {
         let id=self.state.borrow().watcher.as_ref().map_or(0,|w|w.take_word_closed());
         let current=self.word_popup.borrow().as_ref().is_some_and(|p|p.id()==id);

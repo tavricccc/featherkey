@@ -15,6 +15,7 @@ Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux
 | `windows/src/engine.rs`、`input.rs` | 核心 handle、學習 mutex／epoch、符號／字碼、聯想與按鍵政策 |
 | `windows/src/candidate.rs`、`candidate/` | 候選窗狀態、視窗事件、DPI 定位、DirectWrite 量測與排版。`raster/` 負責面板、字形快取和繪製回呼 |
 | `windows/src/native.rs` | 中英模式提示、設定通知 |
+| `windows/src/symbol_panel.rs`、`symbol_panel/`、`emoji_key.rs` | 符號與表情面板；Win＋句號的攔截 |
 | `windows/src/profile.rs`、`bridge.rs` | 設定範本、原子保存、個人詞庫、給 WinUI 的窄 C ABI |
 | `windows/src/registration.rs`、`installer.rs` | 註冊、校驗、更新與回復、舊版清理、解除安裝 |
 | `ui/` | WinUI 3 設定程式（C#／XAML）、初始設定、模型下載與更新／安裝畫面；資料保存與安裝變更透過原生介面執行 |
@@ -43,9 +44,9 @@ PowerPoint 等宿主可拒絕同步編輯鎖。TSF 分開處理 `RequestEditSess
 
 ## 候選窗
 
-兩份操作範本對應上游的按鍵方案：Windows 範本在開引擎時呼叫 `set_key_scheme(1)` 與 `set_vertical_expand(1)`，上游範本用方案 0。候選窗的按鍵、翻頁（`shanjie_engine_page`）與展開都照上游規則，TSF 只負責轉送按鍵與繪製。`shared/src/input.rs` 只保留 Windows 範本英文補全列的 Tab 補字。PageUp／PageDown 在候選、聯想與符號表開著時翻頁，其餘情況交給 App。
+兩份操作範本對應上游的按鍵方案：Windows 範本在開引擎時呼叫 `set_key_scheme(1)` 與 `set_vertical_expand(1)`，上游範本用方案 0。候選窗的按鍵、翻頁（`shanjie_engine_page`）與展開都照上游規則，TSF 只負責轉送按鍵與繪製。`shared/src/input.rs` 只保留 Windows 範本英文補全列的 Tab 補字。PageUp／PageDown 在候選與聯想開著時翻頁，其餘情況交給 App。
 
-Alt 在按鍵翻譯中使用與核心抽象 Option 相同的 bit 4，但 TSF 在一般核心輸入之前分流 Alt、AltGr／Ctrl+Alt 及 Windows 鍵；`Ctrl+Alt+,` 保留符號鍵盤入口。這不表示 macOS Option 與 Windows Alt 的操作契約相同；核心 `engine_option` 只驗證抽象鍵，Windows harness 的 `SetKeyboardState` 也只代表合成鍵盤狀態。
+Alt 在按鍵翻譯中使用與核心抽象 Option 相同的 bit 4，但 TSF 在一般核心輸入之前分流 Alt、AltGr／Ctrl+Alt 及 Windows 鍵；`Ctrl+Alt+,` 保留符號面板入口。這不表示 macOS Option 與 Windows Alt 的操作契約相同；核心 `engine_option` 只驗證抽象鍵，Windows harness 的 `SetKeyboardState` 也只代表合成鍵盤狀態。
 
 學習與前文的隱私判斷在一般按鍵、候選選取及背景 rerank 的 TSF 邊界執行。`IS_PRIVATE`、密碼／PIN scope（含 `IS_ALPHANUMERIC_PIN_SET`）、原生密碼 Edit、唯讀或停用的 context 會暫停學習並清除舊前文、預測及舊 rerank；不再讀取新的前文。未知的宿主執行檔身分也暫停。已知宿主明確回報不支援屬性，或成功回傳空的游標 scope 時，仍可正常輸入與學習；非空選取回傳空值時改在選取起點重查。非密碼的 RichEdit 焦點視窗（如 Windows 11 記事本）查詢 scope 回傳 `E_FAIL` 時視為未設定。Windows 沒有全域等同 macOS Secure Event Input 的保證。密碼管理器以宿主執行檔名稱排除：1Password、Bitwarden、KeePass、KeePassXC、Enpass、Dashlane；不同程序或未標示的網頁欄位仍取決於宿主提供的 scope。選取範圍或 InputScope 查詢失敗時，即使在組字中也會暫停學習及前文讀取，基本組字與提交仍可進行。隱私暫停不改使用者的 learning 設定，local 與 resident 共用同一協定；恢復時仍尊重明確關閉。
 
@@ -67,6 +68,14 @@ Alt 在按鍵翻譯中使用與核心抽象 Option 相同的 bit 4，但 TSF 在
 模型清單與附件優先讀取官方上游，讀取失敗才改讀鏡像，兩者皆失敗才使用離線清單快取；取消下載不觸發鏡像重試。收據中的來源與配套 ID 保持不變。同名已安裝模型以收據讀取的名稱匹配；來源改變不重裝，附件／release 改變時保留舊配套並提供更新。
 
 Windows 的相容索引可以落後於原作者發布清單。模型清單合併通過原生掃描的安裝收據，依元件角色比對配套，不把完整 SR-8 配套當成只有相同 bigram／classes 的兩檔配套。新發佈或同標籤的新雜湊尚未有相容索引時，顯示待驗項目；原作者可讀時不因此查鏡像。內建提示只針對實際較舊且沒有較新元件的配套。
+
+## 符號與表情面板
+
+`shared/src/panel.rs` 保管目錄、分類與最近使用，`panel/search.rs` 負責搜尋：同一串按鍵同時當成標準鍵盤的注音與英文比對，依「整個詞、開頭、簡拼、詞的中段」排序。目錄 `shared/data/panel-catalog.tsv` 是產生檔，改了 `panel-words.tsv`（台灣常用說法）或 `symbols.rs` 後執行 `python scripts/make-panel-catalog.py`。
+
+面板由 TSF 執行緒擁有，沿用候選窗的繪製程式，不搶焦點。開著時 `tsf/symbols.rs` 先攔下它要的鍵，選到的文字經一般的編輯工作階段寫入。其他 App 到前景，或同一執行緒的視窗被點選時關閉。
+
+TSF 不能保留含 Win 的組合鍵，所以 Win＋句號由每個登入工作階段一個的 `featherkey-word-helper` 用低階鍵盤 hook 攔截，hook 有自己的執行緒，除了句號以外的鍵一律直接放行。它在焦點視窗的執行緒上找輸入法的通知視窗（`EMOJI_OFFER` 屬性），找到才接手並通知對方開面板；找不到就把按鍵留給 Windows。
 
 ## 設定程式
 

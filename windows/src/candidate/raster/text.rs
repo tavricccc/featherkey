@@ -46,7 +46,7 @@ type Recording = ((i32, i32), Vec<Mark>);
 
 /// Draws text layouts into a `Pen`'s canvas.
 #[implement(IDWriteTextRenderer)]
-pub(in crate::candidate) struct Text {
+pub(crate) struct Text {
     factory: IDWriteFactory3,
     params: IDWriteRenderingParams,
     contrast: f32,

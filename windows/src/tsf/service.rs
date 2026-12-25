@@ -197,7 +197,7 @@ pub struct Data {
     pub indicator: RefCell<Box<Indicator>>,
     pub(super) word_popup_revision: Cell<u64>,
     pub(super) word_popup: RefCell<Option<Box<crate::word_popup::Popup>>>,
-    pub(super) symbol_panel: RefCell<Option<crate::symbol_panel::SymbolPanel>>,
+    pub(super) symbol_panel: RefCell<Option<Rc<crate::symbol_panel::SymbolPanel>>>,
     pub(super) word_revision: Cell<u64>,
     pub(super) word_request: RefCell<Option<super::add_word::Request>>,
     pub(super) word_lookup: RefCell<Option<crate::selection_text::Lookup>>,
@@ -532,6 +532,7 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 changed,
                 (&*weak as *const std::rc::Weak<Data>).cast_mut().cast(),
             )?; // ControlChannel context is retained alongside its native window.
+            watcher.offer_emoji(preferences.flag("shortcuts", "emoji_panel", true));
             self.data.state.borrow_mut().watcher = Some(watcher);
             self.data.watcher_context.replace(Some(weak));
             if let Ok(bar) = thread.cast::<ITfLangBarItemMgr>() {

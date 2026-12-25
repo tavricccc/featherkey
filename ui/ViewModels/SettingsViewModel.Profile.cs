@@ -48,7 +48,7 @@ public partial class SettingsViewModel
             InitialChinese = profile.Flag("input", "chinese", true); InitialFullWidth = profile.Flag("input", "full_width", false);
             CapsLockEnglish = profile.Flag("input", "caps_lock_english", Interaction == 0);
             BackquoteSymbols = profile.Flag("shortcuts", "backquote_symbols", Interaction == 0); CodeInput = profile.Flag("shortcuts", "code_input", Interaction == 0);
-            SymbolKeyboard = profile.Flag("shortcuts", "symbol_keyboard", Interaction == 0); CtrlBackslash = profile.Flag("shortcuts", "ctrl_backslash", Interaction == 1);
+            SymbolKeyboard = profile.Flag("shortcuts", "symbol_keyboard", Interaction == 0); EmojiPanel = profile.Flag("shortcuts", "emoji_panel", Interaction == 0); CtrlBackslash = profile.Flag("shortcuts", "ctrl_backslash", Interaction == 1);
             ForgetCandidate = profile.Flag("shortcuts", "forget_candidate", false);
             ReadAppearance(profile);
             Learning = profile.Flag("input", "learning", false); Associations = profile.Flag("input", "associations", false);
@@ -162,7 +162,7 @@ public partial class SettingsViewModel
             ("candidates","enter_to_cursor",EnterToCursor), ("candidates","english_hint",EnglishHint),
             ("shortcuts","shift_toggle",ShiftToggle), ("shortcuts","shift_side",ShiftSide), ("shortcuts","ctrl_space_toggle",CtrlSpaceToggle), ("shortcuts","shift_space_toggle",WidthToggle),
             ("shortcuts","ctrl_punctuation",CtrlPunctuation), ("shortcuts","backquote_symbols",BackquoteSymbols), ("shortcuts","code_input",CodeInput),
-            ("shortcuts","symbol_keyboard",SymbolKeyboard), ("shortcuts","ctrl_backslash",CtrlBackslash), ("shortcuts","forget_candidate",ForgetCandidate),
+            ("shortcuts","symbol_keyboard",SymbolKeyboard), ("shortcuts","emoji_panel",EmojiPanel), ("shortcuts","ctrl_backslash",CtrlBackslash), ("shortcuts","forget_candidate",ForgetCandidate),
             ("appearance","theme",Theme), ("appearance","font_size",(int)FontSize), ("appearance","font_family",FontFamilyName), ("appearance","mode_indicator",ModeIndicator), ("appearance","glass_tint",(int)GlassTint)
         }) profile.Set(section, key, value);
         profile.Set("punctuation", "style", PunctuationLayout == 1 ? "mcbopomofo" : "apple");

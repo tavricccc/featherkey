@@ -414,42 +414,39 @@ int wmain(int argc,wchar_t**argv) {
             GUID id{};
             require(proxy->GetPreservedKey(context.Get(),&chord,&id)==S_OK,1501);
             require(SUCCEEDED(keys->OnPreservedKey(context.Get(),id,&accepted)) && accepted,1502);
-            require(store->text==L"符號",1503);
-            // First Right expands, second Right selects the second column.
-            keyboard(0);down(VK_RIGHT);down(VK_RIGHT);down('1');
-            require(store->text==L"「" && compositions()==0,1504);
+            require(store->text.empty() && compositions()==0,1503);
+            // The panel searches by Zhuyin, without touching the document, and Enter types the best result (句號).
+            keyboard(0);for(int key : {'R','M','4','C','L','4'}) down(key);
+            require(store->text.empty() && compositions()==0,1509);
+            down(VK_RETURN);
+            require(store->text==L"。" && compositions()==0,1504);
             wchar_t local[32768];GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
             auto path=std::wstring(local)+L"\\Featherkey\\profile.ini";
             require(WritePrivateProfileStringW(L"shortcuts",L"symbol_keyboard",L"0",path.c_str()),1505);
             localNotify(L"Shanjie.ProfileChanged.v2");
             require(proxy->GetPreservedKey(context.Get(),&chord,&id)==S_FALSE,1506);
             require(WritePrivateProfileStringW(L"shortcuts",L"symbol_keyboard",L"1",path.c_str()),1507);
-            require(WritePrivateProfileStringW(L"candidates",L"layout",L"horizontal",path.c_str()),1509);
             localNotify(L"Shanjie.ProfileChanged.v2");
             require(proxy->GetPreservedKey(context.Get(),&chord,&id)==S_OK,1508);
             keyboard(VK_CONTROL,VK_MENU);
             require(SUCCEEDED(keys->OnPreservedKey(context.Get(),id,&accepted)) && accepted,1510);
-            // Down expands a horizontal list. Number keys follow the highlighted row.
-            keyboard(0);down(VK_DOWN);down(VK_DOWN);down('9');
-            require(store->text==L"「〈" && compositions()==0,1511);
+            // Escape clears a search first, then closes the panel; English works in the same box.
+            keyboard(0);down('R');down(VK_ESCAPE);for(int key : {'E','U','R','O'}) down(key);down(VK_RETURN);
+            require(store->text==L"。€" && compositions()==0,1511);
             keyboard(VK_CONTROL,VK_MENU);accepted=FALSE;
         }
         require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&accepted))&&accepted,1106);
         BOOL eaten=FALSE;require(SUCCEEDED(keys->OnKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&eaten))&&eaten,1107);
         keyboard(0);down(VK_ESCAPE);
-        // Ctrl+Alt+comma also opens the symbol grid in English mode, and its digits pick from it.
+        // Ctrl+Alt+comma also opens the panel in English mode, and it keeps the keys from the document.
         auto english=store->text;v.lVal=0;require(SUCCEEDED(mode->SetValue(serviceClient,&v))&&!chinese(),1290);
         keyboard(VK_CONTROL,VK_MENU);accepted=FALSE;eaten=FALSE;
         require(SUCCEEDED(keys->OnTestKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&accepted))&&accepted,1291);
         require(SUCCEEDED(keys->OnKeyDown(context.Get(),VK_OEM_COMMA,flags(VK_OEM_COMMA,false),&eaten))&&eaten,1292);
         keyboard(0);
-        if(scenario==L"modifiers-empty") {
-            // In a horizontal grid, Down from 。 moves to 」 in the same column.
-            down(VK_DOWN);down(VK_RIGHT);down(VK_DOWN);down(VK_RETURN);
-            require(store->text==english+L"」" && compositions()==0,1512);
-        } else {
-            down('1');require(store->text==english+L"，"&&compositions()==0,1293);
-        }
+        for(int key : {'R','M','4','C','L','4'}) down(key);
+        require(store->text==english,1512);
+        down(VK_RETURN);require(store->text==english+L"。"&&compositions()==0,1293);
         std::puts("EVIDENCE synthetic SetKeyboardState + TSF callbacks; no hardware or foreground App acceptance");
     } else if(scenario.starts_with(L"privacy-")) {
         ComPtr<ITfUIElementMgr> ui;ComPtr<IEnumTfUIElements> elements;

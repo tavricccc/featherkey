@@ -191,7 +191,7 @@ impl Data {
                 } else {
                     output(s.engine.reset(false))?
                 };
-                if [1, 2, 3].contains(&s.special.mode) {
+                if s.special.mode != 0 {
                     out.commit = s.snapshot.preedit.clone();
                 }
                 s.shift_ascii = phonetic_shift && !chinese && !out.preedit.is_empty();

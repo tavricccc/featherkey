@@ -17,7 +17,7 @@ ShanjieKey sj_candidate_key(ShanjieKey,const WinFrame*,bool);
 const char* sj_punctuation(ShanjieKey); bool sj_is_punctuation(ShanjieKey); bool sj_pending(const WinFrame*);
 void* sj_special_new(); void sj_special_free(void*); unsigned sj_special_mode(const void*);
 void sj_special_clear(void*); bool sj_special_starts(ShanjieKey,const char*);
-WinFrame* sj_special_key(void*,ShanjieKey,const char*); WinFrame* sj_special_pick(void*,unsigned);
+WinFrame* sj_special_key(void*,ShanjieKey,const char*);
 void* sj_associated_new(); void sj_associated_free(void*); bool sj_associated_active(const void*);
 void sj_associated_clear(void*); void sj_associated_open(void*,const WinFrame*,const WinFrame*);
 WinFrame* sj_associated_view(const void*); bool sj_associated_handles(const void*,ShanjieKey);

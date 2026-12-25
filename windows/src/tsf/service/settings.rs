@@ -80,6 +80,9 @@ impl Data {
             update_candidates(&mut s, &current);
         }
         self.preserve_symbol_key(current.flag("shortcuts", "symbol_keyboard", true));
+        if let Some(watcher) = &self.state.borrow().watcher {
+            watcher.offer_emoji(current.flag("shortcuts", "emoji_panel", true));
+        }
         if let Some(engine) = retired {
             resident::retire(engine);
         }

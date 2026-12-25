@@ -23,13 +23,13 @@ use windows_numerics::{Matrix3x2, Vector2};
 mod chrome;
 mod color;
 mod text;
-pub(super) use chrome::{Backdrop, Chrome};
-pub(super) use text::Text;
+pub(crate) use chrome::{Backdrop, Chrome};
+pub(crate) use text::Text;
 use color::ColorGlyphs;
 
 /// A pixel rectangle, right and bottom exclusive.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Rect {
+pub(crate) struct Rect {
     pub left: i32,
     pub top: i32,
     pub right: i32,
@@ -50,7 +50,7 @@ impl Rect {
 
 /// A rounded rectangle in pixels.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Shape {
+pub(crate) struct Shape {
     pub left: f32,
     pub top: f32,
     pub right: f32,
@@ -103,7 +103,7 @@ fn stroke(d: f32, width: f32) -> f32 {
 
 /// A colour premultiplied and scaled to 0..255.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Ink([f32; 4]);
+pub(crate) struct Ink([f32; 4]);
 
 impl Ink {
     pub fn new(color: D2D1_COLOR_F) -> Self {
@@ -158,7 +158,7 @@ fn over(dst: [f32; 4], ink: Ink, cover: f32) -> [f32; 4] {
 }
 
 /// The window bitmap: premultiplied BGRA rows, `stride` pixels apart.
-pub(super) struct Canvas<'a> {
+pub(crate) struct Canvas<'a> {
     pixels: &'a mut [u32],
     stride: usize,
     width: i32,
@@ -390,7 +390,7 @@ fn kept<'a, T>(map: &'a mut HashMap<u64, T>, key: u64, limit: usize, make: impl 
 }
 
 /// What a text layout is drawn with: passed to DirectWrite as the drawing context.
-pub(super) struct Pen<'c, 'p> {
+pub(crate) struct Pen<'c, 'p> {
     pub canvas: &'c mut Canvas<'p>,
     pub color: D2D1_COLOR_F,
     /// The colour of text ranges that carry a drawing effect.

@@ -91,7 +91,7 @@ try {
         # The English list of Windows mixed input is compiled into the core; its notices live in this repo since upstream 0.6.1 dropped the list.
         Copy-Item "$upstream/LICENSE","$exportRoot/LICENSES/*","$root/LICENSES/windows-models.md","$root/LICENSES/mode-icons.md","$root/LICENSES/english-words-attribution.txt","$root/LICENSES/SCOWL.txt","$root/LICENSES/SymSpell-MIT.txt" $licenseDir -Force
         Copy-Item "$root/LICENSES/chinese-output-data.md","$root/LICENSES/OpenCC-LICENSE.txt","$root/LICENSES/ChiaKey-LICENSE.txt" $licenseDir -Force
-        Copy-Item "$root/LICENSES/character-roots-data.md" $licenseDir -Force
+        Copy-Item "$root/LICENSES/character-roots-data.md","$root/LICENSES/unicode-emoji-data.md" $licenseDir -Force
         # Upstream attribution template (scripts/attribution.sh): expand @name-suggestion-index-BSD-3-Clause.txt@.
         $template = [IO.File]::ReadAllText("$exportRoot/scripts/cc-by-sa-4.0-attribution.txt.in").Replace("`r`n","`n")
         $nsi = [IO.File]::ReadAllText("$exportRoot/LICENSES/name-suggestion-index-BSD-3-Clause.txt").Replace("`r`n","`n").TrimEnd("`n")

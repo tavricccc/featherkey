@@ -19,6 +19,7 @@ mod legacy_data;
 pub mod data_access;
 mod word_store;
 mod word_popup;
+mod emoji_key;
 mod symbol_panel;
 mod word_gesture;
 pub mod word_helper;

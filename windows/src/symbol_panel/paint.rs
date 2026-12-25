@@ -1,299 +1,310 @@
-//! Double-buffered GDI painting in the candidate window's palette.
-use super::{layout, Hit, State};
-use shanjie_shell::symbols::{self, CATEGORIES};
-use windows::Win32::{
-    Foundation::*,
-    Graphics::{Direct2D::Common::D2D1_COLOR_F, Gdi::*},
-    UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::GetClientRect},
+//! Draws the panel with the candidate window's renderer, so both look alike.
+use super::{
+    fonts::{Fonts, Piece, Style},
+    layout::{self, Area},
+    model::{Hit, Model, COLUMNS, ROWS},
+};
+use crate::candidate::{
+    raster::{Backdrop, Canvas, Chrome, Ink, Pen, Rect, Shape, Text},
+    Palette,
+};
+use shanjie_shell::panel::Side;
+use std::cell::RefCell;
+use windows::{
+    core::{ComObject, Result},
+    Win32::Graphics::Direct2D::Common::D2D1_COLOR_F,
 };
 
-const RECENT: &str = "最近使用";
-const EMPTY_RECENT: &str = "點選的符號會出現在這裡";
+/// Room around the panel for its shadow, in DIPs.
+pub(super) const SIDE_ROOM: f32 = 16.0;
+pub(super) const TOP_ROOM: f32 = 12.0;
+pub(super) const BOTTOM_ROOM: f32 = 22.0;
+const RADIUS: f32 = 14.0;
+const ITEM_RADIUS: f32 = 9.0;
+const EMOJI_TABS: [&str; 10] = ["🕘", "😀", "👋", "🐶", "🍔", "🚗", "⚽", "💡", "💟", "🏁"];
+const SYMBOL_TABS: [&str; 13] = [
+    "🕘", "，", "「", "→", "±", "＄", "℃", "①", "★", "┼", "α", "ㄅ", "Ａ",
+];
 
-#[derive(Clone, Copy)]
-pub(super) struct Colors {
-    background: COLORREF,
-    pub(super) border: COLORREF,
-    text: COLORREF,
-    /// Page names and the status line.
-    hint: COLORREF,
-    accent: COLORREF,
-    /// The current page and the pressed-looking hover.
-    selected: COLORREF,
+pub(super) struct Painter {
+    pub fonts: std::rc::Rc<Fonts>,
+    text: ComObject<Text>,
+    pub palette: Palette,
+    backdrop: RefCell<Backdrop>,
 }
 
-/// `amount` of the way from `from` to `to`, as an opaque GDI color.
-fn mix(from: D2D1_COLOR_F, to: D2D1_COLOR_F, amount: f32) -> COLORREF {
-    let channel = |a: f32, b: f32| ((a + (b - a) * amount).clamp(0.0, 1.0) * 255.0).round() as u32;
-    COLORREF(channel(from.r, to.r) | channel(from.g, to.g) << 8 | channel(from.b, to.b) << 16)
-}
-
-impl From<&crate::candidate::Palette> for Colors {
-    // Tints come from the text color, so they keep their contrast in light, dark and custom themes.
-    fn from(p: &crate::candidate::Palette) -> Self {
-        Self {
-            background: mix(p.background, p.text, 0.0),
-            border: mix(p.border, p.border, 0.0),
-            text: mix(p.text, p.text, 0.0),
-            hint: mix(p.background, p.text, 0.62),
-            accent: mix(p.accent, p.accent, 0.0),
-            selected: mix(p.background, p.text, 0.09),
-        }
-    }
-}
-
-/// Fonts for one DPI.
-pub(super) struct Fonts {
-    dpi: u32,
-    ui: HFONT,
-    symbol: HFONT,
-}
-
-impl Fonts {
-    unsafe fn new(dpi: u32) -> Self {
-        let scale = dpi as f32 / 96.0;
-        let family = crate::font::family();
-        let font = |size: i32, weight: i32| {
-            CreateFontW(
-                -px(size, scale),
-                0,
-                0,
-                0,
-                weight,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,
-                CLEARTYPE_QUALITY,
-                DEFAULT_PITCH.0 as u32,
-                &family,
-            )
-        };
-        Self {
-            dpi,
-            ui: font(14, 400),
-            symbol: font(21, 400),
-        }
-    }
-}
-
-impl Drop for Fonts {
-    fn drop(&mut self) {
-        // SAFETY: Both fonts were created by `Fonts::new` and are not selected into a live DC.
-        unsafe {
-            for font in [self.ui, self.symbol] {
-                if !font.is_invalid() {
-                    let _ = DeleteObject(font.into());
-                }
-            }
-        }
-    }
-}
-
-pub(super) fn px(value: i32, scale: f32) -> i32 {
-    (value as f32 * scale).round() as i32
-}
-
-struct Canvas {
-    dc: HDC,
+/// One frame: where it is drawn, at which scale.
+struct Frame<'c, 'p> {
+    canvas: &'c mut Canvas<'p>,
+    origin: (f32, f32),
     scale: f32,
 }
 
-impl Canvas {
-    fn rect(&self, (left, top, right, bottom): layout::Rect) -> RECT {
-        RECT {
-            left: px(left, self.scale),
-            top: px(top, self.scale),
-            right: px(right, self.scale),
-            bottom: px(bottom, self.scale),
+impl Frame<'_, '_> {
+    fn shape(&self, (left, top, right, bottom): Area, radius: f32) -> Shape {
+        let ((x, y), s) = (self.origin, self.scale);
+        Shape {
+            left: x + left * s,
+            top: y + top * s,
+            right: x + right * s,
+            bottom: y + bottom * s,
+            radius: radius * s,
         }
     }
-
-    unsafe fn fill(&self, area: RECT, color: COLORREF, radius: i32) {
-        let brush = CreateSolidBrush(color);
-        let pen = CreatePen(PS_SOLID, 1, color);
-        let old_brush = SelectObject(self.dc, brush.into());
-        let old_pen = SelectObject(self.dc, pen.into());
-        let r = px(radius, self.scale);
-        let _ = RoundRect(self.dc, area.left, area.top, area.right, area.bottom, r, r);
-        SelectObject(self.dc, old_pen);
-        SelectObject(self.dc, old_brush);
-        let _ = DeleteObject(pen.into());
-        let _ = DeleteObject(brush.into());
+    fn pixels(&self, area: Area) -> Rect {
+        let shape = self.shape(area, 0.0);
+        Rect::covering(shape.left, shape.top, shape.right, shape.bottom)
     }
-
-    unsafe fn text(
-        &self,
-        text: &str,
-        mut area: RECT,
-        font: HFONT,
-        color: COLORREF,
-        format: DRAW_TEXT_FORMAT,
-    ) {
-        let mut wide: Vec<u16> = text.encode_utf16().collect();
-        let old = SelectObject(self.dc, font.into());
-        SetTextColor(self.dc, color);
-        DrawTextW(
-            self.dc,
-            &mut wide,
-            &mut area,
-            format | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
-        );
-        SelectObject(self.dc, old);
+    fn fill(&mut self, area: Area, radius: f32, color: D2D1_COLOR_F) {
+        let shape = self.shape(area, radius);
+        let clip = self.canvas.bounds();
+        self.canvas.fill(clip, shape, Ink::new(color));
     }
 }
 
-/// Insets a rectangle on every side.
-fn inset(area: RECT, by: i32) -> RECT {
-    RECT {
-        left: area.left + by,
-        top: area.top + by,
-        right: area.right - by,
-        bottom: area.bottom - by,
-    }
+fn inset((left, top, right, bottom): Area, by: f32) -> Area {
+    (left + by, top + by, right - by, bottom - by)
 }
 
-unsafe fn draw(state: &State, canvas: &Canvas, fonts: &Fonts, size: RECT) {
-    let colors = state.colors;
-    let hover = state.hover.get();
-    canvas.fill(size, colors.background, 0);
-    canvas.text(
-        "符號",
-        canvas.rect(layout::title()),
-        fonts.ui,
-        colors.text,
-        DT_LEFT,
-    );
-    let close = canvas.rect(layout::close());
-    if hover == Some(Hit::Close) {
-        canvas.fill(close, colors.selected, 6);
-    }
-    canvas.text("✕", close, fonts.ui, colors.text, DT_CENTER);
-    draw_pages(state, canvas, fonts);
-    draw_symbols(state, canvas, fonts);
+/// What the mouse and the animation add to the model.
+pub(super) struct Look {
+    pub scale: f32,
+    /// Where the highlight is drawn: a cell's left and top.
+    pub highlight: Option<(f32, f32)>,
+    pub hover: Option<Hit>,
 }
 
-unsafe fn draw_pages(state: &State, canvas: &Canvas, fonts: &Fonts) {
-    let (colors, hover) = (state.colors, state.hover.get());
-    for index in 0..layout::PAGES as usize {
-        let area = canvas.rect(layout::page(index));
-        let current = state.page.get() == index;
-        if current || hover == Some(Hit::Page(index)) {
-            canvas.fill(area, colors.selected, 6);
-        }
-        if current {
-            let bar = RECT {
-                left: area.left,
-                top: area.top + px(7, canvas.scale),
-                right: area.left + px(3, canvas.scale),
-                bottom: area.bottom - px(7, canvas.scale),
-            };
-            canvas.fill(bar, colors.accent, 2);
-        }
-        let name = if index == 0 {
-            RECENT
-        } else {
-            CATEGORIES[index - 1].name
-        };
-        let label = RECT {
-            left: area.left + px(12, canvas.scale),
-            ..area
-        };
-        canvas.text(
-            name,
-            label,
-            fonts.ui,
-            if current { colors.text } else { colors.hint },
-            DT_LEFT,
-        );
-    }
-}
-
-unsafe fn draw_symbols(state: &State, canvas: &Canvas, fonts: &Fonts) {
-    let (colors, hover) = (state.colors, state.hover.get());
-    let page = state.symbols();
-    if page.is_empty() {
-        canvas.text(
-            EMPTY_RECENT,
-            canvas.rect(layout::grid()),
-            fonts.ui,
-            colors.hint,
-            DT_CENTER,
-        );
-    }
-    for (index, symbol) in page.iter().enumerate() {
-        let area = canvas.rect(layout::symbol(index));
-        if hover == Some(Hit::Symbol(index)) {
-            canvas.fill(inset(area, px(2, canvas.scale)), colors.selected, 6);
-        }
-        canvas.text(
-            &symbol.to_string(),
-            area,
-            fonts.symbol,
-            colors.text,
-            DT_CENTER,
-        );
-    }
-    if let Some(Hit::Symbol(index)) = hover {
-        if let Some(&symbol) = page.get(index) {
-            let status = format!("{symbol}　{}", symbols::code_point(symbol));
-            let area = canvas.rect(layout::status());
-            canvas.text(
-                &status,
-                RECT {
-                    left: area.left + px(8, canvas.scale),
-                    ..area
-                },
-                fonts.ui,
-                colors.hint,
-                DT_LEFT,
-            );
-        }
-    }
-}
-
-pub(super) unsafe fn paint(state: &State, window: HWND) {
-    let mut ps = PAINTSTRUCT::default();
-    let dc = BeginPaint(window, &mut ps);
-    let mut size = RECT::default();
-    let _ = GetClientRect(window, &mut size);
-    let dpi = GetDpiForWindow(window).max(96);
-    {
-        let mut fonts = state.fonts.borrow_mut();
-        if fonts.as_ref().is_none_or(|f| f.dpi != dpi) {
-            *fonts = Some(Fonts::new(dpi));
-        }
-    }
-    let memory = CreateCompatibleDC(Some(dc));
-    let bitmap = CreateCompatibleBitmap(dc, size.right, size.bottom);
-    let old = SelectObject(memory, bitmap.into());
-    SetBkMode(memory, TRANSPARENT);
-    if let Some(fonts) = state.fonts.borrow().as_ref() {
-        draw(
-            state,
-            &Canvas {
-                dc: memory,
-                scale: dpi as f32 / 96.0,
-            },
+impl Painter {
+    pub fn new(fonts: std::rc::Rc<Fonts>, palette: Palette) -> Result<Self> {
+        Ok(Self {
+            text: Text::new(&fonts.factory)?,
             fonts,
-            size,
-        );
+            palette,
+            backdrop: Default::default(),
+        })
     }
-    let _ = BitBlt(
-        dc,
-        0,
-        0,
-        size.right,
-        size.bottom,
-        Some(memory),
-        0,
-        0,
-        SRCCOPY,
-    );
-    SelectObject(memory, old);
-    let _ = DeleteObject(bitmap.into());
-    let _ = DeleteDC(memory);
-    let _ = EndPaint(window, &ps);
+
+    pub fn draw(&self, canvas: &mut Canvas, model: &Model, look: &Look) -> Result<()> {
+        let scale = look.scale;
+        let mut frame = Frame {
+            canvas,
+            origin: ((SIDE_ROOM * scale).round(), (TOP_ROOM * scale).round()),
+            scale,
+        };
+        let mut panel = frame.shape((0.0, 0.0, layout::WIDTH, layout::HEIGHT), RADIUS);
+        (panel.right, panel.bottom) = (panel.right.ceil(), panel.bottom.round());
+        Chrome {
+            panel,
+            scale,
+            shadow: self.palette.shadow,
+            background: self.palette.background,
+            border: self.palette.border,
+            edge: self.palette.edge,
+        }
+        .draw(frame.canvas, &mut self.backdrop.borrow_mut());
+        self.search(&mut frame, model)?;
+        self.sides(&mut frame, model, look)?;
+        self.tabs(&mut frame, model, look)?;
+        self.grid(&mut frame, model, look)?;
+        self.status(&mut frame, model, look)
+    }
+
+    /// The tint behind the chosen item, and the colour of text on it. High contrast has no tints.
+    fn chosen(&self) -> (D2D1_COLOR_F, D2D1_COLOR_F) {
+        if self.palette.mark.a > 0.0 {
+            (self.palette.mark, self.palette.text)
+        } else {
+            (self.palette.accent, self.palette.selected)
+        }
+    }
+
+    fn put(
+        &self,
+        frame: &mut Frame,
+        piece: &Piece,
+        (x, middle): (f32, f32),
+        color: D2D1_COLOR_F,
+        clip: Area,
+    ) -> Result<()> {
+        let clip = frame.pixels(clip);
+        let mut pen = Pen {
+            clip,
+            color,
+            effect: color,
+            scale: frame.scale,
+            origin: frame.origin,
+            canvas: frame.canvas,
+        };
+        Text::draw(
+            &self.text,
+            &piece.layout,
+            &mut pen,
+            x,
+            middle - piece.middle,
+        )
+    }
+
+    fn centered(
+        &self,
+        frame: &mut Frame,
+        piece: &Piece,
+        area: Area,
+        color: D2D1_COLOR_F,
+    ) -> Result<()> {
+        let (left, top, right, bottom) = area;
+        let x = (left + right - piece.width) / 2.0;
+        self.put(frame, piece, (x, (top + bottom) / 2.0), color, area)
+    }
+
+    fn search(&self, frame: &mut Frame, model: &Model) -> Result<()> {
+        let area = layout::SEARCH;
+        frame.fill(area, ITEM_RADIUS, self.palette.divider);
+        if self.palette.mark.a == 0.0 {
+            // High contrast: the divider is the text colour, so leave only an outline of it.
+            frame.fill(inset(area, 1.0), ITEM_RADIUS - 1.0, self.palette.background);
+        }
+        let (left, top, right, bottom) = inset(area, 6.0);
+        let (left, right, middle) = (left + 4.0, right - 4.0, (top + bottom) / 2.0);
+        let (text, color) = if model.query.is_empty() {
+            ("搜尋", self.palette.number)
+        } else {
+            (model.label.as_str(), self.palette.text)
+        };
+        let piece = self.fonts.piece(Style::Text, text)?;
+        let typed = if model.query.is_empty() {
+            0.0
+        } else {
+            piece.width
+        };
+        // The end of a long search stays in view.
+        let x = left - (typed + 3.0 - (right - left)).max(0.0);
+        if model.armed {
+            let caret = x + typed + 1.0;
+            frame.fill((caret, top, caret + 1.5, bottom), 0.75, self.palette.accent);
+        }
+        let indent = if model.query.is_empty() { 5.0 } else { 0.0 };
+        self.put(
+            frame,
+            &piece,
+            (x + indent, middle),
+            color,
+            (left, top, right, bottom),
+        )
+    }
+
+    fn tint(&self, frame: &mut Frame, area: Area, chosen: bool, hovered: bool) -> D2D1_COLOR_F {
+        let (mark, ink) = self.chosen();
+        if chosen {
+            frame.fill(area, ITEM_RADIUS, mark);
+            return ink;
+        }
+        if hovered && self.palette.mark.a > 0.0 {
+            frame.fill(area, ITEM_RADIUS, self.palette.divider);
+        }
+        self.palette.label
+    }
+
+    fn sides(&self, frame: &mut Frame, model: &Model, look: &Look) -> Result<()> {
+        for (side, name) in [(Side::Emoji, "表情"), (Side::Symbols, "符號")] {
+            let area = layout::side(side);
+            let hovered = look.hover == Some(Hit::Side(side));
+            let ink = self.tint(frame, area, side == model.side, hovered);
+            self.centered(frame, &self.fonts.piece(Style::Text, name)?, area, ink)?;
+        }
+        Ok(())
+    }
+
+    fn tabs(&self, frame: &mut Frame, model: &Model, look: &Look) -> Result<()> {
+        let icons: &[&str] = match model.side {
+            Side::Emoji => &EMOJI_TABS,
+            Side::Symbols => &SYMBOL_TABS,
+        };
+        for (page, icon) in icons.iter().enumerate() {
+            let area = layout::tab(page, icons.len());
+            let chosen = page == model.page && model.query.is_empty();
+            let ink = self.tint(frame, area, chosen, look.hover == Some(Hit::Page(page)));
+            let emoji = page == 0 || model.side == Side::Emoji;
+            let style = if emoji { Style::TabEmoji } else { Style::Text };
+            self.centered(frame, &self.fonts.piece(style, icon)?, area, ink)?;
+        }
+        Ok(())
+    }
+
+    fn grid(&self, frame: &mut Frame, model: &Model, look: &Look) -> Result<()> {
+        if model.shown.is_empty() {
+            let text = if model.query.is_empty() {
+                "用過的會出現在這裡"
+            } else {
+                "找不到符合的結果"
+            };
+            let piece = self.fonts.piece(Style::Text, text)?;
+            return self.centered(frame, &piece, layout::GRID, self.palette.label);
+        }
+        let (mark, on_mark) = self.chosen();
+        if let Some((left, top)) = look.highlight {
+            let area = (left, top, left + layout::CELL, top + layout::CELL);
+            frame.fill(inset(area, 1.0), ITEM_RADIUS, mark);
+        }
+        let first = model.top * COLUMNS;
+        for (place, entry) in model
+            .shown
+            .iter()
+            .skip(first)
+            .take(COLUMNS * ROWS)
+            .enumerate()
+        {
+            let style = match entry.side {
+                Side::Emoji => Style::Emoji,
+                Side::Symbols => Style::Symbol,
+            };
+            let ink = if first + place == model.selected {
+                on_mark
+            } else {
+                self.palette.text
+            };
+            let piece = self.fonts.piece(style, entry.text)?;
+            self.centered(frame, &piece, layout::cell(place), ink)?;
+        }
+        if let Some(mark) = layout::scroll_mark(model.top, model.rows()) {
+            frame.fill(mark, 1.5, self.palette.number);
+        }
+        Ok(())
+    }
+
+    /// The name of the tab under the mouse, or of the chosen entry with a symbol's code point.
+    fn status(&self, frame: &mut Frame, model: &Model, look: &Look) -> Result<()> {
+        let (left, top, right, bottom) = layout::STATUS;
+        let middle = (top + bottom) / 2.0;
+        let page = match look.hover {
+            Some(Hit::Page(0)) => Some("最近使用"),
+            Some(Hit::Page(page)) => model.side.page_names().get(page - 1).copied(),
+            _ => None,
+        };
+        let entry = model.chosen().filter(|_| page.is_none());
+        let Some(name) = page.or(entry.map(|e| e.name)) else {
+            return Ok(());
+        };
+        let piece = self.fonts.piece(Style::Status, name)?;
+        self.put(
+            frame,
+            &piece,
+            (left, middle),
+            self.palette.label,
+            layout::STATUS,
+        )?;
+        let symbol = entry.filter(|e| e.side == Side::Symbols);
+        if let Some(symbol) = symbol.and_then(|e| e.text.chars().next()) {
+            let code = shanjie_shell::symbols::code_point(symbol);
+            let piece = self.fonts.piece(Style::Status, &code)?;
+            let x = right - piece.width;
+            self.put(
+                frame,
+                &piece,
+                (x, middle),
+                self.palette.number,
+                layout::STATUS,
+            )?;
+        }
+        Ok(())
+    }
 }

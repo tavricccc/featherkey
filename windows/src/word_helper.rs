@@ -103,7 +103,7 @@ struct State{
     window:HWND,source:HWND,data:PathBuf,prefs:crate::profile::Document,refresh:Instant,
     gesture:Gesture,held:[bool;256],epoch:u64,worker:Option<Worker>,popup:Option<Box<Popup>>,parent:Option<HANDLE>,
     notice:Option<crate::selection_notice::Notice>,
-    hook:Option<HHOOK>,
+    hook:Option<HHOOK>,emoji:crate::emoji_key::EmojiKey,
 }
 impl State{
     fn close(&mut self){
@@ -165,6 +165,7 @@ impl State{
                 crate::runtime_log::event("word.gesture.reconciled");
             }
             if let Ok(p)=crate::profile::load(&crate::profile::path()){crate::font::choose(p.get("appearance","font_family",""));self.prefs=p;}
+            self.emoji.enable(self.prefs.flag("shortcuts","emoji_panel",true));
             self.refresh=Instant::now();
             if !self.prefs.flag("shortcuts","add_word",true){self.close();}
             if let Some(p)=&self.popup{let _=p.set_appearance(self.prefs.number("appearance","theme",0),crate::appearance::Appearance::from_document(&self.prefs));}
@@ -248,7 +249,7 @@ pub fn serve(parent:u32)->Result<()> {unsafe{
     let prefs=crate::profile::load(&crate::profile::path()).unwrap();
     crate::font::choose(prefs.get("appearance","font_family",""));
     STATE.with(|s|*s.borrow_mut()=Some(State{window,source:HWND::default(),data,prefs,
-        refresh:Instant::now(),gesture:Gesture::default(),held:[false;256],epoch:0,worker:None,popup:None,parent:handle,notice:None,hook:None}));
+        refresh:Instant::now(),gesture:Gesture::default(),held:[false;256],epoch:0,worker:None,popup:None,parent:handle,notice:None,hook:None,emoji:Default::default()}));
     SetPropW(window,w!("Shanjie.WordHelper.Ready.v1"),Some(HANDLE(1usize as _)))?;
     SetTimer(Some(window),1,1000,None);
     let mut message=MSG::default();while GetMessageW(&mut message,None,0,0).as_bool(){let _=TranslateMessage(&message);DispatchMessageW(&message);}

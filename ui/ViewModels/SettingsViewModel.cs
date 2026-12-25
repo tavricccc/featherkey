@@ -162,6 +162,7 @@ public partial class SettingsViewModel : ObservableObject
     }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadingPanelShown))] public partial bool ReadingPanel { get; set; }
     [ObservableProperty] public partial bool SymbolKeyboard { get; set; }
+    [ObservableProperty] public partial bool EmojiPanel { get; set; }
     internal const int HalfPunctDefaultMask = 0x006099FF;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct))] public partial bool HalfPunct { get; set; }
     public bool CanUseHalfPunct => UpstreamKeys;
