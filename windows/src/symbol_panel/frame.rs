@@ -43,7 +43,9 @@ pub(super) unsafe fn display(state: &State, window: HWND) -> Result<()> {
     let Some(buffer) = buffer.as_mut() else {
         return Err(E_UNEXPECTED.into());
     };
+    state.painter.pictures.begin();
     draw(state, buffer, w, h)?;
+    state.painter.pictures.request(window);
     let fade = progress(state.opened.get(), FAST_MS as f32, SMOOTH).unwrap_or(1.0);
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,

@@ -157,6 +157,7 @@ impl Data {
                     animation: appearance.animation,
                     recent_file,
                     remember,
+                    kept: self.emoji_pictures.clone(),
                     pick,
                 })
             }

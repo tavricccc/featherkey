@@ -281,7 +281,7 @@ impl<'a> Canvas<'a> {
         }
     }
     /// Blends premultiplied pixels whose top-left is at `(left, top)`.
-    fn sprite(&mut self, clip: Rect, left: i32, top: i32, width: i32, pixels: &[u32]) {
+    pub fn sprite(&mut self, clip: Rect, left: i32, top: i32, width: i32, pixels: &[u32]) {
         let height = pixels.len() as i32 / width.max(1);
         let area = Rect { left, top, right: left + width, bottom: top + height }.and(clip).and(self.bounds());
         if area.left == area.right {
