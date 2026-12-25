@@ -148,7 +148,8 @@
                             <controls:SettingToggle Label="Ctrl＋反斜線輸入頓號" Description="Ctrl 標點開啟時也能輸入頓號。" IsOn="{x:Bind Vm.CtrlBackslash, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="反引號＋標點輸入全形標點" IsOn="{x:Bind Vm.BackquoteSymbols, Mode=TwoWay}"/>
                             <controls:SettingToggle Label="反引號＋U 輸入 Unicode" IsOn="{x:Bind Vm.CodeInput, Mode=TwoWay}"/>
-                            <controls:SettingToggle Label="Ctrl＋Alt＋逗號開啟符號鍵盤" IsOn="{x:Bind Vm.SymbolKeyboard, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="Ctrl＋Alt＋逗號開啟符號面板" IsOn="{x:Bind Vm.SymbolKeyboard, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="Win＋句號開啟表情面板" Description="關閉時由 Windows 的表情面板開啟。" IsOn="{x:Bind Vm.EmojiPanel, Mode=TwoWay}"/>
                         </controls:SettingCard>
                     </StackPanel>
                     <StackPanel x:Name="Candidates" Visibility="Collapsed">

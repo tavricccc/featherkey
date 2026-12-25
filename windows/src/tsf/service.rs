@@ -532,6 +532,7 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 changed,
                 (&*weak as *const std::rc::Weak<Data>).cast_mut().cast(),
             )?; // ControlChannel context is retained alongside its native window.
+            watcher.offer_emoji(preferences.flag("shortcuts", "emoji_panel", true));
             self.data.state.borrow_mut().watcher = Some(watcher);
             self.data.watcher_context.replace(Some(weak));
             if let Ok(bar) = thread.cast::<ITfLangBarItemMgr>() {
