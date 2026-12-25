@@ -2,7 +2,7 @@
 
 給維護者：輕羽注音怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 
-核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.3.1（`6e62cfa0`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
+核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.3.2（`cd5f349d`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
 
 `upstream/shanjie` 的追蹤檔案保持原樣。`scripts/prepare-core.ps1` 每次把上游 core 複製到 `build/core`，再套用下表的覆蓋。**子模組沒改，不代表建出來的核心等於上游**：原鍵混打、選字學習預覽、讀音項與 128 音節上限都是核心行為變更，不是改設定就能做到。
 
@@ -20,6 +20,7 @@ Windows 在準備出貨資料時，將 `data/packs/` 的「蟹堡王」與 143 �
 - v1.2.0／v1.2.1：SJT30002 無損連文表與按需載入、掃描頁回收與前綴快取、200,000 字英文字表與「還」讀音修正、醫學詞包擴充（17,294 詞）與法律詞包（669 詞，預設關閉，皆含 `-boost.tsv` 與 `-protect.tsv`）、雙拼（`layout = 2`，微軟／國標／自訂匯入）與無聲調連續漢語拼音（`layout = 3`）、未完成音節原始按鍵（`shanjie_engine_set_english_raw_preedit`），以及自動判定小寫英文的補全列（[#407](https://github.com/Nanako0129/BopoMola/pull/407)，移除了先前在 `prepare-smart-input.ps1` 的 Windows 覆蓋）。
 - v1.2.2：同音節快打多一個數字鍵時吸收（[#421](https://github.com/Nanako0129/BopoMola/pull/421)，與 `prepare-smart-input.ps1` 的數字層覆蓋並存）、會意小模型工作區重用與啟動暫存配置（[#408](https://github.com/Nanako0129/BopoMola/pull/408)、[#416](https://github.com/Nanako0129/BopoMola/pull/416)）、天文詞條讀音（[#412](https://github.com/Nanako0129/BopoMola/pull/412)）。右方數字鍵盤 `KEYPAD`（kind 16）不使用，數字鍵盤仍由 TSF 照微軟注音處理。
 - v1.3.0／v1.3.1：資料讀取模式（`AssetMode`，Windows 固定用速度優先）、預編譯英文詞表 `english-auto.sjea`、選了預測詞後接著預測下一個詞、把握足夠時略過會意校正、補讀音與語氣詞音節，以及「命理與占星詞」「動畫迷因台詞」詞包。下列上游功能不接：拼音／雙拼標點排列與反引號標點窗（鍵盤配置只留標準注音）、空白鍵行為、從游標右側選字、「Shift + Enter 只確認組字」開關，以及上游的簡體輸出與全形狀態（Windows 前端已有自己的實作）。
+- v1.3.2：詞庫增補店家與品牌詞及讀音、移除 94 個冒犯詞並精簡迷因詞包；語意校正的工作區在 Windows 上改為用多少長多少，移除我們相同的覆蓋。被重新判讀成注音的數字鍵可再還原成數字，`prepare-smart-input.ps1` 補上原鍵混打記錄的原始按鍵同步。下列新功能不接：標點小鍵盤（`insert_symbol`）、兩層符號選單（`set_symbol_menu`，上游在方案 1 也預設關閉）與全形按鍵開關（`set_full_width_keys`，維持預設開啟）。
 
 ## 核心覆蓋
 
@@ -41,7 +42,7 @@ Windows 在準備出貨資料時，將 `data/packs/` 的「蟹堡王」與 143 �
 | `core/src/learn_store.rs` | 學習資料夾的 DACL 加上 `OICI`，並把資料夾與學習檔的擁有者固定為目前使用者。上游的資料夾只放學習檔，所以不帶繼承；Windows 的設定、詞庫與更新下載也在裡面，沒有繼承時，管理員權限建立的檔案會讓一般權限無法存取。仍只寫入物件本身，既有檔案與硬連結對端不受影響 | `prepare-learning-access.ps1` |
 | `core/src/digits.rs` | 混打專用的欄位正規化查詢 `Legal::tail_units_mixed` 與 `Scorer::decide_mixed`（混打關閉時與上游一致） | `prepare-smart-input.ps1` |
 | `core/src/ffi.rs` | 追加 Windows 專用的輸入選項、標點、讀音、聯想與混打 ABI（`shanjie_windows_*`），不改上游既有簽名 | `platform/*_windows_ffi.rs`、`windows/src/engine.rs` |
-| `core/src/tinylm.rs` | 語意校正保留最近幾次算過的字（字首樹），多打一個字只算新的字；分數與上游逐位元相同。前文清除或釋放記憶體時一併清掉。工作區改為用多少長多少，不預留最大值 | `prepare-rerank.ps1`、`platform/rerank_tree_windows.rs` |
+| `core/src/tinylm.rs` | 語意校正保留最近幾次算過的字（字首樹），多打一個字只算新的字；分數與上游逐位元相同。前文清除或釋放記憶體時一併清掉 | `prepare-rerank.ps1`、`platform/rerank_tree_windows.rs` |
 | `core/Cargo.toml` | 加入資料映像建置工具 `map-lexicon`、`map-predidx`、`map-english` | `prepare-lm.ps1`、`platform/map_*.rs` |
 | `core/src/mmap.rs` | 開檔時允許刪除共用，更新與替換檔案不必等核心結束 | `prepare-lm.ps1` |
 

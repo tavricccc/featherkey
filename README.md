@@ -14,7 +14,7 @@
 [![下載次數](https://img.shields.io/github/downloads/tavricccc/featherkey/total?label=%E4%B8%8B%E8%BC%89)](https://github.com/tavricccc/featherkey/releases)
 <br>
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?logo=windows)](#安裝)
-[![核心](https://img.shields.io/badge/%E6%A0%B8%E5%BF%83-%E5%96%84%E8%A7%A3%20v1.3.1-b83a2e)](UPSTREAM-CHANGES.md)
+[![核心](https://img.shields.io/badge/%E6%A0%B8%E5%BF%83-%E5%96%84%E8%A7%A3%20v1.3.2-b83a2e)](UPSTREAM-CHANGES.md)
 [![授權](https://img.shields.io/github/license/tavricccc/featherkey?label=%E6%8E%88%E6%AC%8A)](#授權)
 
 [**下載安裝程式**](https://github.com/tavricccc/featherkey/releases/latest) · [版本歷程](Changelog.md) · [回報問題](https://github.com/tavricccc/featherkey/issues)
@@ -26,7 +26,7 @@
 
 ## 特色
 
-- **整句選字更準**：輸入核心、詞庫與模型配套全部來自上游善解輸入法 v1.3.1，出貨完整詞庫、詞包與上游指定的模型（含會意 SJ-SR-10-31M 與常談）。
+- **整句選字更準**：輸入核心、詞庫與模型配套全部來自上游善解輸入法 v1.3.2，出貨完整詞庫、詞包與上游指定的模型（含會意 SJ-SR-10-31M 與常談）。
 - **微軟注音的手感**：預設 Windows 範本照微軟注音按鍵習慣，↓ 開候選、Enter 只提交游標前、單按 Shift 切換中英；也可一鍵改用上游範本。對照見[微軟注音差異與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 - **中英混打**：上游判斷或原鍵混打二選一，按住 Shift 打英文、放開直接接中文，英文段可補全。
 - **會學你的選字**：選字立即記住、改選或取消會撤回；常改選的詞會變成預設。

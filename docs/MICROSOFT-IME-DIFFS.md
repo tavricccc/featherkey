@@ -115,7 +115,7 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 
 上游範本（S 欄）照善解輸入法的預設，只有下面幾項不同。和善解不同的新決定記在這裡。
 
-| 項目 | 輕羽注音 | 善解輸入法 v1.3.1 |
+| 項目 | 輕羽注音 | 善解輸入法 v1.3.2 |
 | --- | --- | --- |
 | 經典台詞（`engine.quote_pack`）、醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`）、命理與占星詞（`engine.astro_pack`）、動畫迷因台詞（`engine.acgmeme_pack`） | 開。詞包一律預設開啟，上游之後新增的也是；schema 13 以前的設定檔升級時開啟一次，之後手動關閉會保留 | 關 |
 | 中英混打（`input.mixed_input`／`input.upstream_english`） | 新設定檔預設「原鍵混打」（`1`、`0`），既有設定檔保留原本的混打模式 | 上游英文（自動判斷） |
