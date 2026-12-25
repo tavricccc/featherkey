@@ -118,8 +118,7 @@ try {
             $temporary = Join-Path $image.Folder ".$($image.Name)-$([guid]::NewGuid().ToString('N')).stage"
             $arguments = @($image.Arguments) + $temporary
             try {
-                $cargoTarget = Join-Path $root 'build/core/target'
-                & cargo run --release --quiet --manifest-path "$root/build/core/Cargo.toml" --target-dir $cargoTarget --bin $image.Tool -- @arguments
+                & cargo run --release --quiet --manifest-path "$root/build/core/Cargo.toml" --bin $image.Tool -- @arguments
                 if ($LASTEXITCODE) { throw "$($image.Name) compilation failed." }
                 $item = Get-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue
                 if (!$item) {
