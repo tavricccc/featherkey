@@ -45,9 +45,9 @@ jobs:
             *) exit "$status" ;;
           esac
 
+  # Only a positive documentation-only answer skips the tests; a failed detection still runs them.
   unit-tests:
     needs: changes
-    # Only a positive documentation-only answer skips the tests; a failed detection still runs them.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     # Run the lightweight CI baseline with the Visual Studio 2026 generator.
     runs-on: windows-2025-vs2026

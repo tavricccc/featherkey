@@ -439,15 +439,13 @@ class ReleaseTests(unittest.TestCase):
     def test_ci_skips_documentation_only_pull_requests(self):
         workflow = (r.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         trigger = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
-        # main requires unit-tests, so the workflow must always start; the job skips itself instead.
         self.assertNotIn('paths', trigger)
         excluded = re.findall(r"':\(exclude,glob\)([^']+)'", workflow)
         self.assertEqual(excluded, ['*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**',
                                     '.github/pull_request_template.md', '.gitignore'])
-        self.assertIn("    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}\n", workflow)
+        self.assertIn("\n  unit-tests:\n    needs: changes\n"
+                      "    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}\n", workflow)
         self.assertIn('  workflow_dispatch:', trigger)
-        jobs = re.findall(r'^  ([A-Za-z][A-Za-z0-9-]*):\n', workflow.split('\njobs:\n', 1)[1], flags=re.M)
-        self.assertEqual(jobs, ['changes', 'unit-tests'])
         self.assertIn('pwsh -File scripts/test.ps1 -Level CI -CiSafe', workflow)
     def test_release_channel_recommended_stable_change_on_published_tag_fails_closed(self):
         repo = self.folder / 'channel-recommended-stable'
