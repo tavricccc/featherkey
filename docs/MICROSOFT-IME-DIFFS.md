@@ -42,8 +42,8 @@ Windows 範本使用上游的按鍵方案 1（微軟注音的按鍵習慣，依 
 ### Windows 範本的其他處理
 
 - **標點**預設使用微軟注音的配置。中文半形模式可在「標點符號 → 標點樣式」開啟「自訂符號全／半形」並逐鍵選擇寬度。開關預設關閉，關閉時保留選擇。全形模式統一輸出全形。反引號快捷鍵優先。沒有組字時，主鍵盤的符號與數字鍵盤的 `/ * - + .` 預設留在組字裡（`symbols_in_composition`）。關閉此項後，半形符號由 App 接收，指定全形的符號由輸入法直接送出。全形與半形符號都可用 ↓ 選替代項。反引號接 Shift＋反斜線輸入「｜」，按 ↓ 可選箭頭。
-- **符號表**：保留舊版的符號家族與「……」「⋯⋯」「——」，補上小麥注音符號表（MIT 署名）、符號鍵盤和可查證的微軟注音候選。星號候選首頁可選「★」「☆」，各組純文字符號之後才接相關 emoji。自訂標點表照上游規則覆寫。[微軟注音使用說明](https://support.microsoft.com/zh-tw/windows/hardware/input-devices/microsoft-traditional-chinese-ime) · [公開符號對照表](https://www.tsjh.ntpc.edu.tw/p/404-1000-6387.php?Lang=zh-tw) · [BopoMola 的 Windows 11 實測](https://github.com/Nanako0129/BopoMola/blob/ced0bc6791cc06f1a2dc626fb1876e8ee6afa6df/docs/windows/ms-zhuyin-ref.md)
-- **數字鍵**：上方數字鍵組成一個字時，候選包含該鍵的數字、注音或聲調與 Shift 符號。單按數字顯示並送出數字本身，按鍵仍保留，後續可組成注音（`184` 是「爸」）；接著按符號鍵時數字保留，符號接在後面（`1` 再 `Shift+5` 是 `1%`）。原鍵混打按數字鍵不開候選，按 ↓ 才列出。
+- **符號表**：保留舊版的符號家族與「……」「⋯⋯」「——」，補上小麥注音符號表（MIT 署名）和可查證的微軟注音候選。星號候選首頁可選「★」「☆」，各組純文字符號之後才接相關 emoji。自訂標點表照上游規則覆寫。[微軟注音使用說明](https://support.microsoft.com/zh-tw/windows/hardware/input-devices/microsoft-traditional-chinese-ime) · [公開符號對照表](https://www.tsjh.ntpc.edu.tw/p/404-1000-6387.php?Lang=zh-tw) · [BopoMola 的 Windows 11 實測](https://github.com/Nanako0129/BopoMola/blob/ced0bc6791cc06f1a2dc626fb1876e8ee6afa6df/docs/windows/ms-zhuyin-ref.md)
+- **符號與表情面板**：符號與表情共用一個搜尋框。直接打注音，不必選字；聲調和每個字後面的韻母可省略，也可以打英文。方向鍵選取，Tab 換分類，Enter 輸入並關閉，Shift＋Enter 輸入後留著，Esc 先清除搜尋再關閉。滑鼠點選後面板留著，鍵盤還給 App；點面板以外的地方就關閉。輸入時先送出組字再接上符號。字型沒有的表情不列出；Windows 沒有國旗圖案，以兩個字母顯示。膚色變化不提供。密碼與私密欄位裡的選用不記進「最近使用」。
 - **全形模式**：沒有組字時，Shift＋字母與符號鍵改由輸入法送出全形字元。
 - **英文段的 Tab**：進入英文補全列後，Tab 補上反白的字並留在組字中。
 - **組字反白**：只在游標移進句中時反白目前的詞段；詞段涵蓋整句時只反白游標所在的字。游標在句尾、還在往後打時不反白，沒有組字就不反白。
@@ -100,7 +100,8 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `shortcuts.ctrl_punctuation` | Ctrl／Ctrl＋Shift 標點 | 1／0 |
 | `shortcuts.backquote_symbols` | 反引號＋標點 | 1／0 |
 | `shortcuts.code_input` | 反引號＋U 的 Unicode 字碼，按 Space 或 Enter 結束；微軟另有反引號＋B 的內碼輸入，這裡不提供 | 1／0 |
-| `shortcuts.symbol_keyboard` | Ctrl＋Alt＋逗號開啟符號清單，中英文模式都能用。直排按 → 展開三欄，橫排按 ↓ 展開五列，也可按 Tab 展開。數字 1–9 選反白所在欄或列的符號，選取後關閉 | 1／0 |
+| `shortcuts.symbol_keyboard` | Ctrl＋Alt＋逗號開啟符號面板，中英文模式都能用 | 1／0 |
+| `shortcuts.emoji_panel` | Win＋句號開啟表情面板。只在輕羽注音是目前視窗的輸入法時接手，其他輸入法、以系統管理員身分執行的 App，或關閉此項時，照樣開啟 Windows 的面板。Win＋分號一律留給 Windows | 1／0 |
 | `shortcuts.ctrl_backslash` | 上游的 Ctrl＋反斜線頓號 | 0／1 |
 | `shortcuts.forget_candidate` | Ctrl＋Shift＋Backspace 忘記目前反白項的學習 | 0／1；學習開啟時生效 |
 | `shortcuts.add_word`、`add_word_side`、`add_word_interval`、`add_word_shortcut` | 反白加詞的開關、哪一邊 Ctrl、雙按間隔、替代快捷鍵 | 1、0、450、0／相同 |
@@ -121,6 +122,7 @@ Ctrl 標點不再靠改成上游 Shift 標點來模擬，避免 Ctrl＋[ 變成�
 | 中英混打（`input.mixed_input`／`input.upstream_english`） | 新設定檔預設「原鍵混打」（`1`、`0`），既有設定檔保留原本的混打模式 | 上游英文（自動判斷） |
 | 資料讀取模式 | 速度優先（整檔映射）。Windows 實測每鍵 CPU 時間與 p95 延遲約為記憶體優先的一半，私有記憶體也較少；沒有設定可調 | 記憶體優先（分塊讀取） |
 | 反白加詞（`add_word`） | 開 | 沒有這項功能 |
+| 符號與表情面板（`symbol_keyboard`、`emoji_panel`） | 自己的面板，可用注音或英文搜尋符號與表情。只在 Windows 範本預設開啟 | v1.3.2 起是標點小鍵盤，照鍵盤排列標點，沒有搜尋與表情 |
 | 玻璃濃度（`glass_tint`） | 42，有最低濃度 | 沒有這個設定 |
 | 標點保留未完成讀音 | 新設定檔關；舊版升級的設定檔開 | 關 |
 | 輸出模式（`input.zhuyin_only`／`input.simplified_output`） | 「中英文 → 文字輸出」的輸出模式三選一。簡體中文輸出用 OpenCC `tw2s` 轉換交給 App 的漢字（含內碼輸入的字），組字、候選與學習使用繁體 | 有簡體中文輸出，做法不同；沒有純注音輸出 |
