@@ -390,7 +390,7 @@ def core_candidates(source_root, current_bundle, current_environment):
     return select_core(current_bundle,old,current_environment,origin,results,files)
 
 def select_core(current_bundle, old, current_environment, origin, results, files):
-    from release_ci import environment_matches,TIMING_CORE
+    from release_partitions import environment_matches,TIMING_CORE
     for field in ('toolchain','source_fingerprint','source_key','manifest_directory','skip_arguments'):
         if current_bundle[field]!=old[field]:raise ValueError('New Core binary or complete input manifest differs: '+field)
     old_binaries={b['name']:b for b in old['binaries']}

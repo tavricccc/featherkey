@@ -12,37 +12,6 @@ use windows::{
         UI::{Input::KeyboardAndMouse::*, TextServices::*},
     },
 };
-pub fn shift(vk: WPARAM) -> bool {
-    [16, 160, 161].contains(&vk.0)
-}
-/// Keypad characters are literal, except 1–9 when selecting an open candidate or when Caps Lock English is active.
-pub fn numpad_literal(vk: WPARAM, key: ShanjieKey, s: &Snapshot) -> bool {
-    (0x60..=0x6f).contains(&vk.0)
-        && key.modifiers & 30 == 0
-        && !((0x61..=0x69).contains(&vk.0)
-            && !s.candidates.is_empty()
-            && (!s.prediction || s.selected.is_some()))
-}
-pub(super) fn translate(vk: WPARAM, flags: LPARAM) -> Option<ShanjieKey> {
-    let mut key = ShanjieKey {
-        kind: 0,
-        ch: 0,
-        modifiers: 0,
-    };
-    if unsafe { crate::bridge::sj_translate(vk.0, flags.0, &mut key) } {
-        Some(key)
-    } else {
-        None
-    }
-}
-/// Page Up／Page Down (`Some(forward)`). They never reach the core's key table: an open list pages, otherwise the App gets them.
-fn page_key(vk: WPARAM) -> Option<bool> {
-    match vk.0 as u16 {
-        v if v == VK_PRIOR.0 => Some(false),
-        v if v == VK_NEXT.0 => Some(true),
-        _ => None,
-    }
-}
 fn pages(s: &State) -> bool {
     let mut modifiers = unsafe { crate::bridge::key_modifiers() };
     if !s.prefs.flag("input", "caps_lock_english", false) {
@@ -51,6 +20,15 @@ fn pages(s: &State) -> bool {
     if s.special.mode != 0 { false }
     else { input::pages_candidates(&if s.associated.active() { s.associated.view() } else { s.snapshot.clone() }, modifiers) }
 }
+mod preserved;
+mod sink;
+mod state;
+#[cfg(test)]
+mod tests;
+pub use state::{numpad_literal, shift};
+use state::{ascii_key, other_held, page_key, physical_shift, plain_shortcut, system_shortcut};
+pub(super) use state::{held, translate};
+
 pub(super) enum KeyAction {
     Pass,
     Ime,
@@ -65,22 +43,6 @@ impl KeyAction {
     }
 }
 
-fn ascii_key(vk: WPARAM, flags: LPARAM) -> Result<Option<char>> {
-    let mut keyboard = [0u8; 256];
-    let mut text = [0u16; 4];
-    let length = unsafe {
-        GetKeyboardState(&mut keyboard)?;
-        ToUnicodeEx(
-            vk.0 as u32,
-            ((flags.0 >> 16) & 255) as u32,
-            &keyboard,
-            &mut text,
-            4,
-            Some(GetKeyboardLayout(0)),
-        )
-    };
-    Ok((length == 1 && (32..=126).contains(&text[0])).then(|| text[0] as u8 as char))
-}
 
 /// Only Tab actions that are known to belong to the IME may wait for a write lock.
 fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
@@ -102,61 +64,7 @@ fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
     !s.prefs.zhuyin_only() && out.candidates.is_empty() && input::pending(out)
         && out.english_run_utf16_len == 0 && !s.engine.mixed_pending()
 }
-mod preserved;
-pub(super) fn held(key: VIRTUAL_KEY) -> bool {
-    unsafe { GetKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
-}
-fn system_shortcut(key: WPARAM) -> bool {
-    key.0 == VK_LWIN.0 as usize || key.0 == VK_RWIN.0 as usize || held(VK_LWIN) || held(VK_RWIN)
-}
-fn plain_shortcut(vk: WPARAM, modifier: VIRTUAL_KEY, other: VIRTUAL_KEY) -> bool {
-    vk.0 == 32 && held(modifier) && !held(other) && !held(VK_MENU)
-}
-fn physical_shift(vk: WPARAM, flags: LPARAM) -> u32 {
-    if vk.0 == 16 { unsafe { MapVirtualKeyW(((flags.0 >> 16) & 255) as u32, MAPVK_VSC_TO_VK_EX) } }
-    else { vk.0 as u32 }
-}
-fn other_held(physical: u32) -> bool {
-    (1..=254).any(|vk| vk != physical && vk != 16 && held(VIRTUAL_KEY(vk as u16)))
-}
 impl Data {
-    fn ctrl_event(self: &Rc<Self>, context: Option<&ITfContext>, key:WPARAM, flags:LPARAM, down:bool) -> Result<()> {
-        // The ready coordinator is the single gesture owner. Without it the
-        // existing TSF route remains available for editable fields.
-        if crate::word_helper::running(){self.ctrl_gesture.borrow_mut().reset();return Ok(());}
-        let p = self.state.borrow().prefs.clone();
-        if !p.flag("shortcuts","add_word",true) || p.number("shortcuts","add_word_shortcut",0)!=0 { return Ok(()); }
-        let physical = if key.0==17 { if flags.0 & (1<<24)!=0 { 0xa3 } else { 0xa2 } } else { key.0 };
-        let side = p.number("shortcuts","add_word_side",0);
-        let pure = (side==0 || physical==if side==1 { 0xa2 } else { 0xa3 })
-            && !(1..=254).any(|vk| ![17,physical].contains(&vk) && held(VIRTUAL_KEY(vk as u16)));
-        let fired = self.ctrl_gesture.borrow_mut().observe(physical,down,flags.0 & (1<<30)!=0,
-            super::modifiers::control_epoch(),pure,p.number("shortcuts","add_word_interval",450).clamp(200,1000));
-        #[cfg(feature="input-diagnostics")]
-        if crate::input_diagnostics::enabled() && [17,0xa2,0xa3].contains(&key.0) {
-            crate::input_diagnostics::emit("ctrl.gesture",serde_json::json!({
-                "physical_side":if physical==0xa2 {"LEFT"} else {"RIGHT"},
-                "configured_side":side,"down":down,"pure":pure,"fired":fired,
-                "interval":p.number("shortcuts","add_word_interval",450).clamp(200,1000),
-                "observer_epoch":super::modifiers::control_epoch(),"has_context":context.is_some(),
-                "message":crate::input_diagnostics::key_metadata(key.0,flags.0)
-            }));
-        }
-        if fired { if let Some(context)=context { self.show_word(context)?; } }
-        Ok(())
-    }
-    fn add_word_shortcut(&self, vk:WPARAM) -> bool {
-        if crate::word_helper::running(){return false;}
-        let s=self.state.borrow();
-        s.prefs.flag("shortcuts","add_word",true) && s.prefs.number("shortcuts","add_word_shortcut",0)==1
-            && vk.0==0x7b && held(VK_CONTROL) && held(VK_SHIFT) && !held(VK_MENU)
-    }
-    fn observe_modifier(&self, key: WPARAM, down: bool) {
-        if !shift(key) && self.state.borrow().shift_tap {
-            self.state.borrow_mut().shift_used = true;
-        }
-        if !down && !shift(key) { self.state.borrow_mut().shift_used = true; }
-    }
     pub(super) fn key_action(
         self: &Rc<Self>,
         context: &ITfContext,
@@ -643,163 +551,5 @@ impl Data {
             )?;
             Ok(was_handled)
         }
-    }
-}
-
-impl ITfKeyEventSink_Impl for Service_Impl {
-    fn OnSetFocus(&self, focused: BOOL) -> Result<()> {
-        self.data.diagnostic("key_focus",None,None,Some(focused.0));
-        if !focused.as_bool() {
-            self.data.cancel()?;
-        }
-        Ok(())
-    }
-    fn OnTestKeyDown(&self, context: Ref<ITfContext>, key: WPARAM, flags: LPARAM) -> Result<BOOL> {
-        self.data.diagnostic("test_down.enter",context.as_ref(),Some(key),None);
-        self.data.key_handoff(context.as_ref())?;
-        self.data.observe_modifier(key, true);
-        self.data.ctrl_event(context.as_ref(),key,flags,true)?;
-        if !self.data.popup_accepts(key) && ![16,17,160,161,162,163].contains(&key.0) {
-            self.data.close_word();
-        }
-        if system_shortcut(key) {
-            self.data.ascii_spacing_continuation.set(false);
-            return Ok(false.into());
-        }
-        self.data.poll_rebuild_before_key();
-        let context = context.ok()?;
-        let result=self.data.key_action(context, key, flags).map(|action| match action {
-            KeyAction::Pass => false,
-            KeyAction::English(_) => self.data.english_spacing_applies(context),
-            _ => true,
-        });
-        self.data.diagnostic("test_down.exit",Some(context),Some(key),Some(match &result{Ok(v)=>*v as i32,Err(e)=>e.code().0}));
-        if matches!(result, Ok(false)) { self.data.cue_mode(Some(context), key, flags); }
-        Ok(result?.into())
-    }
-    fn OnTestKeyUp(&self, context: Ref<ITfContext>, key: WPARAM, flags: LPARAM) -> Result<BOOL> {
-        self.data.diagnostic("test_up.enter",context.as_ref(),Some(key),None);
-        self.data.key_handoff(context.as_ref())?;
-        self.data.observe_modifier(key, false);
-        self.data.ctrl_event(context.as_ref(),key,flags,false)?;
-        let result=shift(key) && self.data.state.borrow().shift_tap;
-        self.data.diagnostic("test_up.exit",context.as_ref(),Some(key),Some(result as i32));
-        Ok(result.into())
-    }
-    fn OnKeyDown(&self, context: Ref<ITfContext>, key: WPARAM, flags: LPARAM) -> Result<BOOL> {
-        self.data.diagnostic("down.enter",context.as_ref(),Some(key),None);
-        self.data.key_handoff(context.as_ref())?;
-        self.data.poll_rebuild_before_key();
-        self.data.observe_modifier(key, true);
-        self.data.ctrl_event(context.as_ref(),key,flags,true)?;
-        if self.data.add_word_shortcut(key) {
-            if flags.0 & (1<<30)==0 { self.data.show_word(context.ok()?)?; }
-            return Ok(true.into());
-        }
-        if self.data.popup_accepts(key) {
-            let ch=translate(key,flags).and_then(|k|char::from_u32(k.ch));
-            if let Some(popup)=self.data.word_popup.borrow().as_ref() { popup.key(key.0,ch,held(VK_CONTROL)); }
-            return Ok(true.into());
-        }
-        if system_shortcut(key) {
-            self.data.ascii_spacing_continuation.set(false);
-            return Ok(false.into());
-        }
-        if self.data.panel_key_down(context.ok()?, key, flags)? { return Ok(true.into()); }
-        #[cfg(feature = "rerank-timing")]
-        let (tip_seq, tip_is_enter) = {
-            let seq = crate::rerank_timing::next_tip_key_seq();
-            let is_enter = (key.0 == VK_RETURN.0 as usize) as u8;
-            crate::rerank_timing::record(
-                crate::rerank_timing::ROLE_TIP,
-                crate::rerank_timing::EV_KEY_START,
-                seq,
-                0,
-                0,
-                0,
-                is_enter,
-                0,
-            );
-            (seq, is_enter)
-        };
-        let result=self.data.dispatch_key(context.ok()?, key, flags);
-        self.data.cue_mode(context.as_ref(), key, flags);
-        #[cfg(feature = "rerank-timing")]
-        {
-            let (pending, job_id) = self.data.state.try_borrow().map_or((false, 0), |s| {
-                (s.snapshot.rerank, s.engine.current_rerank_job_id().unwrap_or(0))
-            });
-            let handled_flag = result.as_ref().map_or(0u16, |v| *v as u16);
-            crate::rerank_timing::record(
-                crate::rerank_timing::ROLE_TIP,
-                crate::rerank_timing::EV_KEY_END,
-                tip_seq,
-                job_id,
-                0,
-                0,
-                tip_is_enter | ((pending as u8) << 1),
-                handled_flag,
-            );
-        }
-        self.data.diagnostic("down.exit",context.as_ref(),Some(key),Some(match &result{Ok(v)=>*v as i32,Err(e)=>e.code().0}));
-        match result {
-            Ok(handled) => Ok(handled.into()),
-            Err(e) => {
-                super::trace(format_args!("key: {e}"));
-                Ok((key.0 != VK_TAB.0 as usize).into())
-            }
-        }
-    }
-    fn OnKeyUp(&self, context: Ref<ITfContext>, key: WPARAM, flags: LPARAM) -> Result<BOOL> {
-        self.data.diagnostic("up.enter",context.as_ref(),Some(key),None);
-        self.data.key_handoff(context.as_ref())?;
-        self.data.observe_modifier(key, false);
-        self.data.ctrl_event(context.as_ref(),key,flags,false)?;
-        if shift(key) && self.data.state.borrow().shift_tap {
-            #[cfg(feature="input-diagnostics")]
-            if crate::input_diagnostics::enabled(){
-                let s=self.data.state.borrow();
-                crate::input_diagnostics::emit("shift.decision",serde_json::json!({
-                    "physical_released":physical_shift(key,flags),"physical_started":s.shift_physical,
-                    "used":s.shift_used,"epoch_started":s.shift_epoch,"epoch_now":super::modifiers::epoch(),
-                    "other_key_held":other_held(s.shift_physical)}));
-            }
-            let toggle = {
-                let mut s = self.data.state.borrow_mut();
-                s.shift_tap = false;
-                let toggle = !s.shift_used && s.shift_epoch == super::modifiers::epoch()
-                    && s.shift_physical == physical_shift(key, flags) && !other_held(s.shift_physical);
-                s.shift_used = false;
-                toggle
-            };
-            if toggle {
-                self.data.diagnostic("shift.toggle",context.as_ref(),Some(key),Some(1));
-                self.data.toggle(context.as_ref().cloned(), ModeSwitch::Shift)?;
-            } else {
-                self.data.diagnostic("shift.cancelled",context.as_ref(),Some(key),Some(0));
-            }
-            self.data.diagnostic("up.exit",context.as_ref(),Some(key),Some(1));
-            return Ok(true.into());
-        }
-        self.data.diagnostic("up.exit",context.as_ref(),Some(key),Some(0));
-        Ok(false.into())
-    }
-    fn OnPreservedKey(&self, context: Ref<ITfContext>, id: *const GUID) -> Result<BOOL> { self.handle_preserved_key(context, id) }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn keypad_literals_preserve_candidate_selection() {
-        let mut key = ShanjieKey { kind: 1, ch: 49, modifiers: 0 };
-        let mut state = Snapshot::default();
-        for vk in 0x60..=0x6f { assert!(numpad_literal(WPARAM(vk), key, &state)); }
-        for vk in [0x30, 0x39, 0x5f, 0x70, 0x20] { assert!(!numpad_literal(WPARAM(vk), key, &state)); }
-        state.candidates = vec!["你".into()]; state.selected = Some(0);
-        for vk in 0x61..=0x69 { assert!(!numpad_literal(WPARAM(vk), key, &state)); }
-        for vk in [0x60, 0x6a, 0x6b, 0x6d, 0x6e, 0x6f] { assert!(numpad_literal(WPARAM(vk), key, &state), "keypad 0 picks nothing"); }
-        state.prediction = true; state.selected = None;
-        assert!(numpad_literal(WPARAM(0x61), key, &state));
-        for modifiers in [2, 4, 8, 16] { key.modifiers = modifiers; assert!(!numpad_literal(WPARAM(0x61), key, &state)); }
     }
 }
