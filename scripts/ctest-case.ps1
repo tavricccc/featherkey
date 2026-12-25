@@ -16,7 +16,13 @@ Import-Module "$PSScriptRoot/test-support.psm1" -ErrorAction Stop
 $timingDirectory = Initialize-TestTimings -ProjectRoot $root -Name "ctest-$CaseId"
 $runId = if ($env:SHANJIE_TEST_RUN_ID) { $env:SHANJIE_TEST_RUN_ID } else { [guid]::NewGuid().ToString('N') }
 $caseToken = (($CaseId,$Architecture,$Scenario,$Mode) -join '-') -replace '[^A-Za-z0-9_.-]','_'
-$resultRoot = Join-Path $root "build/reports/ctest-$runId/cases/$caseToken-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+$reportsRoot = Join-Path $root 'build/reports'
+$currentReportName = "ctest-$runId"
+foreach($staleReport in Get-ChildItem -LiteralPath $reportsRoot -Directory -Filter 'ctest-*' -ErrorAction SilentlyContinue | Where-Object Name -ne $currentReportName){
+    try { Remove-Item -LiteralPath $staleReport.FullName -Recurse -Force -ErrorAction Stop }
+    catch { Write-Verbose "Stale ctest report left to another case or a later run: $($staleReport.FullName) ($($_.Exception.Message))" }
+}
+$resultRoot = Join-Path $reportsRoot "$currentReportName/cases/$caseToken-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -ItemType Directory -Path $resultRoot -Force | Out-Null
 # Tests (ours and upstream's) leave fixture folders in the temp directory; give each case its own
 # and remove it afterwards. A folder a crashed run left behind goes once it is a day old.
@@ -186,5 +192,20 @@ try {
     $env:TEMP=$previousTemp;$env:TMP=$previousTmp
     try { Remove-Item -LiteralPath $caseTemp -Recurse -Force -ErrorAction Stop }
     catch { Write-Warning "Case temp folder stays until a later run removes it: $caseTemp ($($_.Exception.Message))" }
+    if ($status -eq 'passed') {
+        $cleanupPaths = @()
+        if ($uiRuntimeRoot) { $cleanupPaths += $uiRuntimeRoot }
+        $cleanupPaths += @(
+            (Join-Path $resultRoot 'fixtures'),
+            (Join-Path $resultRoot 'ui-models/profile'),
+            (Join-Path $resultRoot 'ui/model-startup')
+        )
+        foreach ($path in $cleanupPaths) {
+            if (Test-Path -LiteralPath $path) {
+                try { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop }
+                catch { Write-Verbose "Passed case artifact cleanup skipped: $path ($($_.Exception.Message))" }
+            }
+        }
+    }
     Complete-TestStage -Stage $stage -Status $status -Details @{ architecture=$Architecture; scenario=$Scenario; mode=$Mode; result_root=$resultRoot } -ErrorMessage $failure
 }

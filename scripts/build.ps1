@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 param([ValidateSet('all','x64','x86')][string]$Architecture = 'all', [switch]$UseExistingCore, [switch]$SkipSettings, [switch]$UseCurrentToolchain, [switch]$CargoVerbose, [switch]$PackageTargetsOnly,[switch]$SkipSharedData,[switch]$RefreshContributors,
     [ValidateSet('runtime','broker')][string]$DiagnosticTargets)
 $ErrorActionPreference = 'Stop'
@@ -73,9 +73,11 @@ rc /nologo /I"$root/ui/Assets" /fo "$objects/setup.res.tmp" "$root/windows/setup
     $env:SHANJIE_ICON_RESOURCE = Join-Path $objects 'mode_icons.res'
     $env:SHANJIE_SETUP_RESOURCE = Join-Path $objects 'setup.res'
     Invoke-Timed -Name 'Rust Windows release build' -Category 'build.rust.release' -Details @{ architecture=$Architecture; target=$target; incremental='Cargo fingerprints' } -Action {
-        # Match every DLL/tool copy and the CMake staticlib path, even with CARGO_TARGET_DIR set.
+        # Only force --target-dir when CARGO_TARGET_DIR is set, so mbx can manage windows/target
+        # via its target view link while keeping DLL/tool copies and CMake staticlib paths intact.
         $cargoArguments=@('build') + @(Get-WindowsCargoReleaseArgs $Architecture) +
-            @('--manifest-path','windows/Cargo.toml','--target',$target,'--target-dir',"$root/windows/target")
+            @('--manifest-path','windows/Cargo.toml','--target',$target)
+        if ($env:CARGO_TARGET_DIR) { $cargoArguments += @('--target-dir',"$root/windows/target") }
         if($DiagnosticTargets -eq 'broker'){
             $cargoArguments+=@('--bin','featherkey-core')
         } elseif($PackageTargetsOnly){
