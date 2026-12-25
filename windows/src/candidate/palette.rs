@@ -23,15 +23,15 @@ pub(crate) struct Palette {
     pub(crate) background: D2D1_COLOR_F,
     pub(crate) border: D2D1_COLOR_F,
     pub(crate) text: D2D1_COLOR_F,
-    pub(super) label: D2D1_COLOR_F,
-    pub(super) number: D2D1_COLOR_F,
+    pub(crate) label: D2D1_COLOR_F,
+    pub(crate) number: D2D1_COLOR_F,
     pub(crate) accent: D2D1_COLOR_F,
     pub(crate) selected: D2D1_COLOR_F,
     pub(crate) hint: D2D1_COLOR_F,
-    pub(super) edge: D2D1_COLOR_F,
-    pub(super) mark: D2D1_COLOR_F,
-    pub(super) divider: D2D1_COLOR_F,
-    pub(super) shadow: f32,
+    pub(crate) edge: D2D1_COLOR_F,
+    pub(crate) mark: D2D1_COLOR_F,
+    pub(crate) divider: D2D1_COLOR_F,
+    pub(crate) shadow: f32,
 }
 impl Palette {
     pub(crate) fn new(theme: u32) -> Result<Self> {

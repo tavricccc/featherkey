@@ -6,5 +6,5 @@ class SpecialInput {
 public:
     SpecialInput(); ~SpecialInput(); bool active() const; bool textInput() const;
     bool starts(const ShanjieKey&,const Preferences&) const;
-    shanjie::Snapshot key(const ShanjieKey&,const Preferences&); shanjie::Snapshot pick(unsigned); void clear();
+    shanjie::Snapshot key(const ShanjieKey&,const Preferences&); void clear();
 };

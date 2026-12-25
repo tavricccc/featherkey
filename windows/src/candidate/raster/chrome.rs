@@ -1,7 +1,7 @@
 use super::*;
 
 /// The panel's surface: its soft shadow, background, hairline outline and light top edge, all in pixels.
-pub(in crate::candidate) struct Chrome {
+pub(crate) struct Chrome {
     pub panel: Shape,
     /// Pixels per DIP.
     pub scale: f32,
@@ -412,7 +412,7 @@ impl Strip {
 
 /// The panel surface of earlier frames: the rows that follow its top edge and those that follow its bottom edge.
 #[derive(Default)]
-pub(in crate::candidate) struct Backdrop {
+pub(crate) struct Backdrop {
     top: Strip,
     bottom: Strip,
 }

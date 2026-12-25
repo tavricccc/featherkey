@@ -38,9 +38,7 @@ impl Data {
     ) -> Result<()> {
         let out = {
             let mut s = self.state.borrow_mut();
-            if s.special.mode != 0 {
-                s.special.page(forward, true)
-            } else if s.associated.active() {
+            if s.associated.active() {
                 s.associated.page(forward, true)
             } else {
                 output(s.engine.perform(crate::broker::Op::Page { forward }))?
@@ -82,15 +80,9 @@ impl Data {
                 modifiers: 0,
             };
             let State {
-                special,
-                associated,
-                engine,
-                prefs,
-                ..
+                associated, engine, ..
             } = &mut *s;
-            if special.mode != 0 {
-                special.key(key, prefs)
-            } else if associated.active() {
+            if associated.active() {
                 associated.key(key)
             } else {
                 output(engine.key(key))?
@@ -111,8 +103,6 @@ impl Data {
             let mut s = self.state.borrow_mut();
             if s.associated.active() {
                 pick_associated(&mut s, index)?
-            } else if s.special.mode != 0 {
-                s.special.pick(index as usize)
             } else {
                 output(s.engine.perform(crate::broker::Op::Pick(index)))?
             }

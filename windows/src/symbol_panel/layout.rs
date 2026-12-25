@@ -1,116 +1,86 @@
-//! Symbol panel geometry in 96-DPI pixels: a header, the page list on the left, the symbol grid and a status line.
-use shanjie_shell::symbols::PAGE_CAPACITY;
+//! Where everything is, in DIPs from the panel's top-left corner.
+use super::model::{Hit, COLUMNS, ROWS};
+use shanjie_shell::panel::Side;
 
-pub(super) const PAD: i32 = 12;
-pub(super) const HEADER: i32 = 44;
-pub(super) const LIST_WIDTH: i32 = 128;
-pub(super) const ROW: i32 = 30;
-pub(super) const GAP: i32 = 10;
-pub(super) const COLUMNS: i32 = 10;
-pub(super) const CELL: i32 = 40;
-pub(super) const STATUS: i32 = 32;
-/// The recent page plus every catalog page.
-pub(super) const PAGES: i32 = shanjie_shell::symbols::CATEGORIES.len() as i32 + 1;
-const GRID_LEFT: i32 = PAD + LIST_WIDTH + GAP;
-const BODY: i32 = PAGES * ROW;
-pub(super) const WIDTH: i32 = GRID_LEFT + COLUMNS * CELL + PAD;
-pub(super) const HEIGHT: i32 = HEADER + BODY + STATUS + PAD / 2;
+/// Left, top, right, bottom.
+pub(super) type Area = (f32, f32, f32, f32);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Hit {
-    Close,
-    Page(usize),
-    Symbol(usize),
+const PAD: f32 = 10.0;
+pub(super) const CELL: f32 = 36.0;
+const HEAD: f32 = 32.0;
+const TABS: f32 = 30.0;
+const GAP: f32 = 6.0;
+const FOOT: f32 = 26.0;
+/// Room for the scroll mark right of the grid.
+const SCROLL: f32 = 6.0;
+const SIDE_WIDTH: f32 = 52.0;
+
+pub(super) const WIDTH: f32 = 2.0 * PAD + CELL * COLUMNS as f32;
+const TABS_TOP: f32 = PAD + HEAD + GAP;
+const GRID_TOP: f32 = TABS_TOP + TABS + GAP;
+const GRID_BOTTOM: f32 = GRID_TOP + CELL * ROWS as f32;
+pub(super) const HEIGHT: f32 = GRID_BOTTOM + FOOT + GAP;
+
+pub(super) const SEARCH: Area = (PAD, PAD, WIDTH - PAD - 2.0 * SIDE_WIDTH - GAP, PAD + HEAD);
+pub(super) const GRID: Area = (PAD, GRID_TOP, WIDTH - PAD, GRID_BOTTOM);
+pub(super) const STATUS: Area = (
+    PAD + GAP,
+    GRID_BOTTOM + GAP / 2.0,
+    WIDTH - PAD - GAP,
+    GRID_BOTTOM + GAP / 2.0 + FOOT,
+);
+
+pub(super) fn side(side: Side) -> Area {
+    let left = WIDTH - PAD - SIDE_WIDTH * if side == Side::Emoji { 2.0 } else { 1.0 };
+    (left, PAD, left + SIDE_WIDTH, PAD + HEAD)
 }
 
-/// `(left, top, right, bottom)`.
-pub(super) type Rect = (i32, i32, i32, i32);
-
-pub(super) fn close() -> Rect {
-    (
-        WIDTH - PAD - 32,
-        (HEADER - 32) / 2,
-        WIDTH - PAD,
-        (HEADER + 32) / 2,
-    )
+pub(super) fn tab(page: usize, count: usize) -> Area {
+    let width = (WIDTH - 2.0 * PAD) / count as f32;
+    let left = PAD + width * page as f32;
+    (left, TABS_TOP, left + width, TABS_TOP + TABS)
 }
 
-pub(super) fn title() -> Rect {
-    (PAD + 4, 0, WIDTH / 2, HEADER)
-}
-
-pub(super) fn page(index: usize) -> Rect {
-    let top = HEADER + index as i32 * ROW;
-    (PAD, top, PAD + LIST_WIDTH, top + ROW - 2)
-}
-
-pub(super) fn symbol(index: usize) -> Rect {
-    let (row, column) = (index as i32 / COLUMNS, index as i32 % COLUMNS);
-    let (left, top) = (GRID_LEFT + column * CELL, HEADER + row * CELL);
+/// The cell of the entry `place` cells after the first one on screen.
+pub(super) fn cell(place: usize) -> Area {
+    let (left, top) = (
+        PAD + CELL * (place % COLUMNS) as f32,
+        GRID_TOP + CELL * (place / COLUMNS) as f32,
+    );
     (left, top, left + CELL, top + CELL)
 }
 
-pub(super) fn grid() -> Rect {
-    (GRID_LEFT, HEADER, GRID_LEFT + COLUMNS * CELL, HEADER + BODY)
+/// The scroll mark for `rows` rows scrolled to `top`, when they do not all fit.
+pub(super) fn scroll_mark(top: usize, rows: usize) -> Option<Area> {
+    (rows > ROWS).then(|| {
+        let track = GRID_BOTTOM - GRID_TOP;
+        let height = (track * ROWS as f32 / rows as f32).max(24.0);
+        let y = GRID_TOP + (track - height) * top as f32 / (rows - ROWS) as f32;
+        (WIDTH - SCROLL, y, WIDTH - SCROLL + 3.0, y + height)
+    })
 }
 
-pub(super) fn status() -> Rect {
-    (
-        GRID_LEFT,
-        HEADER + BODY,
-        WIDTH - PAD,
-        HEADER + BODY + STATUS,
-    )
+fn inside((left, top, right, bottom): Area, (x, y): (f32, f32)) -> bool {
+    (left..right).contains(&x) && (top..bottom).contains(&y)
 }
 
-fn inside((left, top, right, bottom): Rect, x: i32, y: i32) -> bool {
-    x >= left && x < right && y >= top && y < bottom
-}
-
-/// What lies under a 96-DPI point when the shown page has `symbols` entries.
-pub(super) fn hit(x: i32, y: i32, symbols: usize) -> Option<Hit> {
-    if inside(close(), x, y) {
-        return Some(Hit::Close);
+/// What is at `at`, with `pages` tabs and `count` entries scrolled to row `top`.
+pub(super) fn hit(at: (f32, f32), pages: usize, top: usize, count: usize) -> Option<Hit> {
+    if inside(SEARCH, at) {
+        return Some(Hit::Search);
     }
-    if let Some(index) = (0..PAGES as usize).find(|&i| inside(page(i), x, y)) {
-        return Some(Hit::Page(index));
+    if let Some(side) = [Side::Emoji, Side::Symbols]
+        .into_iter()
+        .find(|&s| inside(side(s), at))
+    {
+        return Some(Hit::Side(side));
     }
-    (0..symbols.min(PAGE_CAPACITY))
-        .find(|&i| inside(symbol(i), x, y))
-        .map(Hit::Symbol)
-}
-
-/// The header drags the panel, except under the close button.
-pub(super) fn drags(x: i32, y: i32) -> bool {
-    (0..HEADER).contains(&y) && !inside(close(), x, y)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn center((left, top, right, bottom): Rect) -> (i32, i32) {
-        ((left + right) / 2, (top + bottom) / 2)
+    if let Some(page) = (0..pages).find(|&page| inside(tab(page, pages), at)) {
+        return Some(Hit::Page(page));
     }
-
-    #[test]
-    fn every_target_is_hit_at_its_center_and_the_full_grid_fits_the_body() {
-        let (x, y) = center(close());
-        assert_eq!(hit(x, y, 0), Some(Hit::Close));
-        assert!(!drags(x, y) && drags(PAD + 20, HEADER / 2));
-        for index in 0..PAGES as usize {
-            let (x, y) = center(page(index));
-            assert_eq!(hit(x, y, PAGE_CAPACITY), Some(Hit::Page(index)));
-        }
-        for index in 0..PAGE_CAPACITY {
-            let (x, y) = center(symbol(index));
-            assert_eq!(hit(x, y, PAGE_CAPACITY), Some(Hit::Symbol(index)));
-            assert_eq!(hit(x, y, index), None, "cells past the page are empty");
-        }
-        assert!(
-            symbol(PAGE_CAPACITY - 1).3 <= grid().3,
-            "a full page needs no scrolling"
-        );
-        assert!(status().3 <= HEIGHT);
-    }
+    (0..COLUMNS * ROWS)
+        .find(|&place| inside(cell(place), at))
+        .map(|place| top * COLUMNS + place)
+        .filter(|&index| index < count)
+        .map(Hit::Entry)
 }

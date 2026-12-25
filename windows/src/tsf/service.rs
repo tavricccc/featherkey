@@ -197,7 +197,7 @@ pub struct Data {
     pub indicator: RefCell<Box<Indicator>>,
     pub(super) word_popup_revision: Cell<u64>,
     pub(super) word_popup: RefCell<Option<Box<crate::word_popup::Popup>>>,
-    pub(super) symbol_panel: RefCell<Option<crate::symbol_panel::SymbolPanel>>,
+    pub(super) symbol_panel: RefCell<Option<Rc<crate::symbol_panel::SymbolPanel>>>,
     pub(super) word_revision: Cell<u64>,
     pub(super) word_request: RefCell<Option<super::add_word::Request>>,
     pub(super) word_lookup: RefCell<Option<crate::selection_text::Lookup>>,

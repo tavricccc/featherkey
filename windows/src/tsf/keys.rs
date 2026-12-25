@@ -23,7 +23,7 @@ pub fn numpad_literal(vk: WPARAM, key: ShanjieKey, s: &Snapshot) -> bool {
             && !s.candidates.is_empty()
             && (!s.prediction || s.selected.is_some()))
 }
-fn translate(vk: WPARAM, flags: LPARAM) -> Option<ShanjieKey> {
+pub(super) fn translate(vk: WPARAM, flags: LPARAM) -> Option<ShanjieKey> {
     let mut key = ShanjieKey {
         kind: 0,
         ch: 0,
@@ -48,7 +48,7 @@ fn pages(s: &State) -> bool {
     if !s.prefs.flag("input", "caps_lock_english", false) {
         modifiers &= !16;
     }
-    if s.special.mode != 0 { s.special.grid() && modifiers == 0 }
+    if s.special.mode != 0 { false }
     else { input::pages_candidates(&if s.associated.active() { s.associated.view() } else { s.snapshot.clone() }, modifiers) }
 }
 pub(super) enum KeyAction {
@@ -103,7 +103,7 @@ fn tab_can_defer(s: &State, key: ShanjieKey) -> bool {
         && out.english_run_utf16_len == 0 && !s.engine.mixed_pending()
 }
 mod preserved;
-fn held(key: VIRTUAL_KEY) -> bool {
+pub(super) fn held(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
 }
 fn system_shortcut(key: WPARAM) -> bool {
@@ -151,10 +151,6 @@ impl Data {
         s.prefs.flag("shortcuts","add_word",true) && s.prefs.number("shortcuts","add_word_shortcut",0)==1
             && vk.0==0x7b && held(VK_CONTROL) && held(VK_SHIFT) && !held(VK_MENU)
     }
-    fn popup_accepts(&self, vk:WPARAM) -> bool {
-        self.word_popup.borrow().as_ref().is_some_and(|p|p.active())
-            && crate::word_popup::Popup::accepts(vk.0,held(VK_CONTROL),held(VK_MENU),held(VK_LWIN)||held(VK_RWIN))
-    }
     fn observe_modifier(&self, key: WPARAM, down: bool) {
         if !shift(key) && self.state.borrow().shift_tap {
             self.state.borrow_mut().shift_used = true;
@@ -186,7 +182,7 @@ impl Data {
                 return Ok(KeyAction::Pass);
             }
             if vk.0 == VK_ESCAPE.0 as usize && (self.is_retiring(context) || !self.recovery.borrow().is_empty() || self.profile_update.borrow().is_some()) { return Ok(KeyAction::Ime); }
-            if self.add_word_shortcut(vk) || self.popup_accepts(vk) { return Ok(KeyAction::Ime); }
+            if self.add_word_shortcut(vk) || self.popup_accepts(vk) || self.panel_takes(vk) { return Ok(KeyAction::Ime); }
             let s = self.state.borrow();
             let p = &s.prefs;
             let physical = if vk.0 == 16 {
@@ -225,8 +221,8 @@ impl Data {
                 .thread
                 .as_ref()
                 .is_some_and(|t| compartment(t, &GUID_COMPARTMENT_KEYBOARD_OPENCLOSE));
-            // The symbol grid opens in English mode as well, and keeps its keys while it is open.
-            if !chinese && (Special::symbol_keyboard(key, p) || (s.special.grid() && s.context.as_ref() == Some(context))) {
+            // The symbol panel opens in either input mode.
+            if input::symbol_shortcut(key, p) {
                 return Ok(KeyAction::Ime);
             }
             if !chinese && s.shift_ascii && s.context.as_ref() == Some(context) {
@@ -343,13 +339,13 @@ impl Data {
             s.shift_epoch = super::modifiers::epoch();
         }
     }
-    pub(super) fn commit_ascii(self: &Rc<Self>, context: &ITfContext, cookie: u32, ch: char) -> Result<bool> {
+    pub(super) fn commit_text(self: &Rc<Self>, context: &ITfContext, cookie: u32, text: &str) -> Result<bool> {
         let mut out = {
             let mut s = self.state.borrow_mut();
             s.associated.clear();
             output(s.engine.reset(false))?
         };
-        out.commit.push(ch);
+        out.commit.push_str(text);
         out.handled = true;
         self.apply(context, cookie, out, false)?;
         Ok(true)
@@ -415,7 +411,7 @@ impl Data {
             self.apply(context, cookie, out, false)?;
         }
         if let Some(ch) = symbol {
-            return self.commit_ascii(context, cookie, ch);
+            return self.commit_text(context, cookie, ch.encode_utf8(&mut [0; 4]));
         }
         if let Some(forward) = page_key(vk) {
             self.page_at(context, cookie, forward)?;
@@ -558,7 +554,7 @@ impl Data {
                 return Ok(false);
             };
             let _ = self.idle_left_context(context, cookie, false);
-            return self.commit_ascii(context, cookie, ch);
+            return self.commit_text(context, cookie, ch.encode_utf8(&mut [0; 4]));
         }
         {
             let core_context = p.flag("input", "context", true);
@@ -709,6 +705,7 @@ impl ITfKeyEventSink_Impl for Service_Impl {
             self.data.ascii_spacing_continuation.set(false);
             return Ok(false.into());
         }
+        if self.data.panel_key_down(context.ok()?, key, flags)? { return Ok(true.into()); }
         #[cfg(feature = "rerank-timing")]
         let (tip_seq, tip_is_enter) = {
             let seq = crate::rerank_timing::next_tip_key_seq();

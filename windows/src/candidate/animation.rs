@@ -24,12 +24,12 @@ fn ease(curve: [f32; 4], x: f32) -> f32 {
     at(y1, y2, (lo + hi) / 2.0)
 }
 /// Eased progress of an animation that started at `start`, or `None` once it has ended.
-pub(super) fn progress(start: Option<Instant>, ms: f32, curve: [f32; 4]) -> Option<f32> {
+pub(crate) fn progress(start: Option<Instant>, ms: f32, curve: [f32; 4]) -> Option<f32> {
     let t = start?.elapsed().as_secs_f32() * 1000.0 / ms;
     (t < 1.0).then(|| ease(curve, t.max(0.0)))
 }
 /// Whether Windows' animation effects are on (and this is not a capture run, which needs the final frame).
-pub(super) fn animated(policy: shanjie_shell::appearance::Animation) -> bool {
+pub(crate) fn animated(policy: shanjie_shell::appearance::Animation) -> bool {
     let mut on = BOOL(1);
     // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL to the live local.
     unsafe {

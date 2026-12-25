@@ -280,18 +280,8 @@ mod candidate_tests {
         }
     }
     #[test]
-    fn nine_selects_the_last_symbol_and_shift_nine_the_last_association_of_a_page() {
-        let p = Document::parse("").unwrap();
+    fn shift_nine_selects_the_last_association_of_a_page() {
         let nine = ShanjieKey { kind: 1, ch: '9' as u32, modifiers: 0 };
-        let mut symbols = Special::default();
-        symbols.mode = 4;
-        assert_eq!(symbols.view().candidates.len(), 9);
-        let expected = symbols.view().candidates[8].clone();
-        assert_eq!(symbols.key(nine, &p).commit, expected);
-        symbols.mode = 4;
-        let page = symbols.page(true, false);
-        assert_eq!(page.first, 9);
-        assert_eq!(symbols.key(nine, &p).commit, page.candidates[8]);
         let mut associated = Associated::default();
         associated.open((1..=20).map(|i| format!("詞{i}")).collect(), Snapshot::default());
         assert_eq!(associated.view().candidates.len(), 9);
@@ -306,6 +296,10 @@ mod candidate_tests {
 
 mod special;
 pub use special::Special;
+/// Ctrl+Alt+comma, which opens the symbol panel in either input mode; Caps Lock does not change the shortcut.
+pub fn symbol_shortcut(k: ShanjieKey, p: &Document) -> bool {
+    p.flag("shortcuts", "symbol_keyboard", true) && k.kind == 1 && k.ch == 44 && k.modifiers & !16 == 6
+}
 #[derive(Clone, Default)]
 pub struct Associated {
     words: Vec<String>,
@@ -422,14 +416,11 @@ mod special_tests {
         }
     }
     #[test]
-    fn caps_lock_keeps_the_symbol_grid_shortcut_and_its_picks() {
+    fn caps_lock_keeps_the_symbol_panel_shortcut() {
         let prefs = Document::parse("[shortcuts]\nsymbol_keyboard=1\n").unwrap();
         let open = ShanjieKey { kind: 1, ch: 44, modifiers: 6 | 16 };
-        assert!(Special::starts(open, &prefs));
-        let mut special = Special::default();
-        special.key(open, &prefs);
-        assert_eq!(special.key(ShanjieKey { kind: 1, ch: '1' as u32, modifiers: 16 }, &prefs).commit, "，");
-        assert!(!Special::starts(open, &Document::parse("[shortcuts]\nsymbol_keyboard=0\n").unwrap()));
+        assert!(symbol_shortcut(open, &prefs) && !Special::starts(open, &prefs));
+        assert!(!symbol_shortcut(open, &Document::parse("[shortcuts]\nsymbol_keyboard=0\n").unwrap()));
     }
     #[test]
     fn backquote_defaults_follow_interaction_and_explicit_opt_out() {

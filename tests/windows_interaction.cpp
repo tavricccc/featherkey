@@ -26,14 +26,10 @@ int wmain(int argc,wchar_t** argv) {
     key.kind = 2;
     assert(special.key(key,preferences).commit == L"\U0001f600");
     preferences.backquoteSymbols = true; key.kind = 1; key.ch = '`'; special.key(key,preferences); key.ch = ',';
-    // Backquote punctuation stays editable; Unicode and the symbol grid commit directly.
+    // Backquote punctuation stays editable; Unicode codes commit directly.
     auto punctuation=special.key(key,preferences);
     assert(punctuation.preedit == L"，" && punctuation.commit.empty());
-    key.ch = ','; key.modifiers = 6; special.key(key,preferences); key.modifiers = 0; key.kind = 10;
-    assert(special.key(key,preferences).selected == 1);
-    assert(special.pick(1).commit == L"。");
-    preferences.symbolKeyboard = false; key.kind = 1; key.ch = ','; key.modifiers = 6;
-    assert(!special.starts(key,preferences)); preferences.symbolKeyboard = true;
+    key.ch = ','; key.modifiers = 6; assert(!special.starts(key,preferences));
     key.ch = '['; key.modifiers = 2; assert(shanjie::windowsPunctuation(key)); assert(shanjie::windowsPunctuationText(key) == L"「");
     key.modifiers = 3; assert(shanjie::windowsPunctuationText(key) == L"『");
     key.ch = '1'; key.modifiers = 2; assert(!shanjie::windowsPunctuation(key));

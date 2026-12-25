@@ -1,16 +1,16 @@
 use windows::{core::Result, Win32::Graphics::Gdi::*};
 
 /// A premultiplied BGRA DIB section selected into a memory DC.
-pub(super) struct Buffer {
-    pub(super) dc: HDC,
+pub(crate) struct Buffer {
+    pub(crate) dc: HDC,
     bitmap: HBITMAP,
     old: HGDIOBJ,
     bits: *mut u32,
-    pub(super) width: i32,
-    pub(super) height: i32,
+    pub(crate) width: i32,
+    pub(crate) height: i32,
 }
 impl Buffer {
-    pub(super) unsafe fn new(width: i32, height: i32) -> Result<Self> {
+    pub(crate) unsafe fn new(width: i32, height: i32) -> Result<Self> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -36,11 +36,11 @@ impl Buffer {
             height,
         })
     }
-    pub(super) fn pixels(&self) -> &[u32] {
+    pub(crate) fn pixels(&self) -> &[u32] {
         // SAFETY: The selected 32-bit DIB owns one initialized pixel per cell while borrowed.
         unsafe { std::slice::from_raw_parts(self.bits, (self.width * self.height) as usize) }
     }
-    pub(super) fn pixels_mut(&mut self) -> &mut [u32] {
+    pub(crate) fn pixels_mut(&mut self) -> &mut [u32] {
         // SAFETY: The DIB has width * height pixels and this borrow excludes other access.
         unsafe { std::slice::from_raw_parts_mut(self.bits, (self.width * self.height) as usize) }
     }

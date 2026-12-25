@@ -393,10 +393,6 @@ pub unsafe extern "C" fn sj_special_key(
     frame((*p).key(k, &Document::parse(text(profile)).unwrap()))
 }
 #[no_mangle]
-pub unsafe extern "C" fn sj_special_pick(p: *mut Special, index: u32) -> *mut Frame {
-    frame((*p).pick(index as usize))
-}
-#[no_mangle]
 pub extern "C" fn sj_associated_new() -> *mut Associated {
     Box::into_raw(Box::new(Associated::default()))
 }
