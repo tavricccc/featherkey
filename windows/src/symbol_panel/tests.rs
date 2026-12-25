@@ -88,7 +88,7 @@ fn clicked_symbols_are_typed_remembered_and_saved_on_close() {
 }
 
 #[test]
-fn a_search_types_its_best_result_and_enter_closes_the_panel() {
+fn searches_type_one_entry_after_another_until_the_panel_is_closed() {
     // SAFETY: The panel and every message it receives stay on the test's thread.
     with_folder("emoji", |file| unsafe {
         let picked = Rc::new(RefCell::new(String::new()));
@@ -97,15 +97,16 @@ fn a_search_types_its_best_result_and_enter_closes_the_panel() {
         panel.key(Key::Escape);
         assert!(panel.alive(), "Esc clears a search before it closes");
         type_keys(&panel, "5ps93");
-        panel.key(Key::Pick { keep: true });
+        panel.key(Key::Pick { close: false });
+        panel.key(Key::Pick { close: false });
+        type_keys(&panel, "pizza");
+        panel.key(Key::Pick { close: false });
         pump();
         assert!(panel.alive());
+        assert_eq!(*picked.borrow(), "🧋🧋🍕");
         panel.key(Key::Escape);
-        type_keys(&panel, "pizza");
-        panel.key(Key::Pick { keep: false });
         pump();
-        assert!(!panel.alive());
-        assert_eq!(*picked.borrow(), "🧋🍕");
+        assert!(!panel.alive(), "after typing an entry, Esc closes at once");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "🍕\n🧋\n");
     });
 }
@@ -117,7 +118,7 @@ fn a_private_field_leaves_no_recent_list() {
         let picked = Rc::new(RefCell::new(String::new()));
         let panel = open(Side::Emoji, file.clone(), false, &picked);
         type_keys(&panel, "pizza");
-        panel.key(Key::Pick { keep: false });
+        panel.key(Key::Pick { close: true });
         pump();
         assert_eq!(*picked.borrow(), "🍕");
         assert!(!panel.alive() && !file.exists());
@@ -144,7 +145,7 @@ fn arrows_scroll_the_page_and_an_empty_result_types_nothing() {
     }
     assert!(model.shown.is_empty());
     assert!(matches!(
-        model.key(Key::Pick { keep: false }),
+        model.key(Key::Pick { close: true }),
         Outcome::Nothing
     ));
 }
