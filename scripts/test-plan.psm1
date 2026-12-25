@@ -43,10 +43,10 @@ function Get-VerificationImpact([string]$Path) {
         '^(scripts/model_catalog/(catalog\.py|test_.*\.py|probe\.ps1)|\.github/workflows/model-catalog-maintenance\.yml)$' {
             $labels=@('test-framework');$reason='Catalog contract, matrix evidence and cache regressions; actual native model probes run in the catalog workflow.';break
         }
-        '^(scripts/(release|release_artifacts|release_ci|release_evidence|diagnostic_inputs|diagnostic_progress|test_diagnostic_progress|test_release)\.py|\.github/workflows/(release(?:-windows|-resume)?|ci)\.yml|\.github/actions/release-(?:setup|snapshot)/action\.yml|scripts/(cargo-cache-key|cargo-input-cache|runner-diagnostics|release-pipeline|release-resume|test|test-ctest|test-resources|verify-(changed|selection))\.ps1|scripts/(core-shards|release-ci|release-support|test-plan)\.psm1|scripts/release-costs\.json|tests/(test_infrastructure|release_guard|release_parallel)\.ps1)$' {
+        '^(scripts/(release|release_artifacts|release_ci|release_partitions|release_evidence|diagnostic_inputs|diagnostic_progress|diagnostic_reports|diagnostic_summary|fake_github|test_diagnostic_progress|test_release|test_release_evidence)\.py|\.github/workflows/(release(?:-windows|-resume)?|ci)\.yml|\.github/actions/release-(?:setup|snapshot)/action\.yml|scripts/(cargo-cache-key|cargo-input-cache|runner-diagnostics|release-pipeline|release-resume|test|test-ctest|test-resources|verify-(changed|selection))\.ps1|scripts/(core-shards|release-ci|release-support|runner-environment|test-plan)\.psm1|scripts/release-costs\.json|tests/(test_infrastructure|release_guard|release_parallel)\.ps1)$' {
             $labels=@('test-framework');$reason='Selection and release transaction self-tests; no product build.';break
         }
-        '^(platform/(composition_windows|input_windows|key_options_windows|lexicon_windows|resident_windows|resident_files_windows|resident_rerank_windows|rerank_tree_windows|selection_journal_windows|selection_learning_windows|smart_input_windows|smart_input/[^/]+|word_set_windows)\.rs|scripts/prepare-(core|lm|rerank|candidates|keys|smart-input|selection-learning|resident|memory|english)\.ps1)$' {
+        '^(platform/(composition_windows|input_windows|key_options_windows|lexicon_windows|resident_windows|resident_tests_windows|resident_image_tests_windows|resident_files_windows|resident_rerank_windows|rerank_tree_windows|selection_journal_windows|selection_learning_windows|smart_input_windows|smart_input/[^/]+|word_set_windows)\.rs|scripts/prepare-(core|lm|rerank|candidates|keys|smart-input|selection-learning|resident|memory|english)\.ps1)$' {
             $labels=@('rust','core','english','submission');$reason='Prepared core implementation retains core regressions; G05 remains a separately requested special test.';break
         }
         '^platform/(input_windows|key_options_windows|smart_input_windows)_ffi\.rs$' {
@@ -73,7 +73,7 @@ function Get-VerificationImpact([string]$Path) {
         '^(windows/Cargo\.(toml|lock)|shared/Cargo\.(toml|lock)|upstream/|data/|profiles/|MODEL-|UPSTREAM\.json)' {
             $full = $true; $reason = 'Core, model, profile, dependency, or upstream change.'; break
         }
-        '^shared/src/profile(/migrate)?\.rs$' {
+        '^shared/src/profile(/migrate|/tests(/migration)?)?\.rs$' {
             $full=$true;$labels=@('shared','windows','tsf','ui');$reason='Shared profile logic was unbounded upstream; preserve FULL and mapped settings persistence checks.';break
         }
         '^shared/src/(input|spacing)\.rs$' {
@@ -94,7 +94,7 @@ function Get-VerificationImpact([string]$Path) {
         '^windows/src/(word_|dictionary_store|selection_)' {
             $full=$true;$labels=@('windows','tsf','word','ui');$reason='Unbounded dictionary/selection changes preserve FULL plus mapped word/settings checks.';break
         }
-        '^windows/src/installer(\.rs|/)|^windows/src/(runtime_log|wer|registry_snapshot|process_wait|setup_bundle|bin/featherkey-setup)\.rs$' {
+        '^windows/src/(installer|registry_snapshot)(\.rs|/)|^windows/src/(runtime_log|wer|process_wait|setup_bundle|bin/featherkey-setup)\.rs$' {
             $labels=@('windows');$reason='Installer, crash-report and diagnostic logic use the Windows unit suite.';break
         }
         '^windows/src/tsf/service(\.rs|/[^/]+\.rs)$' {
@@ -106,7 +106,7 @@ function Get-VerificationImpact([string]$Path) {
         '^windows/src/' {
             $full = $true; $reason = 'Windows engine, broker, lifecycle, installation, or unmapped module change.'; break
         }
-        '^tests/submission\.cpp$|^scripts/verify-submission\.ps1$' { $labels = @('submission'); $reason = 'Submission regression harness.'; break }
+        '^tests/submission(\.cpp|_[a-z]+\.h)$|^scripts/verify-submission\.ps1$' { $labels = @('submission'); $reason = 'Submission regression harness.'; break }
         '^tests/tsf_compat\.cpp$|^scripts/verify-private-desktop\.ps1$' { $labels = @('private-desktop'); $reason = 'Private-desktop regression harness.'; break }
         '^tests/tsf_smoke\.cpp$' { $labels = @('smoke'); $reason = 'TSF smoke harness.'; break }
         '^tests/mode_button_smoke\.cpp$|^tests/support/mode_indicator\.(cpp|h)$|^scripts/verify-mode\.ps1$' { $labels = @('mode'); $reason = 'Offscreen mode-indicator harness.'; break }
@@ -120,11 +120,11 @@ function Get-VerificationImpact([string]$Path) {
 # the existing supplemental policy, shared with the lightweight inventory check.
 function Get-VerificationExceptions {
     @(
-        @{id='input-features';script='verify-input-features.ps1';category='conditional';pattern='^(windows/src/(input\.rs|mixed_regression(\.rs|/[^/]+\.rs))|windows/src/tsf/keys\.rs|shared/src/input\.rs|tests/submission\.cpp|scripts/verify-input-features\.ps1)$';scope='verify-input-features.ps1: choose -Architectures and zero-based -CaseIndices only for required, unverified configurations. submission.cpp shares input assertions, but input-space-commit and profile values differ from CTest input-digits; matching key text alone cannot authorize reuse.'}
+        @{id='input-features';script='verify-input-features.ps1';category='conditional';pattern='^(windows/src/(input\.rs|mixed_regression(\.rs|/[^/]+\.rs))|windows/src/tsf/keys(/[^/]+)?\.rs|shared/src/input\.rs|tests/submission(\.cpp|_[a-z]+\.h)|scripts/verify-input-features\.ps1)$';scope='verify-input-features.ps1: choose -Architectures and zero-based -CaseIndices only for required, unverified configurations. submission.cpp shares input assertions, but input-space-commit and profile values differ from CTest input-digits; matching key text alone cannot authorize reuse.'}
         @{id='profile-refresh';script='verify-profile-refresh.ps1';category='conditional';pattern='^(profiles/|shared/src/profile(/migrate)?\.rs$|windows/src/(profile|bridge(/profiles)?)\.rs$|windows/src/tsf/profile_refresh\.rs$|tests/profile_refresh\.cpp$|scripts/verify-profile-refresh\.ps1$)';scope='verify-profile-refresh.ps1: review only changed resident-core notification/fault scenarios; select -Architectures/-Scenarios/-Faults. CTest submission refresh uses an in-process core, so its PASS does not establish resident prediction fault coverage.'}
         @{id='dictionary-store';script='verify-dictionary-store.ps1';category='conditional';pattern='^(windows/src/dictionary_store\.rs|tests/dictionary_store\.cpp|scripts/verify-dictionary-store\.ps1)$';scope='verify-dictionary-store.ps1: review the sj_dictionary_save ABI, truncated-file repair/hash and simultaneous x64/x86 publication. Ordinary word-add/unit tests do not establish this cross-process fixture. No case filter exists; report overlap/remaining need before running the whole tool.'}
         @{id='profile-coexistence';script='verify-profile-coexistence.ps1';category='conditional';pattern='^(profiles/|shared/src/profile(/migrate)?\.rs$|windows/src/(profile|bridge(/profiles)?)\.rs$|tests/profile_coexistence\.cpp$|scripts/verify-profile-coexistence\.ps1$)';scope='verify-profile-coexistence.ps1: only when format/migration compatibility needs checking; requires -OldPackage and matching -OldSchema, and supports -Architecture. Current-version UI persistence is not old/new DLL coexistence. Missing old package means not run, never PASS.'}
-        @{id='update-probes';script='verify-update.ps1';category='conditional';pattern='^windows/src/(tsf/(keys|focus_handoff|service(?:/[^/]+)?)\.rs$|broker(\.rs$|/)|bin/shanjie-core-check\.rs$)|^tests/caps_lock\.cpp$|^scripts/verify-update\.ps1$';scope='verify-update.ps1 tests Caps Lock/field/immediate-input and resident-core probes, not an installer update. Compare its configurations with actual CTest evidence first. It has no scenario/architecture filter: identify the remaining need and duplication explicitly; do not automatically rerun it.'}
+        @{id='update-probes';script='verify-update.ps1';category='conditional';pattern='^windows/src/(tsf/(keys(?:/[^/]+)?|focus_handoff|service(?:/[^/]+)?)\.rs$|broker(\.rs$|/)|bin/shanjie-core-check\.rs$)|^tests/caps_lock\.cpp$|^scripts/verify-update\.ps1$';scope='verify-update.ps1 tests Caps Lock/field/immediate-input and resident-core probes, not an installer update. Compare its configurations with actual CTest evidence first. It has no scenario/architecture filter: identify the remaining need and duplication explicitly; do not automatically rerun it.'}
         @{id='no-admin-wrapper';script='verify-no-admin.ps1';category='wrapper';pattern='^scripts/verify-no-admin\.ps1$';scope='verify-no-admin.ps1 is a composite wrapper, not an extra assertion suite. Matching successful RELEASE cases in the same non-elevated environment need no wrapper rerun; use CTest for any missing required cases. A different privilege/environment claim still needs separate evidence.'}
         @{id='engine-measurement';script='measure-engine.ps1';category='required-extra';pattern=$null;scope='IPC/key latency is required for key/core-request changes; core-suite and TSF correctness are not equivalent.'}
         @{id='tinylm-comparison';script='measure-tinylm-compare.ps1';category='conditional';pattern='^(MODEL-SOURCES\.json$|UPSTREAM\.json$|data/model-[^/]+\.json$|scripts/prepare-(lm|rerank|models)\.ps1$|upstream/shanjie($|/core/|/cli/)|platform/(composition_windows|input_windows|key_options_windows|lexicon_windows|resident_windows|resident_files_windows|resident_rerank_windows|rerank_tree_windows|selection_journal_windows|selection_learning_windows|smart_input_windows|smart_input/[^/]+|word_set_windows)\.rs$|scripts/measure-tinylm-compare\.ps1$|windows/src/bin/shanjie-model-check\.rs$)';scope='Review actual old/new model or shipping-bundle comparisons when model, sidefiles, decoding algorithm or comparison tool changes, or explicitly requested. This is conditional, not an automatic RELEASE benchmark. DecodeWarmup is an explicit decision experiment, not a recurring release requirement; IPC latency remains separate.'}
@@ -148,7 +148,7 @@ function Get-AdditionalVerificationPlan([string[]]$Paths,[string[]]$Labels,[swit
     if(!$paths.Count){return}
     # These are advisories, never execution results or another CTest inventory.
     # Only the upstream platform rule and known key/request modules require latency.
-    $keyPaths=@($paths|Where-Object{$_ -match '^(platform/|scripts/prepare-core\.ps1$|windows/src/(engine|input|broker|prediction_worker)(\.rs$|/)|windows/src/tsf/(keys|resident|recovery|rerank|prediction|privacy)\.rs$|shared/src/(input|spacing|protocol)\.rs$)'})
+    $keyPaths=@($paths|Where-Object{$_ -match '^(platform/|scripts/prepare-core\.ps1$|windows/src/(engine|input|broker|prediction_worker)(\.rs$|/)|windows/src/tsf/(keys(/[^/]+)?|resident|recovery|rerank|prediction|privacy)\.rs$|shared/src/(input|spacing|protocol)\.rs$)'})
     if($keyPaths.Count){
         [pscustomobject]@{id='engine-latency';kind='required-extra';status='not-run';command='pwsh -File scripts/measure-engine.ps1';paths=$keyPaths;reason='AGENTS.md requires latency measurement for key paths/core requests; functional CTest cases do not measure equivalent IPC/key latency. Requires matching x64 release library, dist data/core and MSVC; report the actual measurements.'}
     }
@@ -170,7 +170,7 @@ function Get-AdditionalVerificationPlan([string[]]$Paths,[string[]]$Labels,[swit
     # mandatory per-file matrix. Dependencies below identify review candidates,
     # not a claim that all their cases are required or absent from CTest.
     $rules=@(Get-VerificationExceptions|Where-Object pattern) + @(
-        @{id='core-recovery';script='verify-core-recovery.ps1';category='conditional';pattern='^windows/src/(broker(\.rs$|/)|engine\.rs$|tsf/(resident|recovery|rerank)\.rs$|bin/shanjie-reliability-check\.rs$)|^platform/(resident_windows|input_windows_ffi)\.rs$|^scripts/verify-core-recovery\.ps1$';scope='verify-core-recovery.ps1: select only relevant -Architectures/-Cases for resident pipe delivery, restart, rerank faults or capacity. For pack rebuild performance and lifetime changes use -Cases pack-switch; CTest rebuild-pipe checks app behavior, not latency, memory or retired pipe sessions.'}
+        @{id='core-recovery';script='verify-core-recovery.ps1';category='conditional';pattern='^windows/src/(broker(\.rs$|/)|engine(\.rs$|/)|tsf/(resident|recovery|rerank)\.rs$|bin/shanjie-reliability-check\.rs$)|^platform/(resident_windows|input_windows_ffi)\.rs$|^scripts/verify-core-recovery\.ps1$';scope='verify-core-recovery.ps1: select only relevant -Architectures/-Cases for resident pipe delivery, restart, rerank faults or capacity. For pack rebuild performance and lifetime changes use -Cases pack-switch; CTest rebuild-pipe checks app behavior, not latency, memory or retired pipe sessions.'}
     )
     foreach($rule in $rules){
         $affected=@($paths|Where-Object{$_ -match $rule.pattern})

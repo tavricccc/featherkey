@@ -10,6 +10,7 @@ import zipfile
 from unittest.mock import Mock, patch
 
 import diagnostic_progress as d
+import diagnostic_reports as readers
 import diagnostic_inputs as inputs
 from release_evidence import sha256
 
@@ -34,7 +35,7 @@ class ProgressTests(unittest.TestCase):
             return dict(schema=inputs.CASE_SCHEMA, environment="verified", toolchain="verified",
                         product={}, harness={}, fixture={}, invocation=name)
 
-        fingerprints = {"::".join(d.key(row)): fingerprint(row["name"]) for row in rows}
+        fingerprints = {"::".join(readers.key(row)): fingerprint(row["name"]) for row in rows}
         fingerprints.update({"core::" + name: fingerprint(name) for name in ("learn_store_win", "engine_cap")})
         progress = dict(source_run_id="12", warnings=[], passed=[
             dict(preset=preset, name=name, run_id="12", commit="a" * 40,
@@ -49,7 +50,7 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(result["native"][0]["tests"], ["full.keys", "full.payload"])
         self.assertEqual(result["core"][0]["tests"], ["learn_store_win"])
         self.assertEqual([job["id"] for job in result["matrix"]], ["x64", "core-1"])
-        self.assertEqual({d.key(row) for row in progress["passed"]},
+        self.assertEqual({readers.key(row) for row in progress["passed"]},
                          {(x64, "fast.infrastructure"), (x86, "release.smoke"), ("core", "engine_cap")})
         self.assertEqual(result["diagnostic_reuse"]["reasons"]["windows-x64::full.payload"][0]["reason"],
                          "fixture-required")
@@ -70,15 +71,15 @@ class ProgressTests(unittest.TestCase):
             {"name": "core_a", "status": "passed", "executed": True},
             {"name": "core_b", "status": "failed", "executed": True}]}
         documents = [("verify-x64-1/report.json", report), ("core/core-1/receipt.json", core)]
-        self.assertEqual({r["name"] for r in d.extract_passes(documents, "12", commit)}, {"a", "core_a"})
-        self.assertEqual(d.extract_passes(documents, "12", "b" * 40), [])
+        self.assertEqual({r["name"] for r in readers.extract_passes(documents, "12", commit)}, {"a", "core_a"})
+        self.assertEqual(readers.extract_passes(documents, "12", "b" * 40), [])
 
     def test_conflicting_duplicate_is_not_skipped(self):
         commit = "a" * 40
         docs = [("verify-x64-1/report.json", {"schema": 6, "commit": commit, "results": [
             {"preset": "windows-x64", "name": "a", "status": status}]})
             for status in ("passed", "failed")]
-        self.assertEqual(d.extract_passes(docs, "12", commit), [])
+        self.assertEqual(readers.extract_passes(docs, "12", commit), [])
 
 
     def test_archive_does_not_extract_files(self):
@@ -86,7 +87,7 @@ class ProgressTests(unittest.TestCase):
         with zipfile.ZipFile(data, "w") as archive:
             archive.writestr("../executable.exe", "ignored")
             archive.writestr("verify-x64-1/report.json", '{"schema":6}')
-        self.assertEqual(list(d.artifact_reports(data.getvalue())), [("verify-x64-1/report.json", {"schema": 6})])
+        self.assertEqual(list(readers.artifact_reports(data.getvalue())), [("verify-x64-1/report.json", {"schema": 6})])
 
 
 
@@ -98,19 +99,19 @@ class ProgressTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             control, reports, output = [root / n for n in ("control", "reports", "output")]
             current = control / "diagnostic-control-12-1"
-            d.write_json(control / "diagnostic-control-12-2/plan.json", {"source": {"commit": "future"}})
-            d.write_json(current / "plan.json", {"source": {"commit": commit, "run_id": "12"},
+            readers.write_json(control / "diagnostic-control-12-2/plan.json", {"source": {"commit": "future"}})
+            readers.write_json(current / "plan.json", {"source": {"commit": commit, "run_id": "12"},
                 "native": [{"id": "x64-1", "phase": "Verify", "architecture": "x64", "tests": ["a", "b", "c"]}],
                 "core": [{"id": "core-1", "phase": "Core", "tests": ["core_a"]}]})
-            d.write_json(current / "prior.json", {"passed": [{"preset": "windows-x64", "name": "b",
+            readers.write_json(current / "prior.json", {"passed": [{"preset": "windows-x64", "name": "b",
                 "run_id": "10", "commit": "b" * 40}]})
-            d.write_json(reports / "diagnostic-part-12-1-x64-1/verify-x64-1/report.json", {
+            readers.write_json(reports / "diagnostic-part-12-1-x64-1/verify-x64-1/report.json", {
                 "schema": "diagnostic-1", "commit": commit, "status": "failed",
                 "results": [{"preset": "windows-x64", "name": "a", "status": "failed"},
                             {"preset": "windows-x64", "name": "c", "status": "passed"}],
                 "diagnostic_skipped": [{"preset": "windows-x64", "name": "b", "status": "prior-pass"}]})
             self.assertEqual(d.summarize(control, reports, output), 1)
-            summary = d.read_json(output / "diagnostic-summary.json")
+            summary = readers.read_json(output / "diagnostic-summary.json")
             self.assertFalse(summary["release_acceptance"])
             self.assertEqual(summary["counts"], {"failed": 1, "prior-pass": 1, "passed": 1, "not-run": 1})
 
@@ -201,7 +202,7 @@ class FingerprintTests(unittest.TestCase):
                 log_path: f'<testsuite><testcase name="{name}" status="run"/></testsuite>'.encode(),
                 str(pathlib.PurePosixPath(path).with_name("ci-environment.json")):
                     json.dumps(self.plan["validation_environment"]).encode()}
-        receipt = d.case_receipt(report, name, preset, recipe, path, data.__getitem__)
+        receipt = readers.case_receipt(report, name, preset, recipe, path, data.__getitem__)
         origin = dict(preset=preset, name=name, run_id="12", commit=commit, fingerprint=binding,
                       evidence=dict(artifact="diagnostic-part-12-1-x64", report=path,
                                     report_sha256=sha256(data[path]), run_attempt=1, snapshot_id=snapshot, **receipt))

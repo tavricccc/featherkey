@@ -25,6 +25,8 @@ Assert-Check $rejected 'An unexpected tools junction is refused'
 Invoke-Timed -Name 'Release transaction self-tests (in-memory API)' -Category 'test.release-transactions' -Action {
     & python "$root/scripts/test_release.py"
     if($LASTEXITCODE){throw 'Release transaction self-tests failed.'}
+    & python "$root/scripts/test_release_evidence.py"
+    if($LASTEXITCODE){throw 'Release evidence self-tests failed.'}
     & python "$root/scripts/test_diagnostic_progress.py"
     if($LASTEXITCODE){throw 'Diagnostic progress self-tests failed.'}
 }
