@@ -2,17 +2,12 @@ name: ci
 
 # PR updates and manual runs use only the fixed, model-free CTest CI baseline,
 # plus a compile-only build of the WinUI settings app (no UI tests).
-# Documentation-only PRs skip it: no CI step reads their content.
+# Documentation-only PRs skip the unit-tests job: no CI step reads their content. The workflow itself still
+# starts, because main requires unit-tests and a skipped job passes while an untriggered one stays pending.
 # Full product builds, upstream core suites, TSF/UI regressions and packaging stay local/release-only.
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - '*.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/pull_request_template.md'
-      - '.gitignore'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +18,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node.js 24)
+        with:
+          persist-credentials: false
+          fetch-depth: 2  # The merge commit and its parents supply the PR base.
+      - name: Detect documentation-only pull requests
+        id: diff
+        if: github.event_name == 'pull_request'
+        run: |
+          status=0
+          git diff --quiet HEAD^1 HEAD -- . \
+            ':(exclude,glob)*.md' \
+            ':(exclude,glob)docs/**' \
+            ':(exclude,glob).github/ISSUE_TEMPLATE/**' \
+            ':(exclude,glob).github/pull_request_template.md' \
+            ':(exclude,glob).gitignore' || status=$?
+          case "$status" in
+            0) echo 'docs_only=true' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'docs_only=false' >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
   unit-tests:
+    needs: changes
+    # Only a positive documentation-only answer skips the tests; a failed detection still runs them.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     # Run the lightweight CI baseline with the Visual Studio 2026 generator.
     runs-on: windows-2025-vs2026
     timeout-minutes: 30

@@ -439,14 +439,16 @@ class ReleaseTests(unittest.TestCase):
     def test_ci_skips_documentation_only_pull_requests(self):
         workflow = (r.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         trigger = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
-        self.assertIn("    paths-ignore:\n      - '*.md'\n      - 'docs/**'\n"
-                      "      - '.github/ISSUE_TEMPLATE/**'\n      - '.github/pull_request_template.md'\n", trigger)
+        # main requires unit-tests, so the workflow must always start; the job skips itself instead.
+        self.assertNotIn('paths', trigger)
+        excluded = re.findall(r"':\(exclude,glob\)([^']+)'", workflow)
+        self.assertEqual(excluded, ['*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**',
+                                    '.github/pull_request_template.md', '.gitignore'])
+        self.assertIn("    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}\n", workflow)
         self.assertIn('  workflow_dispatch:', trigger)
         jobs = re.findall(r'^  ([A-Za-z][A-Za-z0-9-]*):\n', workflow.split('\njobs:\n', 1)[1], flags=re.M)
-        self.assertEqual(jobs, ['unit-tests'])
+        self.assertEqual(jobs, ['changes', 'unit-tests'])
         self.assertIn('pwsh -File scripts/test.ps1 -Level CI -CiSafe', workflow)
-        # Shipped licence and data notices are not documentation-only.
-        self.assertNotIn('LICENSES', trigger)
     def test_release_channel_recommended_stable_change_on_published_tag_fails_closed(self):
         repo = self.folder / 'channel-recommended-stable'
         before_sha, head_sha, pr_head_sha = 'c' * 40, 'e' * 40, '1' * 40
