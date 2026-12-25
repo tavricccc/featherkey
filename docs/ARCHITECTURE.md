@@ -12,12 +12,12 @@ Windows 版是原生 Rust TSF 輸入法，使用由上游產生的核心。Linux
 | `platform/`、`scripts/prepare-*.ps1` | Windows 對核心的擴充，原鍵混打、英文收尾與注音判讀在 `platform/smart_input/`。prepare 時套入 `build/core`（產生檔，不手改） |
 | `shared/` | 平台無關的共用程式：按鍵決策、設定檔解析與遷移、詞庫合併、模型驗證、核心通訊協定 |
 | `windows/src/tsf/` | COM factory、按鍵、候選 UI element、工作列模式按鈕。`service.rs` 負責啟用與組字提交，`service/` 分管編輯工作階段、生命週期、事件、候選、設定和模式切換 |
-| `windows/src/engine.rs`、`input.rs` | 核心 handle、學習 mutex／epoch、符號／字碼、聯想與按鍵政策 |
+| `windows/src/engine.rs`、`engine/`、`input.rs` | 核心 handle、學習 mutex／epoch、符號／字碼、聯想與按鍵政策 |
 | `windows/src/candidate.rs`、`candidate/` | 候選窗狀態、視窗事件、DPI 定位、DirectWrite 量測與排版。`raster/` 負責面板、字形快取和繪製回呼 |
 | `windows/src/native.rs` | 中英模式提示、設定通知 |
 | `windows/src/symbol_panel.rs`、`symbol_panel/`、`emoji_key.rs` | 符號與表情面板；Win＋句號的攔截 |
 | `windows/src/profile.rs`、`bridge.rs` | 設定範本、原子保存、個人詞庫、給 WinUI 的窄 C ABI |
-| `windows/src/registration.rs`、`installer.rs` | 註冊、校驗、更新與回復、舊版清理、解除安裝 |
+| `windows/src/registration.rs`、`installer.rs`、`installer/` | 註冊、校驗、更新與回復、舊版清理、解除安裝 |
 | `ui/` | WinUI 3 設定程式（C#／XAML）、初始設定、模型下載與更新／安裝畫面；資料保存與安裝變更透過原生介面執行 |
 | `tests/support/` | C++ 測試 adapter，不進安裝包 |
 
