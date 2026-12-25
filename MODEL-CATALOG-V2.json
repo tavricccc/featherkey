@@ -1,7 +1,7 @@
 {
   "example_only": false,
   "format": 2,
-  "generated_at": "2026-12-25T02:10:34.881866+00:00",
+  "generated_at": "2026-12-25T02:53:27.396878+00:00",
   "models": [
     {
       "advisories": [
@@ -120,11 +120,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:22.147763+00:00",
+              "measured_at": "2026-12-25T02:49:38.819696+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -133,11 +133,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:22.147763+00:00",
+              "measured_at": "2026-12-25T02:49:38.819696+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -146,11 +146,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:08:00.586224+00:00",
+              "measured_at": "2026-12-25T02:50:31.369958+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -159,11 +159,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:08:00.586224+00:00",
+              "measured_at": "2026-12-25T02:50:31.369958+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -178,7 +178,7 @@
           "title": "效能尚未比較"
         }
       ],
-      "advisory_revision": "af1598823a881e8f848e977f5dcd00990697390b0f44405710c4a421b5f4ea36",
+      "advisory_revision": "577de55a216c8aba273cbcfd21362c69d2ef57ba6a28618894f411836ec9362d",
       "assets": [
         {
           "filename": "bigram.sjlm",
@@ -205,18 +205,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:06:22.147763+00:00",
+          "checked_at": "2026-12-25T02:49:38.819696+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/4f5cc517137816a7dfe4b5fe20bf2edf45328c380c827d1f468a54d1181b5021.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/c6003795458926e677ee1421c29d640684282d84fa6855b4978b2c92470acfac.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:08:00.586224+00:00",
+          "checked_at": "2026-12-25T02:50:31.369958+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/f1014c32b6e1ad1ebd9e77de1efff42b64376a86ac08eb2c83498676ee77c07e.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/e43f8694ca45914d48c97019893355fe6539bb6efd7b58aa2e398a7ff32dc1b2.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -239,11 +239,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 16,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:37.990411+00:00",
+              "measured_at": "2026-12-25T02:48:56.852187+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -252,11 +252,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 18,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:37.990411+00:00",
+              "measured_at": "2026-12-25T02:48:56.852187+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -265,11 +265,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 16,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:29.316704+00:00",
+              "measured_at": "2026-12-25T02:50:00.857310+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -278,11 +278,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 18,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:29.316704+00:00",
+              "measured_at": "2026-12-25T02:50:00.857310+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -297,7 +297,7 @@
           "title": "效能尚未比較"
         }
       ],
-      "advisory_revision": "76b4ee0d431700159090f4346e40a3c5234d2e3a8bda516990acf94b1eab858e",
+      "advisory_revision": "7b9ed35f0185b1a6ea9e15d55f0592638e3a7a287f1e75d258b3e685dc245a5d",
       "assets": [
         {
           "filename": "bigram.sjlm",
@@ -324,18 +324,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:05:37.990411+00:00",
+          "checked_at": "2026-12-25T02:48:56.852187+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/47baa0fb45a9f4d8bf4657daacefa5e1e6cafadb6972c0cbbea2ef14ddc8fb1a.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/5295a16257d77c5d9f7c55a639a3ebc16ba8f81fef24705f0103eec3d40b7ee4.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:29.316704+00:00",
+          "checked_at": "2026-12-25T02:50:00.857310+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/e5b0197566fcbb924806738beb0a001a755a071f58aa7dcd070cf55f11822bac.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/7b93c2468be400b33fafde85f1679308047a15ac23864cb27787d2139cd4e9ef.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -787,11 +787,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 15,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:21.174625+00:00",
+              "measured_at": "2026-12-25T02:48:41.483624+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -800,11 +800,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:21.174625+00:00",
+              "measured_at": "2026-12-25T02:48:41.483624+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -813,11 +813,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 15,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:17.757187+00:00",
+              "measured_at": "2026-12-25T02:49:49.938770+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -826,11 +826,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:17.757187+00:00",
+              "measured_at": "2026-12-25T02:49:49.938770+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -845,7 +845,7 @@
           "title": "效能尚未比較"
         }
       ],
-      "advisory_revision": "34562150e6b566288d2041b8b7bc7361085d9299c0e222664cde63c62ffde29e",
+      "advisory_revision": "a21f25172bcc252dfc05398cddb12824491ffc8deeabe077d5aeb72b34c2fb17",
       "assets": [
         {
           "filename": "bigram.sjlm",
@@ -872,18 +872,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:05:21.174625+00:00",
+          "checked_at": "2026-12-25T02:48:41.483624+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/85138f74a9980d87726eeb64c586baed23648726596ec255767974467bcd3d04.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/72518002d028ea06b81bb8ca7292328017d306ec1b2c01b376896aa965919d6e.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:17.757187+00:00",
+          "checked_at": "2026-12-25T02:49:49.938770+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/07149105933087aff43bb19c15ea6671bd623f8f606f08f02da77d4edc0df19b.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/99459d1445321c1b0d88a8e15d44fd5215174754e2c98f95aab2f995b3c8c264.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -1051,11 +1051,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:06.936079+00:00",
+              "measured_at": "2026-12-25T02:49:24.583728+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1064,11 +1064,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:06.936079+00:00",
+              "measured_at": "2026-12-25T02:49:24.583728+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1077,11 +1077,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:50.082211+00:00",
+              "measured_at": "2026-12-25T02:50:21.058274+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1090,11 +1090,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:50.082211+00:00",
+              "measured_at": "2026-12-25T02:50:21.058274+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1115,7 +1115,7 @@
           "title": "包含語意校正"
         }
       ],
-      "advisory_revision": "4447537aff90b1bfc3696e36edc4dcd91f6d30efe56a1a129072b2389ffc93b3",
+      "advisory_revision": "4a22a2f71e56caa6ea16fa1f0bd377eadd31032b97570d517ddc67861ceaad40",
       "assets": [
         {
           "filename": "colloquial-attribution.tsv",
@@ -1184,18 +1184,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:06:06.936079+00:00",
+          "checked_at": "2026-12-25T02:49:24.583728+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/9dd57e40e07dca2cbe8d9e82b55a203e376626798e5c7a66bc96473081ac6c53.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/b539c8b234b28bcd6b3c362ab7be65aafbf9fa0d8f71ff2c66a3204c3c1ac0ac.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:50.082211+00:00",
+          "checked_at": "2026-12-25T02:50:21.058274+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/dbde6e48302ae91f0a12ef2473b8b1f2c15a3a86466f2afd28408649dc441feb.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/875c3d8b4a8cdcdbd3e6b189740798f4947cec04ffb4f488f177a19780a51de9.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -1333,11 +1333,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:51.379352+00:00",
+              "measured_at": "2026-12-25T02:49:09.603691+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1346,11 +1346,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:51.379352+00:00",
+              "measured_at": "2026-12-25T02:49:09.603691+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1359,11 +1359,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:38.922607+00:00",
+              "measured_at": "2026-12-25T02:50:10.235556+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1372,11 +1372,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:38.922607+00:00",
+              "measured_at": "2026-12-25T02:50:10.235556+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1403,7 +1403,7 @@
           "title": "只有一種設定用三元模型"
         }
       ],
-      "advisory_revision": "e5395d6dbe2a7f8501ab2ae608177bb912ba4021a7bb66277625d79a35bc87aa",
+      "advisory_revision": "b75c295e7f57208c5f03d737987b81130b51dd64de2f8aa803150954bfb6a794",
       "assets": [
         {
           "filename": "colloquial-attribution.tsv",
@@ -1497,18 +1497,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:05:51.379352+00:00",
+          "checked_at": "2026-12-25T02:49:09.603691+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/6774d450b83908bba362c0e1dab1c550e2f40812cc28b09ce7ff123c8ef0cd2b.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/cc004e3ca5b404476162e0119057f7d99b896320317ca2c214f4fcfdd4419c50.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:38.922607+00:00",
+          "checked_at": "2026-12-25T02:50:10.235556+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/2dd7677faccd357da6ca1f32bb605be1c3a1fc997c4da77bdbe8ba5f64f8a129.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/1c65f05652960a0f9fc8d1c4261eb17e4b6f5519a34b4834b245f35f2f8a2103.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -1535,11 +1535,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:00.347466+00:00",
+              "measured_at": "2026-12-25T02:49:18.242734+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1548,11 +1548,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:00.347466+00:00",
+              "measured_at": "2026-12-25T02:49:18.242734+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1561,11 +1561,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:45.337973+00:00",
+              "measured_at": "2026-12-25T02:50:16.503155+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1574,11 +1574,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:45.337973+00:00",
+              "measured_at": "2026-12-25T02:50:16.503155+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1593,7 +1593,7 @@
           "title": "效能尚未比較"
         }
       ],
-      "advisory_revision": "af1598823a881e8f848e977f5dcd00990697390b0f44405710c4a421b5f4ea36",
+      "advisory_revision": "577de55a216c8aba273cbcfd21362c69d2ef57ba6a28618894f411836ec9362d",
       "assets": [
         {
           "filename": "bigram.sjlm",
@@ -1620,18 +1620,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:06:00.347466+00:00",
+          "checked_at": "2026-12-25T02:49:18.242734+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/27bf2f0afac345af1998bd01c78592757cf2b7987e4e444cee94f7ad57aaeaea.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/3b4a57b85e13dccd12c1c59b868f510e00057cc2040558f46d3b98426b079817.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:45.337973+00:00",
+          "checked_at": "2026-12-25T02:50:16.503155+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/9f54104bfb350a8e096ca5d9e8579fbdecf9e6f6b88a858770ee7f19bd49b9d7.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/e7337169060671df8533e6dbcdb11a14da3d0d06a870508c73317716989e20cf.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -1654,11 +1654,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:44.764875+00:00",
+              "measured_at": "2026-12-25T02:49:03.245751+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1667,11 +1667,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:44.764875+00:00",
+              "measured_at": "2026-12-25T02:49:03.245751+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1680,11 +1680,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:34.131899+00:00",
+              "measured_at": "2026-12-25T02:50:05.565703+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1693,11 +1693,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:34.131899+00:00",
+              "measured_at": "2026-12-25T02:50:05.565703+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1712,7 +1712,7 @@
           "title": "效能尚未比較"
         }
       ],
-      "advisory_revision": "af1598823a881e8f848e977f5dcd00990697390b0f44405710c4a421b5f4ea36",
+      "advisory_revision": "577de55a216c8aba273cbcfd21362c69d2ef57ba6a28618894f411836ec9362d",
       "assets": [
         {
           "filename": "bigram.sjlm",
@@ -1739,18 +1739,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:05:44.764875+00:00",
+          "checked_at": "2026-12-25T02:49:03.245751+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/f6e187b167e96365dee559cf2fff5a1ed077166d7d4c82ad378f8e66abbacb57.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/767238a53c125bd710bb61ee133795ce004e4f25f5a6ecf09fb483976eaf8e47.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:34.131899+00:00",
+          "checked_at": "2026-12-25T02:50:05.565703+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/e3c400f1ba18bc51a9a56640340b49442820e7634d33d4c9a7bcea8f12cec6db.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/db9956386ab265accfc2a49cd09ddb9a34d7c04559c213a67a64826e393af0bd.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -1773,11 +1773,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 18,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:28.292507+00:00",
+              "measured_at": "2026-12-25T02:48:48.006206+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1786,11 +1786,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 18,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:05:28.292507+00:00",
+              "measured_at": "2026-12-25T02:48:48.006206+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -1799,11 +1799,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 18,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:22.761108+00:00",
+              "measured_at": "2026-12-25T02:49:54.574422+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1812,11 +1812,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 18,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:22.761108+00:00",
+              "measured_at": "2026-12-25T02:49:54.574422+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -1837,7 +1837,7 @@
           "title": "包含語意校正"
         }
       ],
-      "advisory_revision": "cad3c2a002cc75a14569c517bd23dd01346402934541881d0b43a83f957b9573",
+      "advisory_revision": "95e5ff1e5cb21695fbc70d377085bfb128eefa42b3c9de7c55e2e6a5c82123f4",
       "assets": [
         {
           "filename": "colloquial-attribution.tsv",
@@ -1943,18 +1943,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:05:28.292507+00:00",
+          "checked_at": "2026-12-25T02:48:48.006206+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/1a897c4deb7536f5489ffb090f780da5003b0479e5f6c1e20a6362e6c274df83.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/f79277a576ae039023ffd18c5a3dfe308ebc027ded054d9e2d7a7d7e67adf5ef.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:22.761108+00:00",
+          "checked_at": "2026-12-25T02:49:54.574422+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/9cfa8ad1d79eb2c4c1167481583c5a3ae695bfe6c27468ae7670974b782d7cb6.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/f51f45055608a4de0bc4661a4a0ae1c0908aa4b612578dcabb958e85f2d4d058.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -2047,11 +2047,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "0d1403ad0ec66a8e49af114bd8fa9260cf553ab2680126f2f7ddce6aa6368cf4",
+              "configuration_sha256": "0261688698643b111ddc882bdd9a85610066d8590bb34aa8b8dfc897293ac5f6",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:15.352148+00:00",
+              "measured_at": "2026-12-25T02:49:32.457141+00:00",
               "metric": "top1-chat-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -2060,11 +2060,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c9e89d4e1566766809ad79d883f68578bba94ccc8dbed943eb65c1d9891ccf78",
+              "configuration_sha256": "c8494d8791ae4bf03a1c3a90955d95149762b1870226be1297627908404e3517",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x86",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:06:15.352148+00:00",
+              "measured_at": "2026-12-25T02:49:32.457141+00:00",
               "metric": "top1-formal-windows-x86",
               "sample_count": 20,
               "unit": "sentences"
@@ -2073,11 +2073,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "5fc64985abcaf924204895133a09dd72463636077eca7982e7d7744505106e88",
+              "configuration_sha256": "7512aa57affb407882b99d8e21da563b090825eefa3cb8b52de8bbc513781792",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:55.894527+00:00",
+              "measured_at": "2026-12-25T02:50:26.725638+00:00",
               "metric": "top1-chat-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -2086,11 +2086,11 @@
               "baseline": 18,
               "baseline_model_id": "bundle-cc9aa531628378d1c05bed7062d85af077d61efa357c191b05889f3dac7b1962",
               "candidate": 17,
-              "configuration_sha256": "c53e895d72f1382cf55074d2028796a313d2672b78ce10d9c7ca68d1ae0c1a97",
+              "configuration_sha256": "69dd229873a82ee8aa0073c19b1722d3d8513d711286d47db322bf3de94b8da9",
               "context": "Same Windows native core, public20, supplied left context, no learning; windows-x64",
               "dataset_id": "windows-public20-v1",
               "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
-              "measured_at": "2026-12-25T02:07:55.894527+00:00",
+              "measured_at": "2026-12-25T02:50:26.725638+00:00",
               "metric": "top1-formal-windows-x64",
               "sample_count": 20,
               "unit": "sentences"
@@ -2105,7 +2105,7 @@
           "title": "效能尚未比較"
         }
       ],
-      "advisory_revision": "af1598823a881e8f848e977f5dcd00990697390b0f44405710c4a421b5f4ea36",
+      "advisory_revision": "577de55a216c8aba273cbcfd21362c69d2ef57ba6a28618894f411836ec9362d",
       "assets": [
         {
           "filename": "bigram.sjlm",
@@ -2132,18 +2132,18 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-25T02:06:15.352148+00:00",
+          "checked_at": "2026-12-25T02:49:32.457141+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/96c4ebebbff9d53a5d5a37a715969f5139ee33e385f3715c612eab76e04cf418.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/c5873212e59810c1f0d5aad855b2eec7e8cbb9918a2ced7fdeb86f2d14f8f5dc.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-25T02:07:55.894527+00:00",
+          "checked_at": "2026-12-25T02:50:26.725638+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/d548ef59b82047d605ab3a4cfe86333e13133b809c0b52ed64f70a50fbde06cd.json",
-          "source_commit": "5faa800238bcc3d362d11068d54ba6f0652ec829",
+          "report": "reports/6ab25c10ff2cc7e63c28c1a2e42bf4130ea1e61fc823412dd329c70bd1282d2a.json",
+          "source_commit": "179eb53faa780f633ff9abe10f042d3d248cf66d",
           "state": "usable",
           "target": "windows-x64"
         }
@@ -2223,5 +2223,5 @@
       ]
     }
   ],
-  "revision": "1b72a8d8df3ed0bb84a89636e3ccca9cdd62bc88ba4a037e06aa2ecccdc0977e"
+  "revision": "975c1d4c146076a569d90108010448d0292d0760ec51af0d217cce2c08a8d2a0"
 }
