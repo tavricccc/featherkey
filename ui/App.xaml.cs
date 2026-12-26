@@ -134,18 +134,25 @@ public partial class App : Application
             // Several hidden test windows are still open; Application.Exit does not end the process here.
             Environment.Exit(code);
         }
-        else if ((arguments.Length == 2 && arguments[1] is "--setup" or "--uninstall") || (arguments.Length == 3 && arguments[1] == "--setup" && arguments[2] == "--auto-update"))
+        else if (arguments.Length == 3 && arguments[1] == "--setup" && arguments[2] == "--auto-update")
+        {
+            try {
+                var card = UpdateCard.ForAutoUpdate(); window = card;
+                // 前一個下載卡片等到這張更新卡片出現才關閉，視覺上原地銜接。
+                card.Host.Revealed += (_, _) => { if (EventWaitHandle.TryOpenExisting(Setup.UpdateService.SetupShownEvent, out var shown)) using (shown) shown.Set(); };
+                card.Host.Show();
+                await card.RunAutoUpdateAsync();
+            }
+            catch (Exception error) { StartupDiagnostics.Report(error, "setup", "更新輕羽注音未能開始"); Exit(); }
+        }
+        else if (arguments.Length == 2 && arguments[1] is "--setup" or "--uninstall")
         {
             bool uninstall = arguments[1] == "--uninstall";
             try {
                 // Uninstalling moves this version folder, so continue from a temporary copy.
                 if (uninstall && !Setup.UninstallCopy.Running) { Setup.UninstallCopy.Relaunch(); Exit(); return; }
                 var setup = new SetupWindow(uninstall); window = setup;
-                // The settings app that started this update closes once this window is on screen.
-                if (arguments.Length == 3)
-                    setup.Host.Revealed += (_, _) => { if (EventWaitHandle.TryOpenExisting(Setup.UpdateService.SetupShownEvent, out var shown)) using (shown) shown.Set(); };
                 setup.Host.Show(); await setup.LoadStatus();
-                if (arguments.Length == 3) await setup.InstallUpdate();
             }
             catch (Exception error) { StartupDiagnostics.Report(error, uninstall ? "uninstall" : "setup", uninstall ? "解除安裝輕羽注音未能開始" : "安裝輕羽注音未能開始"); Exit(); }
         }
