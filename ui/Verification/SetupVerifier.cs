@@ -61,6 +61,15 @@ internal static class SetupVerifier
                 Check(service.SetChannel(UpdateChannel.Nightly), "Channel could not be switched to nightly");
                 await service.CheckAsync(CancellationToken.None);
                 Check(service.Choices.Count == 1 && service.Latest is { Nightly: true, Version: "0.15.4-Nightly.7-a1b2c3", Label: "開發版" }, "The nightly channel did not offer only the nightly build");
+                string valid = body;
+                body = "[{}]";
+                await service.CheckAsync(CancellationToken.None);
+                Check(service.State == UpdateState.Failed && service.Latest is null && service.Choices.Count == 0,
+                    "A failed check offered a stale installer");
+                body = valid;
+                await service.CheckAsync(CancellationToken.None);
+                Check(service.State == UpdateState.Available, "A failed check could not be retried");
+                await CheckDownloadLifetime(uri, data[0], service.Latest!);
                 // Leaving the channel drops its release, so a failed re-check cannot download it.
                 Check(service.SetChannel(UpdateChannel.Stable), "Channel could not be switched back");
                 Check(service.Latest is null && service.Choices.Count == 0 && service.State == UpdateState.Idle, "Switching channel kept the old channel's release");
@@ -123,6 +132,45 @@ internal static class SetupVerifier
             await server;
             foreach (var folder in data) try { Directory.Delete(folder, true); } catch (IOException) { }
         }
+    }
+
+    private static async Task CheckDownloadLifetime(Uri source, string data, UpdateRelease release)
+    {
+        using var service = new UpdateService("0.15.3", data, source);
+        service.UseRelease(release);
+        var settings = new MainWindow();
+        settings.AttachUpdates(service);
+        var card = settings.CreateDownloadCard(service);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        card.Host.Closed += (_, _) => closed.TrySetResult();
+        settings.Close();
+
+        // 下載開始時關閉卡片應取消下載，等工作結束才關閉，不能先釋放服務。
+        using var other = new UpdateService("0.15.3", data, source);
+        other.UseRelease(release);
+        Task<bool>? competing = null;
+        bool downloading = false;
+        void Cancel(object? sender, EventArgs args)
+        {
+            if (service.State != UpdateState.Downloading) return;
+            downloading = true;
+            competing = other.DownloadAndInstallAsync(CancellationToken.None);
+            Check(!card.Host.CanClose(), "Download closed before cancellation completed");
+        }
+        service.Changed += Cancel;
+        card.StartDownload();
+        service.Changed -= Cancel;
+        Check(downloading, "Closing settings disabled the download card");
+        Check(competing is not null && !await competing && other.Error?.Contains("另一個視窗") == true,
+            "Two windows started the same update");
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(service.State == UpdateState.Available, "Cancelling left the update in progress");
+
+        // 本機伺服器傳回的是版本清單，第二次應能開始下載並拒絕無效的校驗檔。
+        bool restarted = false;
+        other.Changed += (_, _) => restarted |= other.State == UpdateState.Downloading;
+        Check(!await other.DownloadAndInstallAsync(CancellationToken.None) && restarted && other.State == UpdateState.Failed,
+            "Cancelled update blocked a new attempt or accepted an invalid checksum");
     }
 
     /// <summary>Scheduled checks show the same version at most once a day; a newer version does not wait.</summary>
@@ -209,7 +257,7 @@ internal static class SetupVerifier
         var release = new UpdateRelease("0.16.0-beta.12", "", new DateTimeOffset(2026, 11, 5, 0, 0, 0, TimeSpan.Zero), 90_000_000, "http://127.0.0.1/", true);
         foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
         {
-            var card = new UpdateCard(release);
+            var card = new UpdateCard(release, @"Local\Featherkey.Verify.Capture." + Guid.NewGuid().ToString("N"));
             card.SetThemeForVerification(theme);
             card.Host.AppWindow.Move(new PointInt32(-12000, -12000));
             card.Host.AppWindow.Show(false);
@@ -253,11 +301,12 @@ internal static class SetupVerifier
                 Check(Math.Sign(UpdateService.Compare(ascending[i], ascending[j])) == Math.Sign(i.CompareTo(j)), $"Version order wrong: {ascending[i]} vs {ascending[j]}");
         var running = UpdateService.RunningVersion();
         Check(System.Text.RegularExpressions.Regex.IsMatch(running, @"^\d+\.\d+\.\d+(-beta\.\d+|-[Nn]ightly\.\d+(-[0-9a-f]{6})?)?$"), $"Running version has an unexpected format: {running}");
-        await CheckUpdateChannels();
+
         CheckUpdateNotice();
         CheckUpgradeFeatures();
         await CaptureUpdateCard(output);
         // After the captures, whose cards stay open: closing the last glass window would end this process.
+        await CheckUpdateChannels();
         await CheckUpdateHandOff();
 
         // The update button must keep the themed style in every state; a null style falls back to the native button.

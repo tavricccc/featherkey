@@ -1,8 +1,6 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -28,7 +26,7 @@ internal sealed record UpdateRelease(string Version, string Notes, DateTimeOffse
 /// 從正式 repo 的 GitHub Releases 取比目前新的最新正式版與最新測試版或開發版（pre-release，只在比正式版新時列出），使用者選一個；下載單檔安裝程式並核對 Release 附的 SHA-256，
 /// 再以 <c>--auto-update</c> 啟動：安裝視窗自己裝完並開啟新版設定。做法參考 Pane 的 UpdateService。
 /// </summary>
-internal sealed class UpdateService : IDisposable
+internal sealed partial class UpdateService : IDisposable
 {
     internal static readonly Uri ProductionSource = new("https://api.github.com/repos/tavricccc/featherkey/releases?per_page=30");
     internal const string Package = "Featherkey-Windows-Setup.exe";
@@ -111,7 +109,7 @@ internal sealed class UpdateService : IDisposable
     /// <summary>切換通道並寫入檔案；寫入失敗時這次執行仍使用新通道。檢查或下載中不切換。舊通道的選擇一併清掉，重新檢查失敗時才不會下載到它。</summary>
     internal bool SetChannel(UpdateChannel channel)
     {
-        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return false;
+        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready or UpdateState.Installing) return false;
         Channel = channel;
         SaveChannel(channel);
         Latest = null; readyPath = null; Choices = [];
@@ -159,11 +157,12 @@ internal sealed class UpdateService : IDisposable
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         try
         {
+            Latest = null; readyPath = null; Choices = [];
+            cancel.CancelAfter(TimeSpan.FromMinutes(2));
             if (DateTimeOffset.UtcNow < retryAfter) { Set(UpdateState.Failed, "GitHub 暫時限制了檢查次數，過一會兒再試"); return; }
             Set(UpdateState.Checking);
             using var response = await GetAsync(source, cancel.Token).ConfigureAwait(false);
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false));
-            Latest = null; readyPath = null; Choices = [];
             var found = json.RootElement.EnumerateArray().Select(Parse).OfType<UpdateRelease>()
                 .Where(r => Compare(r.Version, CurrentVersion) > 0).ToList();
             var stable = found.Where(r => !r.Prerelease).MaxBy(r => r.Version, Comparer<string>.Create(Compare));
@@ -177,7 +176,11 @@ internal sealed class UpdateService : IDisposable
             Latest = Choices[^1];
             Set(UpdateState.Available);
         }
-        catch (OperationCanceledException) { Set(cancel.IsCancellationRequested ? UpdateState.Idle : UpdateState.Failed, cancel.IsCancellationRequested ? null : "連 GitHub 逾時，稍後再試"); }
+        catch (OperationCanceledException)
+        {
+            if (cancellationToken.IsCancellationRequested || disposed) Set(UpdateState.Idle);
+            else Set(UpdateState.Failed, "連 GitHub 逾時，稍後再試");
+        }
         catch (Exception e) when (Expected(e)) { Set(UpdateState.Failed, Message(e)); }
         finally { gate.Release(); }
     }
@@ -185,14 +188,14 @@ internal sealed class UpdateService : IDisposable
     /// <summary>改選另一個版本（還沒開始下載或下載失敗時）。</summary>
     internal void Choose(UpdateRelease release)
     {
-        if (!Choices.Contains(release) || State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return;
+        if (!Choices.Contains(release) || State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready or UpdateState.Installing) return;
         Latest = release; readyPath = null; Set(UpdateState.Available);
     }
 
     /// <summary>直接指定已查到的新版（右下角通知卡原地開始下載用，不必重查 GitHub）。</summary>
     internal void UseRelease(UpdateRelease release)
     {
-        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return;
+        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready or UpdateState.Installing) return;
         Choices = [release]; Latest = release; readyPath = null; Set(UpdateState.Available);
     }
 
@@ -200,7 +203,7 @@ internal sealed class UpdateService : IDisposable
     UpdateRelease? Parse(JsonElement root)
     {
         if (root.GetProperty("draft").GetBoolean()) return null;
-        string version = root.GetProperty("tag_name").GetString()!.TrimStart('v');
+        string version = (root.GetProperty("tag_name").GetString() ?? "").TrimStart('v');
         if (!VersionFormat.IsMatch(version)) return null;
         var files = root.GetProperty("assets").EnumerateArray().ToArray();
         var package = files.FirstOrDefault(f => f.GetProperty("name").GetString() == Package);
@@ -212,96 +215,6 @@ internal sealed class UpdateService : IDisposable
             Package = ValidateUrl(package.GetProperty("browser_download_url").GetString()!),
             Sums = ValidateUrl(sums.GetProperty("browser_download_url").GetString()!),
         };
-    }
-
-    internal async Task DownloadAsync(CancellationToken cancellationToken)
-    {
-        if (disposed || !await gate.WaitAsync(0, cancellationToken).ConfigureAwait(false)) return;
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
-        try { if (Latest != null) await DownloadCore(cancel.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { Set(cancel.IsCancellationRequested ? UpdateState.Available : UpdateState.Failed, cancel.IsCancellationRequested ? null : "下載逾時，稍後再試"); }
-        catch (Exception e) when (Expected(e)) { Set(UpdateState.Failed, Message(e)); }
-        finally { gate.Release(); }
-    }
-
-    async Task DownloadCore(CancellationToken token)
-    {
-        Directory.CreateDirectory(directory);
-        string target = Path.Combine(directory, $"Featherkey-Windows-Setup-{Latest!.Version}.exe"), partial = target + ".partial";
-        readyPath = null; DownloadProgress = 0; DownloadedBytes = 0; Set(UpdateState.Downloading);
-        try
-        {
-            using var checksum = await GetAsync(Latest.Sums, token).ConfigureAwait(false);
-            var match = Regex.Match((await checksum.Content.ReadAsStringAsync(token).ConfigureAwait(false)).Trim(), @"^([a-fA-F0-9]{64})\s+\*?(.+)$");
-            if (!match.Success || match.Groups[2].Value.Trim() != Package) throw new InvalidDataException();
-            string hash = match.Groups[1].Value;
-            if (File.Exists(target) && await Valid(target, hash, token).ConfigureAwait(false)) { Ready(target); return; }
-            File.Delete(target);
-            using var response = await GetAsync(Latest.Package, token).ConfigureAwait(false);
-            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            long received = 0;
-            await using (var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
-            await using (var output = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 262144, true))
-            {
-                byte[] buffer = new byte[262144]; double notified = 0; var watch = Stopwatch.StartNew();
-                int read;
-                while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
-                {
-                    hasher.AppendData(buffer, 0, read);
-                    await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false); received += read;
-                    double progress = Latest.SizeBytes > 0 ? Math.Min(1, (double)received / Latest.SizeBytes) : 0;
-                    if (progress - notified >= .01 || watch.ElapsedMilliseconds >= 150)
-                    { DownloadedBytes = received; DownloadProgress = progress; notified = progress; watch.Restart(); Changed?.Invoke(this, EventArgs.Empty); }
-                }
-            }
-            if (received != Latest.SizeBytes || !Convert.ToHexString(hasher.GetHashAndReset()).Equals(hash, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException();
-            DownloadedBytes = received;
-            File.Move(partial, target, true); Ready(target);
-        }
-        finally { File.Delete(partial); }
-    }
-
-    async Task<bool> Valid(string path, string hash, CancellationToken token)
-    {
-        if (new FileInfo(path).Length != Latest!.SizeBytes) return false;
-        await using var stream = File.OpenRead(path);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false)).Equals(hash, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// 已經裝好的版本（或更舊）的安裝程式，包括更名前的 Shanjie-Windows-Setup-*.exe：更新完成後就用不到。
-    /// 比目前新、還沒安裝的下載留著。
-    /// </summary>
-    void RemoveInstalledDownloads()
-    {
-        if (!Directory.Exists(directory)) return;
-        string[] files;
-        try { files = Directory.GetFiles(directory, "*-Windows-Setup-*.exe"); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // 清不掉舊下載不影響設定；真的要下載時會在更新視窗顯示原因。
-            StartupDiagnostics.Write(e, "update-cleanup");
-            return;
-        }
-        foreach (string file in files)
-        {
-            string name = Path.GetFileNameWithoutExtension(file);
-            int at = name.IndexOf("-Windows-Setup-", StringComparison.Ordinal);
-            string product = name[..at], version = name[(at + "-Windows-Setup-".Length)..];
-            if (product is not ("Featherkey" or "Shanjie") || !VersionFormat.IsMatch(version)) continue;
-            if (product == "Featherkey" && Compare(version, CurrentVersion) > 0) continue;
-            // 剛完成的更新可能仍在執行那個安裝程式；下次開啟再刪。
-            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    void Ready(string path)
-    {
-        // 只留這次下載的安裝程式。
-        foreach (string old in Directory.EnumerateFiles(directory, "Featherkey-Windows-Setup-*.exe")) if (old != path) File.Delete(old);
-        RemoveInstalledDownloads();
-        readyPath = path; DownloadProgress = 1; Set(UpdateState.Ready);
     }
 
     Uri ValidateUrl(string text)
@@ -348,7 +261,7 @@ internal sealed class UpdateService : IDisposable
         return notes[..Math.Min(8000, notes.Length)];
     }
 
-    static bool Expected(Exception e) => e is InvalidDataException or HttpRequestException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or ArgumentException;
+    static bool Expected(Exception e) => e is InvalidDataException or HttpRequestException or IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or OverflowException or InvalidOperationException or FormatException or ArgumentException;
 
     static string Message(Exception e) => e switch
     {
@@ -359,56 +272,6 @@ internal sealed class UpdateService : IDisposable
         UnauthorizedAccessException or IOException => "更新檔存不下來，看看磁碟空間夠不夠",
         _ => "看不懂 GitHub 回傳的更新資訊，稍後再試",
     };
-
-    /// <summary>安裝視窗以 --setup --auto-update 開啟後設定這個事件；設定程式等到它才關閉，中間不留空白。</summary>
-    internal const string SetupShownEvent = @"Local\Featherkey.UpdateSetupShown";
-    /// <summary>使用者在「關於」頁開始下載並安裝時設定，右下角的通知卡片收到就關閉；失敗時清掉。</summary>
-    internal const string UpdateStartedEvent = @"Local\Featherkey.UpdateStarted";
-    /// <summary>舊版安裝程式不發 SetupShownEvent；等這麼久安裝程式仍在執行，就當作已經開啟。</summary>
-    static readonly TimeSpan SetupShowLimit = TimeSpan.FromMinutes(2);
-
-    /// <summary>有新版時：下載、核對，接著開啟安裝程式。安裝視窗出現後回傳 true，呼叫端接著關閉設定視窗；
-    /// 失敗時狀態留在 Failed，可以重試。</summary>
-    internal async Task<bool> DownloadAndInstallAsync(CancellationToken cancellationToken)
-    {
-        if (State is UpdateState.Available or UpdateState.Failed && Latest != null) await DownloadAsync(cancellationToken).ConfigureAwait(false);
-        return State == UpdateState.Ready && await InstallAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>只在 Ready 時：在背景以自動更新方式啟動安裝程式，等它的視窗出現；建立程序時防毒會掃描整個安裝檔，不能放在介面執行緒。</summary>
-    internal async Task<bool> InstallAsync(CancellationToken cancellationToken)
-    {
-        if (disposed || State != UpdateState.Ready || readyPath == null) return false;
-        var start = new ProcessStartInfo(readyPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(readyPath)! };
-        start.ArgumentList.Add("--auto-update");
-        Set(UpdateState.Installing);
-        bool shown = await HandOff(start, SetupShownEvent, SetupShowLimit, cancellationToken).ConfigureAwait(false);
-        if (!shown && !cancellationToken.IsCancellationRequested) Set(UpdateState.Failed, "安裝程式沒能開啟，稍後再試");
-        return shown;
-    }
-
-    /// <summary>啟動安裝程式並等它的視窗出現（設定 shownEvent）。程序先結束或啟動失敗回傳 false；逾時但仍在執行回傳 true。</summary>
-    internal static async Task<bool> HandOff(ProcessStartInfo start, string shownEvent, TimeSpan limit, CancellationToken token)
-    {
-        using var shown = new EventWaitHandle(false, EventResetMode.ManualReset, shownEvent);
-        shown.Reset();
-        try
-        {
-            using var setup = await Task.Run(() => Process.Start(start), token).ConfigureAwait(false);
-            if (setup is null) return false;
-            var signal = new TaskCompletionSource();
-            var wait = ThreadPool.RegisterWaitForSingleObject(shown, (_, _) => signal.TrySetResult(), null, Timeout.Infinite, true);
-            try
-            {
-                var exited = setup.WaitForExitAsync(token);
-                var expired = Task.Delay(limit, token);
-                var first = await Task.WhenAny(signal.Task, exited, expired).ConfigureAwait(false);
-                return shown.WaitOne(0) || first == expired && expired.IsCompletedSuccessfully && !setup.HasExited;
-            }
-            finally { wait.Unregister(null); }
-        }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) { return false; }
-    }
 
     public void Dispose() { if (disposed) return; disposed = true; lifetime.Cancel(); http.Dispose(); }
 }
