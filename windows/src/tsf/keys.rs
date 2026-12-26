@@ -26,8 +26,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 pub use state::{numpad_literal, shift};
-use state::{ascii_key, other_held, page_key, physical_shift, plain_shortcut, system_shortcut};
-pub(super) use state::{held, translate};
+use state::{other_held, page_key, physical_shift, plain_shortcut, system_shortcut};
+pub(super) use state::{ascii_key, held, translate};
 
 pub(super) enum KeyAction {
     Pass,
@@ -91,6 +91,7 @@ impl Data {
             }
             if vk.0 == VK_ESCAPE.0 as usize && (self.is_retiring(context) || !self.recovery.borrow().is_empty() || self.profile_update.borrow().is_some()) { return Ok(KeyAction::Ime); }
             if self.add_word_shortcut(vk) || self.popup_accepts(vk) || self.panel_takes(vk) { return Ok(KeyAction::Ime); }
+            if self.email_key(context, vk) { return Ok(KeyAction::Ime); }
             let s = self.state.borrow();
             let p = &s.prefs;
             let physical = if vk.0 == 16 {
@@ -268,6 +269,7 @@ impl Data {
     ) -> Result<bool> {
         self.mode_revision.set(self.mode_revision.get() + 1);
         unsafe { self.indicator.borrow_mut().hide(); }
+        if self.email_action(context, cookie, vk, None)? { return Ok(true); }
         let symbol = match self.key_action(context, vk, flags)? {
             KeyAction::Ime => None,
             KeyAction::ComposedAscii(key) => {
@@ -342,6 +344,7 @@ impl Data {
             }
         }
         let state = self.state.borrow().snapshot.clone();
+        if self.email_literal(context, cookie, key, &state, (vk, flags))? { return Ok(true); }
         // During code entry a keypad digit is part of the code, handled with the special input below.
         let numpad = self.chinese() && self.state.borrow().special.mode == 0 && numpad_literal(vk, key, &state);
         if numpad || (p.flag("shortcuts", "ctrl_punctuation", true) && input::is_punctuation(key)) {

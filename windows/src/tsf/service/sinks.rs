@@ -159,7 +159,8 @@ impl ITfTextEditSink_Impl for Service_Impl {
                 || self.data.word_selection.borrow().is_some()
                 || self.data.word_lookup.borrow().is_some();
             let spacing_caret = selection_changed && self.data.ascii_spacing_continuation.get();
-            let text_changed = (word_open || spacing_caret)
+            let email = self.data.email.pending();
+            let text_changed = (word_open || spacing_caret || email)
                 && record
                     .GetTextAndPropertyUpdates(TF_GTP_INCL_TEXT, &[])
                     .is_ok_and(|updated| {
@@ -167,6 +168,11 @@ impl ITfTextEditSink_Impl for Service_Impl {
                         let mut count = 0;
                         updated.Next(&mut ranges, &mut count).is_ok() && count != 0
                     });
+            if email && (selection_changed || text_changed) {
+                if let Err(error) = self.data.english_edit(context.ok()?, cookie, text_changed) {
+                    crate::tsf::trace(format_args!("email edit: {error}"));
+                }
+            }
             // Host typing also moves the caret, but a caret-only move ends the English run.
             if spacing_caret && !text_changed {
                 self.data.ascii_spacing_continuation.set(false);

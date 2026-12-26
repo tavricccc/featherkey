@@ -37,6 +37,8 @@ pub(super) const PERSONAL: [(&str, &[&str]); 3] = [
         &[
             "dictionary",
             "english_writings",
+            "email_mixed",
+            "email_english",
             "raw_preedit",
             "learning",
             "context",

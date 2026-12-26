@@ -21,18 +21,24 @@ pub(super) fn app_allows_ascii_spacing(name: Option<&str>) -> bool {
     ].iter().any(|excluded| name.is_some_and(|name| name.eq_ignore_ascii_case(excluded)))
 }
 
+pub(super) fn field_allows_learning(context: &ITfContext, cookie: u32) -> bool {
+    // SAFETY: callers hold the edit session for this context and cookie.
+    unsafe {
+        !compartment(context, &GUID_COMPARTMENT_KEYBOARD_DISABLED)
+            && !compartment(context, &GUID_COMPARTMENT_EMPTYCONTEXT)
+            && context.GetStatus().is_ok_and(|s| s.dwDynamicFlags & TF_SD_READONLY == 0)
+            // An unavailable scope pauses learning and context, including mid-composition.
+            && private_scope(context, cookie).is_ok_and(|private| !private)
+    }
+}
+
 impl Data {
     pub(super) fn update_privacy(&self, context: &ITfContext, cookie: u32) -> Result<()> {
         let app = std::env::current_exe().ok();
         let known_app = app.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str());
         let previous = self.state.borrow().engine.privacy_allowed();
-        let allowed = app_allows_learning(known_app) && unsafe {
-            !compartment(context, &GUID_COMPARTMENT_KEYBOARD_DISABLED)
-                && !compartment(context, &GUID_COMPARTMENT_EMPTYCONTEXT)
-                && context.GetStatus().is_ok_and(|s| s.dwDynamicFlags & TF_SD_READONLY == 0)
-                // An unavailable scope pauses learning and context, including mid-composition.
-                && private_scope(context, cookie).is_ok_and(|private| !private)
-        };
+        let allowed = app_allows_learning(known_app) && field_allows_learning(context, cookie);
+        if !allowed { self.close_email(); }
         let mut s = self.state.borrow_mut();
         s.engine.set_privacy_allowed(allowed).ok_or(E_FAIL)?;
         if !allowed {

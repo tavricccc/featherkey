@@ -180,6 +180,8 @@ pub struct Data {
     pub editing: Cell<bool>,
     pending_edits: Cell<usize>,
     pub mode_revision: Cell<u64>,
+    pub(super) email: super::email::Email,
+    pub(super) email_host: bool,
     pub(super) ascii_spacing_host: bool,
     pub(super) ascii_spacing_continuation: Cell<bool>,
     pub(super) profile_update: RefCell<Option<super::profile_refresh::Pending>>,
@@ -239,6 +241,10 @@ pub fn new() -> ITfTextInputProcessorEx {
         editing: Cell::new(false),
         pending_edits: Cell::new(0),
         mode_revision: Cell::new(0),
+        email: Default::default(),
+        email_host: std::env::current_exe().ok().is_some_and(|app| {
+            super::privacy::app_allows_learning(app.file_name().and_then(|name| name.to_str()))
+        }),
         ascii_spacing_host: std::env::current_exe().ok().is_some_and(|app| {
             super::privacy::app_allows_ascii_spacing(app.file_name().and_then(|name| name.to_str()))
         }),
@@ -431,7 +437,9 @@ impl Data {
             self.diagnostic_range("selection.request",&caret,cookie,0);
             self.diagnostic("selection.result",Some(context),None,Some(result.as_ref().err().map_or(0,|e|e.code().0)));
             result?;
+            self.mixed_email(&out);
             self.present_candidates(context, cookie, &caret, out, selected, learning_changed)?;
+            self.show_email(context, cookie)?;
             Ok(())
         }
     }
@@ -488,6 +496,7 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 s.full_width = preferences.flag("input", "full_width", false);
                 s.observer = super::modifiers::Observer::new().ok();
             }
+            if self.data.email_enabled(true) || self.data.email_enabled(false) { self.data.email.refresh(); }
             self.data
                 .set_mode(preferences.flag("input", "chinese", true))
                 .map_err(|e| {

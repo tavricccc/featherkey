@@ -3,6 +3,7 @@ use super::*;
 impl Data {
     pub fn cancel(self: &Rc<Self>) -> Result<()> {
         self.diagnostic("cancel.enter", None, None, None);
+        self.close_email();
         self.clear_handoff();
         self.watch_rerank(false);
         self.watch_prediction(false, false);

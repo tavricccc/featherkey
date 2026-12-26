@@ -71,7 +71,49 @@ int wmain(int argc,wchar_t** argv) {
         expect(prefix + alternative, 1314);
         return alternative;
     };
-    if(scenario==L"mixed-words"||scenario==L"mixed-words-shanjie"){
+    if (scenario == L"email-mixed" || scenario == L"email-english") {
+        const bool english = scenario == L"email-english";
+        auto letter = [&](int key) {
+            if (english) {
+                require(!press(key, false, false, false), 1812);
+                store->externalText(store->text + wchar_t(key + 32));
+            } else {
+                press(key);
+            }
+        };
+        letter('G');
+        letter('I');
+        if (english) require(!press(VK_ESCAPE, false, false, false), 1814);
+        if (english) {
+            store->externalText(L"");
+            letter('G');
+            letter('I');
+        }
+        letter('T');
+        if (english) {
+            press(VK_ESCAPE);
+            require(store->text == L"git", 1816);
+            require(!press(VK_TAB, false, false, false), 1817);
+            store->externalText(L"");
+            letter('G');
+            letter('I');
+            letter('T');
+        }
+        letter('H');
+        press(VK_TAB);
+        require(store->text == L"gith", 1815);
+        press(VK_TAB);
+        require(store->text == L"gith@example.invalid", 1813);
+        if (english) {
+            store->externalText(L"");
+            store->scopeChanged(IS_PASSWORD);
+            letter('G');
+            letter('I');
+            letter('T');
+            letter('H');
+            require(!press(VK_TAB, false, false, false), 1818);
+        }
+    } else if(scenario==L"mixed-words"||scenario==L"mixed-words-shanjie"){
         auto candidates=[&]{
             ComPtr<ITfUIElementMgr> ui;require(SUCCEEDED(thread.As(&ui)),981);
             ComPtr<IEnumTfUIElements> items;require(SUCCEEDED(ui->EnumUIElements(&items)),982);

@@ -1,4 +1,5 @@
 mod candidates;
+mod email;
 mod diagnostics;
 mod add_word;
 mod composition_style;

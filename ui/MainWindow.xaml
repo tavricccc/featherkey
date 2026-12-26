@@ -93,6 +93,12 @@
                             <controls:SettingToggle Label="混打相鄰重複鍵容錯" Description="{x:Bind Vm.MixedToleranceHelp, Mode=OneTime}" IsOn="{x:Bind Vm.MixedTolerance, Mode=TwoWay}"/>
                             <controls:SettingToggle x:Name="MixedEnglishWritingToggle" Label="原鍵混打套用英文正式拼寫" Description="{x:Bind Vm.MixedEnglishWritingHelp, Mode=OneTime}" IsEnabled="{x:Bind Vm.UsesRawKeyMixing, Mode=OneWay}" IsOn="{x:Bind Vm.MixedEnglishWriting, Mode=TwoWay}"/>
                         </controls:SettingCard>
+                        <TextBlock Text="Email 補全" Style="{StaticResource SjGroupTitle}"/>
+                        <controls:SettingCard>
+                            <controls:SettingToggle Label="中文原鍵混打" IsEnabled="{x:Bind Vm.UsesRawKeyMixing, Mode=OneWay}" IsOn="{x:Bind Vm.EmailMixed, Mode=TwoWay}"/>
+                            <controls:SettingToggle Label="英文模式" IsOn="{x:Bind Vm.EmailEnglish, Mode=TwoWay}"/>
+                            <controls:SettingRow Label="已記住的信箱" Description="開啟選字學習後，同一信箱輸入兩次才存到本機。輸入前三碼後按兩次 Tab 補全，Esc 關閉。"><Button Content="管理…" Click="ManageEmails"/></controls:SettingRow>
+                        </controls:SettingCard>
                         <TextBlock Text="文字輸出" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
                             <controls:SettingRow Label="輸出模式" Stacked="True" Description="純注音輸出直接送出注音與聲調。簡體中文輸出只轉換送出的漢字，保留繁體組字、候選與選字學習。">
