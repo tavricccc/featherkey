@@ -106,7 +106,7 @@ rc /nologo /I"$root/ui/Assets" /fo "$objects/setup.res.tmp" "$root/windows/setup
             $dotnetVersion = (& dotnet --version 2>&1 | Select-Object -First 1).ToString().Trim()
             $uiSourcePaths = @(Get-ChildItem -LiteralPath "$root/ui" -File -Recurse | Where-Object {
                 $_.FullName -notmatch '[\\/](bin|obj)[\\/]'
-            } | ForEach-Object { [IO.Path]::GetRelativePath($root,$_.FullName) }) + @('profiles/windows.ini','profiles/upstream.ini','MODEL-CATALOG.json','MODEL-SOURCES.json','NuGet.Config','scripts/build.ps1')
+            } | ForEach-Object { [IO.Path]::GetRelativePath($root,$_.FullName) }) + @('Changelog.md','profiles/windows.ini','profiles/upstream.ini','MODEL-CATALOG.json','MODEL-SOURCES.json','NuGet.Config','scripts/build.ps1')
             $contributorArgs = @()
             if ($RefreshContributors) {
                 # Release builds compute the About page contributors from GitHub; the tracked snapshot is the fallback for other builds.

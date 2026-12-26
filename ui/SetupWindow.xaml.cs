@@ -252,6 +252,15 @@ public sealed partial class SetupWindow : UserControl
         catch (Exception error) { outcome = new(SetupOutcome.Failed, error.Message); }
         finally { running = false; }
         Finish(outcome);
+        if (!uninstalling && outcome.Outcome == SetupOutcome.Succeeded && status is { Installed: true })
+        {
+            string notes = UpgradeNotes.Read(status);
+            if (notes.Length == 0) return;
+            var content = new ReleaseNotesView();
+            content.Show(notes);
+            await new DialogWindow("這次更新了什麼", content) { CloseButtonText = "關閉" }
+                .ShowAsync(Host, Root.ActualTheme);
+        }
     }
 
     private void SetProgress(double value)

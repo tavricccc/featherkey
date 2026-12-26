@@ -108,6 +108,7 @@ jobs:
           & ./scripts/package.ps1 -UseExistingBuild -CandidateId $id
           $candidate = "build/release-candidates/$id"
           $output = New-Item -ItemType Directory -Path build/nightly -Force
+          Copy-Item nightly-notes.md $output
           Copy-Item "$candidate/Featherkey-Windows-Setup.exe", "$candidate/Featherkey-Windows-Setup.exe.sha256", "$candidate/Featherkey-Windows-Setup-Offline.exe", "$candidate/Featherkey-Windows-Setup-Offline.exe.sha256" $output
           $version = (Get-Content RELEASE-CHANNEL.json -Raw | ConvertFrom-Json).version
           @(
@@ -145,27 +146,7 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-Nightly\.[0-9]+-[0-9a-f]{6}$ ]] || { echo "Unexpected nightly version: $VERSION"; exit 1; }
           tag="v$VERSION"
-          # A version bump can land before its stable release succeeds.
-          stable=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
-          gh api "repos/$GH_REPO/contents/Changelog.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' \
-            | awk -v stable="$stable" '
-                /^## / {
-                  if ($0 == "## 未發布") { active = 1; next }
-                  if (index($0, "## " substr(stable, 2) "（") == 1) { found = 1; exit }
-                  next
-                }
-                active && /^詳見 / { next }
-                active && NF {
-                  if (!printed++) print "## 與最新正式版 " stable " 相比的變更\n"
-                  print
-                }
-                END {
-                  if (!active || !found) {
-                    print "Missing changelog boundary for " stable > "/dev/stderr"
-                    exit 1
-                  }
-                }
-              ' > notes.md
+          cp nightly/nightly-notes.md notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release delete "$tag" --cleanup-tag --yes
           fi
