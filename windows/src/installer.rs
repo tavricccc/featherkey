@@ -26,6 +26,7 @@ pub mod models;
 mod permissions;
 mod personal_data;
 pub mod progress;
+mod scheduled_task;
 mod staging;
 #[cfg(test)]
 mod tests;
@@ -415,8 +416,8 @@ pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     unsafe {
         remove_run_entry()?;
     }
-    logon_task::remove()?;
-    update_task::remove()?;
+    logon_task::TASK.remove()?;
+    update_task::TASK.remove()?;
     if let Ok(entries) = fs::read_dir(target.join("versions")) {
         for entry in entries.flatten() {
             if entry.file_name() == ".deleted_files" {

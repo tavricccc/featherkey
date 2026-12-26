@@ -231,8 +231,8 @@ impl Effects for Native<'_> {
             registry,
             files: save_files(self.target)?,
             languages: language_list::our_profiles(&language_list::read()?),
-            task: logon_task::read()?,
-            update_task: update_task::read()?,
+            task: logon_task::TASK.read()?,
+            update_task: update_task::TASK.read()?,
         };
         fs::create_dir_all(self.backup)?;
         atomic_file(
@@ -278,10 +278,10 @@ impl Effects for Native<'_> {
                 app_entry(self.target, self.binaries)?;
             },
             Phase::Login => {
-                logon_task::register(&logon_task::definition(
+                logon_task::TASK.register(&logon_task::definition(
                     &self.binaries.join("tools/featherkey-core.exe"),
                 ))?;
-                update_task::register(&update_task::definition(
+                update_task::TASK.register(&update_task::definition(
                     &self.binaries.join("ui/Featherkey.UI.exe"),
                 ))?;
                 unsafe { remove_run_entry()? };
@@ -359,13 +359,13 @@ impl Effects for Native<'_> {
                     .tree
                     .as_ref()
                     .is_some_and(|tree| tree.values.contains_key("ShanjieCore"))
-                    || !logon_task::read()?.is_some_and(|xml| {
+                    || !logon_task::TASK.read()?.is_some_and(|xml| {
                         logon_task::matches(&xml, &self.binaries.join("tools/featherkey-core.exe"))
                     })
                 {
                     return Err("登入啟動排程校驗失敗。".into());
                 }
-                let stored = update_task::read()?;
+                let stored = update_task::TASK.read()?;
                 if !stored.as_deref().is_some_and(|xml| {
                     update_task::matches(xml, &self.binaries.join("ui/Featherkey.UI.exe"))
                 }) {
@@ -391,10 +391,10 @@ impl Effects for Native<'_> {
         // Exact metadata comes last, after the list notification.
         let from = if exact { 0 } else { rollback::LIST + 1 };
         failures.extend(rollback::all(&checkpoint.registry[from..], registry_snapshot::restore));
-        if let Err(error) = logon_task::restore(checkpoint.task.as_deref()) {
+        if let Err(error) = logon_task::TASK.restore(checkpoint.task.as_deref()) {
             failures.push(format!("登入啟動排程：{error}"));
         }
-        if let Err(error) = update_task::restore(checkpoint.update_task.as_deref()) {
+        if let Err(error) = update_task::TASK.restore(checkpoint.update_task.as_deref()) {
             failures.push(format!("更新檢查排程：{error}"));
         }
         for file in &checkpoint.files {
