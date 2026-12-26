@@ -3,6 +3,7 @@
 #define wmain previous_smoke_main
 #include "tsf_smoke.cpp"
 #undef wmain
+#include "support/word_popup.h"
 void pump() { MSG m; while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);} }
 HWND panel() { HWND window=nullptr; while((window=FindWindowExW(nullptr,window,L"Shanjie.AddWord.Popup.v1",nullptr))) {
     DWORD pid=0;GetWindowThreadProcessId(window,&pid);if(pid==GetCurrentProcessId())return window;
@@ -13,10 +14,10 @@ HWND panel() { HWND window=nullptr; while((window=FindWindowExW(nullptr,window,L
 // in the user's desktop. It is a focused simulation, not a live Explorer stack.
 ITfKeyEventSink* probeKeys=nullptr;
 int reentries=0;bool deactivated=false;
-WNDPROC editProcedure=nullptr,buttonProcedure=nullptr,popupProcedure=nullptr;
+WNDPROC editProcedure=nullptr,popupProcedure=nullptr;
 LRESULT CALLBACK probePopup(HWND w,UINT m,WPARAM a,LPARAM b) {
     // A host can report TSF focus loss synchronously while Windows hides a
-    // panel whose button has taken focus. Forward that host notification only
+    // panel that has taken focus. Forward that host notification only
     // in this specific private focus state, never on the user's desktop.
     auto focused=GetFocus();
     if(m==WM_SHOWWINDOW&&!a&&probeKeys&&(focused==w||IsChild(w,focused))){
@@ -31,13 +32,6 @@ LRESULT CALLBACK probeEdit(HWND w,UINT m,WPARAM a,LPARAM b) {
         auto hr=probeKeys->OnSetFocus(FALSE);std::printf("EDIT callback returned %08lx\n",hr);std::fflush(stdout);
     }
     return CallWindowProcW(editProcedure,w,m,a,b);
-}
-LRESULT CALLBACK probeButton(HWND w,UINT m,WPARAM a,LPARAM b) {
-    if(m==WM_KILLFOCUS&&probeKeys){
-        std::printf("BUTTON focus loss -> TSF key focus FALSE, next=%p\n",(HWND)a);std::fflush(stdout);
-        auto hr=probeKeys->OnSetFocus(FALSE);std::printf("BUTTON callback returned %08lx\n",hr);std::fflush(stdout);
-    }
-    return CallWindowProcW(buttonProcedure,w,m,a,b);
 }
 int wmain(int argc,wchar_t**argv) {
     require(argc==3,900);std::wstring scenario=argv[2];
@@ -106,44 +100,55 @@ int wmain(int argc,wchar_t**argv) {
         require((panel()&&IsWindowVisible(panel()))==expected,961);
 
         if(expected){
-            auto popup=panel();auto cancel=GetDlgItem(popup,11);auto add=GetDlgItem(popup,10);auto originalFocus=GetFocus();
-            require(cancel&&add&&originalFocus==edit,983);
+            using namespace word_popup;
+            auto popup=panel();
+            auto originalFocus=GetFocus();
+            require(query(popup,CancelButton) && query(popup,AddButton) && originalFocus==edit,983);
             popupProcedure=(WNDPROC)SetWindowLongPtrW(popup,GWLP_WNDPROC,(LONG_PTR)probePopup);
-            buttonProcedure=(WNDPROC)SetWindowLongPtrW(cancel,GWLP_WNDPROC,(LONG_PTR)probeButton);
-            auto mouse=[&](HWND target,int x=8,int y=8){SendMessageW(target,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(8,8));require(GetFocus()==originalFocus,990);SendMessageW(target,WM_LBUTTONUP,0,MAKELPARAM(x,y));};
-            auto wait=[&](auto predicate){auto until=std::chrono::steady_clock::now()+std::chrono::seconds(12);while(!predicate()){if(std::chrono::steady_clock::now()>=until){
-                    for(int id:{3,4,5}){wchar_t value[1024]{};GetWindowTextW(GetDlgItem(popup,id),value,1024);char utf8[4096]{};WideCharToMultiByte(CP_UTF8,0,value,-1,utf8,4096,nullptr,nullptr);std::printf("CONTROL %d %s\n",id,utf8);}
-                    require(false,991);
-                }pump();Sleep(10);}};
-            auto text=[&](HWND w){std::wstring value(GetWindowTextLengthW(w)+1,0);auto count=GetWindowTextW(w,value.data(),(int)value.size());value.resize(count);return value;};
+            auto mouse=[&](Field button,bool outside=false){
+                auto point=query(popup,button);
+                require(point!=0,989);
+                SendMessageW(popup,WM_LBUTTONDOWN,MK_LBUTTON,point);
+                require(GetFocus()==originalFocus,990);
+                SendMessageW(popup,WM_LBUTTONUP,0,outside?MAKELPARAM(999,999):point);
+            };
+            auto wait=[&](auto predicate){
+                auto until=std::chrono::steady_clock::now()+std::chrono::seconds(12);
+                while(!predicate()){
+                    require(std::chrono::steady_clock::now()<until,991);
+                    pump();
+                    Sleep(10);
+                }
+            };
             if(scenario==L"cancel-escape")down(VK_ESCAPE);
-            else if(scenario==L"cancel-command")SendMessageW(popup,WM_COMMAND,MAKEWPARAM(11,BN_CLICKED),(LPARAM)cancel);
-            else if(scenario==L"cancel-reentry") {SetFocus(cancel);require(GetFocus()==cancel,992);}
+            else if(scenario==L"cancel-command")SendMessageW(popup,WM_CLOSE,0,0);
+            else if(scenario==L"cancel-reentry") {SetFocus(popup);require(GetFocus()==popup,992);}
             else if(scenario==L"cancel-focus-notification") {
-                SendMessageW(popup,WM_COMMAND,MAKEWPARAM(11,BN_KILLFOCUS),(LPARAM)cancel);
-                SendMessageW(popup,WM_COMMAND,MAKEWPARAM(11,BN_CLICKED),(LPARAM)add);pump();
+                // Obsolete child notifications must neither close nor save the painted popup.
+                SendMessageW(popup,WM_COMMAND,MAKEWPARAM(11,BN_KILLFOCUS),(LPARAM)edit);
+                SendMessageW(popup,WM_COMMAND,MAKEWPARAM(10,BN_CLICKED),(LPARAM)edit);pump();
                 require(IsWindowVisible(popup),993);down(VK_ESCAPE);
-            } else if(scenario==L"cancel-outside") {mouse(cancel,999,999);pump();require(IsWindowVisible(popup),994);down(VK_ESCAPE);}
+            } else if(scenario==L"cancel-outside") {mouse(CancelButton,true);pump();require(IsWindowVisible(popup),994);down(VK_ESCAPE);}
             else if(scenario==L"cancel-deactivate") {require(SUCCEEDED(tip->Deactivate()),995);deactivated=true;}
             else if(scenario==L"cancel-owner-destroy")DestroyWindow(store->window);
             else if(scenario==L"cancel-keyboard-reading") {
                 keyboard(VK_LCONTROL);down('A');keyboard(0);
                 for(int key:std::initializer_list<int>{'C','J','O','6','R','U','8',VK_SPACE})down(key);
-                pump();require(text(GetDlgItem(popup,3))==L"ㄏㄨㄟˊ-ㄐㄧㄚ-",996);down(VK_ESCAPE);
+                pump();require(text(popup,Reading)==L"ㄏㄨㄟˊ-ㄐㄧㄚ-",996);down(VK_ESCAPE);
             } else if(scenario==L"cancel-save") {
-                wait([&]{return text(GetDlgItem(popup,5)).find(L"內建詞庫：")!=std::wstring::npos;});
-                require(text(GetDlgItem(popup,3)).find(L"ㄏ")!=std::wstring::npos,997);mouse(add);
+                wait([&]{return query(popup,Builtin)==Exact;});
+                require(text(popup,Reading).find(L"ㄏ")!=std::wstring::npos,997);mouse(AddButton);
                 wait([&]{return !IsWindowVisible(popup);});
                 wchar_t local[32768];GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
                 bool found=false;
                 WIN32_FIND_DATAW file{};auto pattern=std::wstring(local)+L"\\Featherkey\\dictionary-*.tsv";
                 auto search=FindFirstFileW(pattern.c_str(),&file);if(search!=INVALID_HANDLE_VALUE){found=true;FindClose(search);}require(found,998);
             } else if(scenario==L"cancel-stale-notify") {
-                SendMessageW(popup,WM_COMMAND,MAKEWPARAM(11,BN_CLICKED),(LPARAM)cancel);
+                mouse(CancelButton);
                 for(int tap=0;tap<2;tap++){keyboard(VK_LCONTROL);down(VK_LCONTROL);keyboard(0);up(VK_LCONTROL);}
                 wait([&]{auto current=panel();return current&&current!=popup&&IsWindowVisible(current);});
                 down(VK_ESCAPE);
-            } else {mouse(cancel);if(scenario==L"cancel-double"){mouse(cancel);}}
+            } else {mouse(CancelButton);if(scenario==L"cancel-double"){mouse(CancelButton);}}
             pump();
             require(!IsWindowVisible(popup),984);
             if(scenario==L"cancel-reentry")require(reentries>0,999);

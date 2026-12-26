@@ -233,7 +233,16 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wp: WPARAM, lp: LP
     }
     Rc::increment_strong_count(raw);
     let state = Rc::from_raw(raw);
+    const FIXTURE_QUERY: u32 = WM_APP + 206;
     match message {
+        FIXTURE_QUERY => {
+            return LRESULT(
+                state
+                    .panel
+                    .try_borrow()
+                    .map_or(0, |panel| panel.fixture_value(wp.0, lp.0 as usize)),
+            );
+        }
         WM_NCDESTROY => {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             state.control.window.set(HWND::default());

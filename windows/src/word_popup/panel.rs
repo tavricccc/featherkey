@@ -39,6 +39,7 @@ pub(super) struct Panel {
     headless: bool,
     revision: u64,
     checked_revision: Option<u64>,
+    fixture_inspection: Option<crate::word_store::Inspection>,
     check_due: Option<Instant>,
     checking: bool,
     save_after_check: bool,
@@ -78,6 +79,7 @@ impl Panel {
             headless,
             revision: 0,
             checked_revision: None,
+            fixture_inspection: None,
             check_due: None,
             checking: false,
             save_after_check: false,
@@ -172,9 +174,43 @@ impl Panel {
         )
     }
 
+    // Private-desktop harness only. Return scalar values, never dereference message pointers.
+    pub(super) fn fixture_value(&self, field: usize, index: usize) -> isize {
+        if !self.headless || std::env::var("SHANJIE_TEST_PROFILE").as_deref() != Ok("1") {
+            return 0;
+        }
+        let unit = |text: &str| text.encode_utf16().nth(index).unwrap_or_default() as isize;
+        let info = self.fixture_inspection.as_ref();
+        match field {
+            1 => unit(&self.reading),
+            2 => unit(&self.detail),
+            3 => unit(&self.add_label),
+            4 => info.map_or(0, |i| unit(&i.model_id)),
+            5 => info.map_or(0, |i| {
+                1 + i.builtin_word as isize + i.builtin_exact as isize
+            }),
+            6 => info
+                .and_then(|i| i.model_word)
+                .map_or(0, |found| 1 + found as isize),
+            7 | 8 => {
+                let layout = self.painter.layout;
+                let (l, t, r, b) = if field == 7 {
+                    layout.cancel
+                } else {
+                    layout.add
+                };
+                let x = (SIDE_ROOM * self.scale).round() + (l + r) * self.scale / 2.0;
+                let y = (TOP_ROOM * self.scale).round() + (t + b) * self.scale / 2.0;
+                (x as isize) | ((y as isize) << 16)
+            }
+            _ => 0,
+        }
+    }
+
     fn reading_changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.checked_revision = None;
+        self.fixture_inspection = None;
         self.checking = false;
         self.check_due = Some(Instant::now() + Duration::from_millis(200));
         self.save_after_check = false;
@@ -433,6 +469,9 @@ impl Panel {
                         } else {
                             "空白分節 · Enter 加入 · Esc 取消".into()
                         };
+                        if self.headless {
+                            self.fixture_inspection = Some(info);
+                        }
                         let auto = std::mem::take(&mut self.save_after_check);
                         let _ = self.relayout();
                         if auto && !exists {
