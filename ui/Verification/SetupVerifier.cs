@@ -149,6 +149,20 @@ internal static class SetupVerifier
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
+    /// <summary>Upgrade feature toggles appear only when crossing the version that introduced them.</summary>
+    private static void CheckUpgradeFeatures()
+    {
+        UpgradeFeature[] catalog = [
+            new("1.2.0-Nightly.15", "F1", "D1", "input", "email_mixed", false),
+            new("1.3.0", "F2", "D2", "input", "email_english", false),
+        ];
+        Check(UpgradeFeatures.Between("1.1.0", "1.2.0-Nightly.15-2ea0f8", catalog).Count == 1, "Crossing 1.2.0-Nightly.15 did not select F1");
+        Check(UpgradeFeatures.Between("1.1.0", "1.2.0", catalog).Count == 1, "Upgrading stable 1.1.0 to 1.2.0 did not include 1.2.0-Nightly.15 feature");
+        Check(UpgradeFeatures.Between("1.2.0-Nightly.15-2ea0f8", "1.2.0-Nightly.16-000000", catalog).Count == 0, "Already-passed feature appeared again");
+        Check(UpgradeFeatures.Between(null, "1.2.0", catalog).Count == 0, "Fresh install offered upgrade features");
+        Check(UpgradeFeatures.Between("1.1.0", "1.3.0", catalog).Count == 2, "Multi-version upgrade did not collect all crossed features");
+    }
+
     /// <summary>Starting an update closes the notice card, and the settings hand off to the installer without freezing:
     /// an installer that quits first is a failure to retry, a window that shows up is a handoff. Private event names only.</summary>
     private static async Task CheckUpdateHandOff()
@@ -232,6 +246,7 @@ internal static class SetupVerifier
         Check(System.Text.RegularExpressions.Regex.IsMatch(running, @"^\d+\.\d+\.\d+(-beta\.\d+|-[Nn]ightly\.\d+(-[0-9a-f]{6})?)?$"), $"Running version has an unexpected format: {running}");
         await CheckUpdateChannels();
         CheckUpdateNotice();
+        CheckUpgradeFeatures();
         await CaptureUpdateCard(output);
         // After the captures, whose cards stay open: closing the last glass window would end this process.
         await CheckUpdateHandOff();

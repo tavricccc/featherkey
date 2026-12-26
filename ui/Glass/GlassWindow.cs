@@ -127,12 +127,13 @@ internal sealed partial class GlassWindow : IDisposable
         SetWindowPos(Handle, 0, x, y, w, h, 0x14);
     }
 
-    /// <summary>Gives a fixed-size window the height its content asks for, centered again.</summary>
+    /// <summary>Gives a fixed-size window the height its content asks for, keeping it centered or bottom-right.</summary>
     internal void Fit(double height)
     {
         if (disposed || resizable) return;
         minHeight = height;
-        Center(minWidth, height);
+        if (notification) PlaceBottomRight(minWidth, height);
+        else Center(minWidth, height);
     }
 
     /// <summary>Above the taskbar on the primary monitor.</summary>

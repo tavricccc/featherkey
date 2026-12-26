@@ -189,6 +189,13 @@ internal sealed class UpdateService : IDisposable
         Latest = release; readyPath = null; Set(UpdateState.Available);
     }
 
+    /// <summary>直接指定已查到的新版（右下角通知卡原地開始下載用，不必重查 GitHub）。</summary>
+    internal void UseRelease(UpdateRelease release)
+    {
+        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return;
+        Choices = [release]; Latest = release; readyPath = null; Set(UpdateState.Available);
+    }
+
     /// <summary>一筆 Release；草稿、版本號不合格式或缺安裝檔與 .sha256 的略過。</summary>
     UpdateRelease? Parse(JsonElement root)
     {

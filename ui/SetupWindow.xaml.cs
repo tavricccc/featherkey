@@ -18,7 +18,6 @@ public sealed partial class SetupWindow : UserControl
     private SetupResult? result;
     private Page page;
     private bool running;
-    private bool updating;
     private double progressFloor;
     private string? lastStepLabel;
 
@@ -46,8 +45,8 @@ public sealed partial class SetupWindow : UserControl
         lastStepLabel = null;
     }
 
-    private bool IsUpgrade => updating || (status?.Installed == true && status.InstalledVersion != status.PackageVersion);
-    private bool IsReinstall => !updating && status?.Installed == true && status.InstalledVersion == status.PackageVersion;
+    private bool IsUpgrade => status?.Installed == true && status.InstalledVersion != status.PackageVersion;
+    private bool IsReinstall => status?.Installed == true && status.InstalledVersion == status.PackageVersion;
     private string ActiveProgressTitle => uninstalling ? "正在解除安裝" : IsUpgrade ? "正在更新" : IsReinstall ? "正在重新安裝" : "正在安裝";
 
     internal Glass.GlassWindow Host { get; }
@@ -168,58 +167,13 @@ public sealed partial class SetupWindow : UserControl
         }
     }
 
-    /// <summary>The settings app's updater started this run: install preserving the existing keyboard list and reopen the
-    /// settings after the finish animation when no programs hold old files; otherwise stay on the done page.</summary>
-    internal async Task InstallUpdate()
-    {
-        if (status is null) return;
-        updating = true;
-        await Execute(() => InstallWithModels());
-    }
-
-    /// <summary>Downloads the built-in models the package leaves out and the current install lacks, then installs.
-    /// The online installer carries none; an update usually needs none, since unchanged files are reused.</summary>
-    private async Task<SetupResult> InstallWithModels()
-    {
-        await BundleExtraction.WaitReady(ShowExtraction);
-        SetProgress(15);
-        ProgressText.Text = "正在檢查所需模型";
-        var needed = await SetupRunner.ModelsNeeded();
-        if (needed.Count > 0)
-        {
-            int total = Math.Max(1, (int)Math.Ceiling(needed.Sum(m => m.Size) / 1048576d));
-            Apply(new(SetupStages.Download, "started", "", 0, total));
-            var receivedByModel = new long[needed.Count];
-            int lastReported = -1;
-            using var gate = new SemaphoreSlim(Math.Min(4, needed.Count));
-            await Task.WhenAll(needed.Select(async (model, index) =>
-            {
-                await gate.WaitAsync();
-                try
-                {
-                    await ModelCatalog.BuiltinAsset(model.Release, model.Filename, model.Size, model.Sha256,
-                        received =>
-                        {
-                            Volatile.Write(ref receivedByModel[index], received);
-                            long sum = 0;
-                            for (int i = 0; i < receivedByModel.Length; i++) sum += Volatile.Read(ref receivedByModel[i]);
-                            int mb = (int)(sum / 1048576);
-                            if (mb != Interlocked.Exchange(ref lastReported, mb))
-                                DispatcherQueue.TryEnqueue(() => Apply(new(SetupStages.Download, "running", "", mb, total)));
-                        }, CancellationToken.None);
-                }
-                finally { gate.Release(); }
-            }));
-            Apply(new(SetupStages.Download, "succeeded", "", total, total));
-        }
-        SetProgress(40);
-        ShowAuthorization();
-        var outcome = await SetupRunner.Install(Apply, needed.Count > 0 ? ModelCatalog.AssetsFolder : null);
-        // Installed now; the copies under the user's folder are no longer needed.
-        if (outcome.Outcome == SetupOutcome.Succeeded)
-            foreach (var model in needed) { try { File.Delete(Path.Combine(ModelCatalog.AssetsFolder, model.Sha256)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-        return outcome;
-    }
+    /// <summary>Downloads the built-in models the package leaves out and the current install lacks, then installs.</summary>
+    private Task<SetupResult> InstallWithModels() =>
+        SetupRunner.InstallWithModels(
+            percent => DispatcherQueue.TryEnqueue(() => ShowExtraction(percent)),
+            () => DispatcherQueue.TryEnqueue(() => { SetProgress(15); ProgressText.Text = "正在檢查所需模型"; }),
+            () => DispatcherQueue.TryEnqueue(() => { SetProgress(40); ShowAuthorization(); }),
+            item => DispatcherQueue.TryEnqueue(() => Apply(item)));
 
     private void ShowAuthorization()
     {
@@ -251,16 +205,14 @@ public sealed partial class SetupWindow : UserControl
         try { outcome = await operation(); }
         catch (Exception error) { outcome = new(SetupOutcome.Failed, error.Message); }
         finally { running = false; }
-        Finish(outcome);
-        if (!uninstalling && outcome.Outcome == SetupOutcome.Succeeded && status is { Installed: true })
+        if (!uninstalling && IsUpgrade && outcome.Outcome == SetupOutcome.Succeeded && status is not null)
         {
-            string notes = UpgradeNotes.Read(status);
-            if (notes.Length == 0) return;
-            var content = new ReleaseNotesView();
-            content.Show(notes);
-            await new DialogWindow("這次更新了什麼", content) { CloseButtonText = "關閉" }
-                .ShowAsync(Host, Root.ActualTheme);
+            var card = UpdateCard.ForCompleted(status, outcome);
+            card.Host.Show();
+            Close();
+            return;
         }
+        Finish(outcome);
     }
 
     private void SetProgress(double value)
@@ -343,19 +295,6 @@ public sealed partial class SetupWindow : UserControl
         return start + ratio * (100 - start);
     }
 
-    private static string FormatInUseHint(IReadOnlyList<string> programs, bool uninstalled)
-    {
-        string list = programs.Count switch
-        {
-            1 => programs[0],
-            2 => $"{programs[0]}、{programs[1]}",
-            _ => $"{programs[0]}、{programs[1]} 等 {programs.Count} 個程式",
-        };
-        return uninstalled
-            ? $"{list}還在使用輕羽注音。關閉後，剩下的檔案會在下次登入或重新開機時刪除。"
-            : $"{list}還在用舊版。閒置時會自動切換，沒換就重開一次。";
-    }
-
     internal void Finish(SetupResult outcome)
     {
         result = outcome;
@@ -396,7 +335,7 @@ public sealed partial class SetupWindow : UserControl
 
         if (outcome.Outcome == SetupOutcome.Succeeded && outcome.InUse.Count > 0)
         {
-            DoneHint.Text = FormatInUseHint(outcome.InUse, uninstalling);
+            DoneHint.Text = SetupRunner.FormatInUseHint(outcome.InUse, uninstalling);
             DoneHint.Visibility = Visibility.Visible;
             ToolTipService.SetToolTip(DoneHint, outcome.InUse.Count > 2 ? string.Join("\n", outcome.InUse) : null);
         }
@@ -421,10 +360,9 @@ public sealed partial class SetupWindow : UserControl
             DoneMarkHost.Children.Clear();
             var mark = new FinishMark();
             DoneMarkHost.Children.Add(mark);
-            bool autoOpen = updating && outcome.InUse.Count == 0 && details.Length == 0;
             var timeline = new Choreography(ElementCompositionPreview.GetElementVisual(DoneMarkHost).Compositor, 1800);
             mark.Play(timeline, 40);
-            timeline.Then(() => { if (autoOpen) OpenSettings(); });
+            timeline.Then(() => { });
         }
     }
 

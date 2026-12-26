@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     private UpdateService? updates;
     private CancellationTokenSource? updateWork;
     private UpdateWindow? updateWindow;
+    private UpdateCard? updateCard;
 
     private void StartUpdateCheck()
     {
@@ -40,7 +41,7 @@ public sealed partial class MainWindow
         window.Closed += (_, _) =>
         {
             updateWindow = null;
-            if (!Host.Shown) Close();
+            if (!Host.Shown && updateCard is null) Close();
         };
         updateWindow = window;
         window.Host.Show();
@@ -98,15 +99,28 @@ public sealed partial class MainWindow
     private void StartInstall()
     {
         if (updates is not { } u || u.Latest is null) return;
-        if (u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Failed) RunUpdate(token => DownloadAndInstall(u, token));
+        if (u.State is not (UpdateState.Available or UpdateState.Ready or UpdateState.Failed)) return;
+        if (updateCard is null)
+        {
+            var card = UpdateCard.ForService(u, StartInstall, () => updateWork?.Cancel());
+            card.Host.Closed += (_, _) =>
+            {
+                updateCard = null;
+                if (!Host.Shown && updateWindow is null) Close();
+            };
+            updateCard = card;
+            card.Host.Show();
+        }
+        updateWindow?.Host.Close();
+        RunUpdate(token => DownloadAndInstall(u, token));
     }
 
-    /// <summary>下載並開啟安裝程式；右下角的通知卡片隨即關閉。安裝視窗出現後關閉設定與更新視窗，失敗時留在更新視窗可重試。</summary>
+    /// <summary>下載並開啟安裝程式；由右下角卡片接手進度，安裝卡片出現後關閉設定與舊卡片，失敗時留在卡片可重試。</summary>
     private async Task DownloadAndInstall(UpdateService u, CancellationToken token)
     {
         using var started = new EventWaitHandle(false, EventResetMode.ManualReset, UpdateService.UpdateStartedEvent);
         started.Set();
-        if (await u.DownloadAndInstallAsync(token)) DispatcherQueue.TryEnqueue(() => { updateWindow?.Host.Close(); Close(); });
+        if (await u.DownloadAndInstallAsync(token)) DispatcherQueue.TryEnqueue(() => { updateCard?.Host.Close(); updateWindow?.Host.Close(); Close(); });
         else started.Reset();
     }
 
