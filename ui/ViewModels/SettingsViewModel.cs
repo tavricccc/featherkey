@@ -129,6 +129,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool UseContext { get; set; }
     [ObservableProperty] public partial bool Alphanumeric { get; set; }
     [ObservableProperty] public partial bool MixedTolerance { get; set; }
+    [ObservableProperty] public partial bool EmailMixed { get; set; }
+    [ObservableProperty] public partial bool EmailEnglish { get; set; }
     [ObservableProperty] public partial bool MixedEnglishWriting { get; set; }
     [ObservableProperty] public partial bool AddWord { get; set; }
     [ObservableProperty] public partial int AddWordSide { get; set; }
