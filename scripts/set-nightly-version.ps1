@@ -35,6 +35,16 @@ $buildNumber = $sinceBase + 1
 $minor, $patch = if ($channel.prerelease) { [int]$match.Groups[2].Value, [int]$match.Groups[3].Value } else { ([int]$match.Groups[2].Value + 1), 0 }
 $version = "$($match.Groups[1].Value).$minor.$patch-Nightly.$buildNumber-$shortSha"
 
+$sections = @(& "$PSScriptRoot/nightly-notes.ps1" -BaseCommit $baseCommit -Series ($version.Split('-')[0]))
+if (!$sections.Count -or !$sections[0].StartsWith("## $version`n")) { throw 'Missing nightly changes.' }
+$sections[0] | Set-Content "$root/nightly-notes.md" -Encoding utf8NoBOM
+$history = Get-Content "$root/Changelog.md" -Raw
+$boundary = $history.IndexOf("## $($channel.version)（")
+if ($boundary -lt 0) { throw 'Missing stable changelog boundary.' }
+(($sections -join "`n`n") + "`n`n" + $history.Substring($boundary)) | Set-Content "$root/Changelog.md" -Encoding utf8NoBOM
+& git -C $root add -- nightly-notes.md
+if ($LASTEXITCODE) { throw 'Cannot stage nightly notes.' }
+
 function Set-VersionText([string]$Path, [string]$Pattern, [string]$Replacement) {
     $full = Join-Path $root $Path
     $text = [IO.File]::ReadAllText($full)
@@ -50,7 +60,7 @@ $channel.prerelease = $true
 [IO.File]::WriteAllText($channelPath, (($channel | ConvertTo-Json) -replace "`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
 
 Import-Module "$PSScriptRoot/release-support.psm1" -ErrorAction Stop
-& git -C $root -c user.name=featherkey-nightly -c user.email=nightly@localhost commit --quiet -m "chore: nightly $version" -- windows/Cargo.toml windows/Cargo.lock ui/Shanjie.UI.csproj RELEASE-CHANNEL.json
+& git -C $root -c user.name=featherkey-nightly -c user.email=nightly@localhost commit --quiet -m "chore: nightly $version" -- Changelog.md nightly-notes.md windows/Cargo.toml windows/Cargo.lock ui/Shanjie.UI.csproj RELEASE-CHANNEL.json
 if ($LASTEXITCODE) { throw 'Cannot commit the nightly version stamp.' }
 $identity = Get-ReleaseIdentity $root
 if ($identity.version -cne $version -or !$identity.clean) { throw 'The nightly version stamp is inconsistent.' }

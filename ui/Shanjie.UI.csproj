@@ -43,6 +43,7 @@
     <Content Include="Assets\Square150x150Logo.scale-200.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Release builds pass ContributorsDir with the list computed by scripts/update-contributors.ps1. -->
     <Content Include="$(ContributorsDir)\Contributors\*" Link="Assets\Contributors\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../Changelog.md" LogicalName="Setup.Changelog.md" />
     <EmbeddedResource Include="$(ContributorsDir)\contributors.json" LogicalName="About.contributors.json" />
     <EmbeddedResource Include="../MODEL-CATALOG.json" LogicalName="Models.catalog.json" />
     <EmbeddedResource Include="../MODEL-SOURCES.json" LogicalName="Models.sources.json" />
