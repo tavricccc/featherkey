@@ -51,6 +51,8 @@
 
 main 每次合入程式變更後自動建置，版本號是 `X.Y.Z-nightly.N`，只做過封裝完整性檢查，沒有經過發布驗收，可能不穩定。可從 [Releases](https://github.com/tavricccc/featherkey/releases) 最新的開發版，或[固定連結](https://nightly.link/tavricccc/featherkey/workflows/nightly/main/Featherkey-Windows-Nightly.zip)下載。裝了開發版後，「關於」的「更新通道」會自動跟隨開發版；0.17.0 之後的版本也可以手動把通道改成「開發版」。
 
+開發版發布頁只列當版變更。更新成功後，安裝程式會按版本分段顯示這次跨過的變更，離線也能查看。
+
 ### 解除安裝
 
 從「已安裝的應用程式」移除，或在設定的「關於」頁按「解除安裝輕羽注音…」。仍被 App 載入的檔案在重新登入或重新開機後刪除。個人資料可以選：
