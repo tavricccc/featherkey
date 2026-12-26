@@ -6,7 +6,7 @@ use windows::{
     Win32::{Foundation::E_INVALIDARG, UI::TextServices::*},
 };
 
-fn left_context(context: &ITfContext, cookie: u32) -> Result<String> {
+pub(super) fn left_context(context: &ITfContext, cookie: u32) -> Result<String> {
     // SAFETY: the caller holds an edit session on `context` with `cookie`; `text` and `count` outlive the call.
     unsafe {
         let left = range(selection(context, cookie)?);

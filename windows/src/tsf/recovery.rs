@@ -134,13 +134,17 @@ impl Data {
         let result = if let Some(source) = key.toggle {
             self.toggle_in_session(&key.context, cookie, !self.chinese(), source).map(|_| true)
         } else if let Some((action, _)) = key.candidate.as_ref() {
-            match *action {
-                CandidateAction::Pick(index) => self.pick_at(&key.context, cookie, index),
-                CandidateAction::PickRoot(character) => self.pick_root_at(&key.context, cookie, character),
-                CandidateAction::Scroll { forward, by_item: true } => self.step_candidate_at(&key.context, cookie, forward),
-                CandidateAction::Scroll { forward, by_item: false } => self.page_at(&key.context, cookie, forward),
+            if self.email.active() {
+                self.email_action(&key.context, cookie, key.vk, Some(*action))
+            } else {
+                match *action {
+                    CandidateAction::Pick(index) => self.pick_at(&key.context, cookie, index),
+                    CandidateAction::PickRoot(character) => self.pick_root_at(&key.context, cookie, character),
+                    CandidateAction::Scroll { forward, by_item: true } => self.step_candidate_at(&key.context, cookie, forward),
+                    CandidateAction::Scroll { forward, by_item: false } => self.page_at(&key.context, cookie, forward),
+                }
+                .map(|_| true)
             }
-            .map(|_| true)
         } else {
             self.key_down(&key.context, cookie, key.vk, key.flags)
         };

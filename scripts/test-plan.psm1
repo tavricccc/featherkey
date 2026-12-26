@@ -208,6 +208,7 @@ function Get-EnglishKeyCases {
     $cases+=,@(1,'shift',1,0);$cases+=,@(1,'shift-caps-zh',1,0)
     $cases+=,@(2,'shift-caps',1);$cases+=,@(2,'shift-unit',1)
     $cases+=,@(2,'mixed-words',1);$cases+=,@(2,'mixed-words-shanjie',0)
+    $cases+=,@(1,'email-mixed',1);$cases+=,@(0,'email-english',1)
     $cases+=,@(0,'partial',1);$cases+=,@(0,'whole',0);$cases+=,@(0,'candidate',1)
     $cases+=,@(0,'backquote',1)
     $cases+=,@(0,'backquote-disabled',1)

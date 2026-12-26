@@ -86,6 +86,7 @@ impl Data {
         Ok(())
     }
     pub fn set_mode(&self, chinese: bool) -> Result<()> {
+        self.close_email();
         self.ascii_spacing_continuation.set(false);
         self.diagnostic("mode.set.request", None, None, Some(chinese as i32));
         let (thread, client, width, button) = {
@@ -208,6 +209,7 @@ impl Data {
         Ok(())
     }
     pub fn notify_mode(self: &Rc<Self>, input: Option<ITfContext>, chinese: bool) -> Result<()> {
+        self.close_email();
         self.mode_cue.borrow_mut().shown(std::time::Instant::now());
         if !self
             .state

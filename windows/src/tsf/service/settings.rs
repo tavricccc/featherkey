@@ -45,6 +45,8 @@ impl Data {
         rebuild: bool,
         built: Option<Engine>,
     ) -> Result<()> {
+        self.close_email();
+        self.email.reload();
         let old = self.state.borrow().prefs.clone();
         let mode_changed = current.get("input", "chinese", "") != old.get("input", "chinese", "");
         let width_changed =

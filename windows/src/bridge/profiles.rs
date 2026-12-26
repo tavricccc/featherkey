@@ -8,6 +8,17 @@ use std::{
 };
 
 #[no_mangle]
+pub extern "C" fn sj_email_list_changed() -> bool {
+    match profile::changed() {
+        Ok(()) => true,
+        Err(error) => {
+            failure(error);
+            false
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "C" fn sj_profile_path() -> *mut c_char {
     CString::new(profile::path().to_string_lossy().as_bytes())
         .unwrap()

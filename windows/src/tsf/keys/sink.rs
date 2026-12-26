@@ -103,11 +103,13 @@ impl ITfKeyEventSink_Impl for Service_Impl {
             self.data.close_word();
         }
         if system_shortcut(key) {
+            self.data.close_email();
             self.data.ascii_spacing_continuation.set(false);
             return Ok(false.into());
         }
         self.data.poll_rebuild_before_key();
         let context = context.ok()?;
+        self.data.observe_english(context, key, flags);
         let result = self
             .data
             .key_action(context, key, flags)

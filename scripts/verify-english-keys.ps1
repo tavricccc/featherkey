@@ -61,6 +61,12 @@ cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /
    if($case[1] -eq 'mixed-words-shanjie'){
       $text=$text -replace '(?m)^english_overwrite=.*','english_overwrite=1' -replace '(?m)^english_hint=.*','english_hint=0'
    }
+   if ($case[1] -in 'email-mixed','email-english') {
+      $setting = $case[1].Replace('-', '_')
+      $text = $text -replace '(?m)^learning=.*','learning=1' -replace "(?m)^$setting=.*","$setting=1"
+      if ($case[1] -eq 'email-english') { $text = $text -replace '(?m)^chinese=.*','chinese=0' }
+      Set-Content "$folder/profile/Featherkey/emails.txt" 'gith@example.invalid' -Encoding utf8NoBOM
+   }
    if($case[1] -eq 'fullwidth'){
       $text=$text -replace '(?m)^symbols_in_composition=.*','symbols_in_composition=0'
    }

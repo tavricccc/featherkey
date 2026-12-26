@@ -33,7 +33,7 @@ pub(super) fn page_key(vk: WPARAM) -> Option<bool> {
         _ => None,
     }
 }
-pub(super) fn ascii_key(vk: WPARAM, flags: LPARAM) -> Result<Option<char>> {
+pub(in crate::tsf) fn ascii_key(vk: WPARAM, flags: LPARAM) -> Result<Option<char>> {
     let mut keyboard = [0u8; 256];
     let mut text = [0u16; 4];
     // SAFETY: the buffers are live locals of the lengths the calls expect.
