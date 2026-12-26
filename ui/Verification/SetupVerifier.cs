@@ -141,6 +141,15 @@ internal static class SetupVerifier
             Check(notice.ShouldShow("1.0.1", now.AddHours(1)), "A newer version waited for the older notice");
             File.WriteAllText(Path.Combine(folder, "update-notice.txt"), "garbage");
             Check(notice.ShouldShow("1.0.0", now), "An unreadable record withheld the notice");
+            Check(notice.ShouldCheck(UpdateChannel.Stable, now), "First stable check was withheld");
+            notice.Checked(now);
+            Check(!notice.ShouldCheck(UpdateChannel.Stable, now.AddHours(23)), "Stable channel checked before 24 hours");
+            Check(notice.ShouldCheck(UpdateChannel.Stable, now.AddHours(24)), "Stable channel did not check after 24 hours");
+            Check(!notice.ShouldCheck(UpdateChannel.Nightly, now.AddHours(3)), "Nightly channel checked before 4 hours");
+            Check(notice.ShouldCheck(UpdateChannel.Nightly, now.AddHours(4)), "Nightly channel did not check after 4 hours");
+            notice.Shown("1.2.0-Nightly.1-aaaaaa", now, UpdateChannel.Nightly);
+            Check(!notice.ShouldShow("1.2.0-Nightly.1-aaaaaa", now.AddHours(11)), "Nightly notice repeated within 12 hours");
+            Check(notice.ShouldShow("1.2.0-Nightly.1-aaaaaa", now.AddHours(12)), "Nightly notice did not repeat after 12 hours");
             notice.Enabled = false;
             Check(!new UpdateNotice(folder).Enabled, "Turning automatic checks off was not remembered");
             notice.Enabled = true;

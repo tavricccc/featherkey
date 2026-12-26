@@ -13,15 +13,16 @@ const ARGUMENT: &str = "--check-update";
 /// BUILTIN\Users: the check runs in every interactive session, as the signed-in user.
 const USERS: &str = "S-1-5-32-545";
 
-/// Two minutes after sign-in, then every 24 hours; a run missed while asleep starts when the
-/// machine is available again. The time limit covers a card left on screen.
+/// Two minutes after sign-in, then every 4 hours; a run missed while asleep starts when the
+/// machine is available again. The UI throttles stable-channel checks to 24 hours and checks
+/// nightly more frequently. The time limit covers a card left on screen.
 pub fn definition(ui: &Path) -> String {
     let command = escape(&ui.to_string_lossy());
     let directory = escape(&ui.parent().unwrap_or(ui).to_string_lossy());
     format!(
         r#"<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Author>輕羽注音</Author><Description>檢查輕羽注音是否有新版本。</Description><URI>{PATH}</URI></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT2M</Delay><Repetition><Interval>PT24H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition></LogonTrigger></Triggers>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT2M</Delay><Repetition><Interval>PT4H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition></LogonTrigger></Triggers>
   <Principals><Principal id="Users"><GroupId>{USERS}</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
@@ -46,6 +47,7 @@ pub fn matches(xml: &str, ui: &Path) -> bool {
         && element(xml, "GroupId").as_deref() == Some(USERS)
         && xml.contains("<LogonTrigger")
         && xml.contains("<Repetition")
+        && element(xml, "Interval").as_deref() == Some("PT4H")
 }
 pub fn read() -> Result<Option<String>> {
     unsafe {
