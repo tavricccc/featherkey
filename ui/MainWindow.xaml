@@ -302,7 +302,7 @@
                         </controls:SettingCard>
                         <TextBlock Text="更新" Style="{StaticResource SjGroupTitle}"/>
                         <controls:SettingCard>
-                            <controls:SettingToggle x:Name="AutoUpdateToggle" Label="自動檢查更新" Description="登入時與之後每天向 GitHub 查一次，有新版時在螢幕右下角通知，不會自動下載。輸入內容不會傳送。"/>
+                            <controls:SettingToggle x:Name="AutoUpdateToggle" Label="自動檢查更新" Description="登入時與之後定期向 GitHub 檢查，有新版時在螢幕右下角通知，不會自動下載。輸入內容不會傳送。"/>
                             <controls:SettingRow Label="更新通道" Description="開發版是 main 自動建置、未經發布驗收的版本，可能不穩定；選它也會收到正式版。沒有手動切換時，跟隨目前安裝的版本。"><controls:Segmented x:Name="UpdateChannelChoice" Options="正式版|開發版" MinWidth="220"/></controls:SettingRow>
                         </controls:SettingCard>
                         <TextBlock Text="貢獻者" Style="{StaticResource SjGroupTitle}"/>
