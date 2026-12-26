@@ -2,15 +2,16 @@
 //! (usually Featherkey.dll). After signing out or restarting nothing holds it any more, so a
 //! one-off SYSTEM task runs at the next sign-in or boot, deletes exactly those paths and then
 //! removes itself. Windows' own restart-time deletion is queued as well.
-use super::logon_task::{escape, missing, root};
+use super::scheduled_task::{escape, ScheduledTask};
 use crate::profile::Result;
 use std::path::{Path, PathBuf};
-use windows::{
-    core::BSTR,
-    Win32::System::{TaskScheduler::*, Variant::VARIANT},
-};
+use windows::Win32::System::TaskScheduler::TASK_LOGON_SERVICE_ACCOUNT;
 
 pub const PATH: &str = "\\FeatherkeyCleanup";
+const TASK: ScheduledTask = ScheduledTask {
+    path: PATH,
+    logon: TASK_LOGON_SERVICE_ACCOUNT,
+};
 const SYSTEM: &str = "S-1-5-18";
 
 fn system32(name: &str) -> PathBuf {
@@ -66,44 +67,13 @@ pub fn definition(remove: &[PathBuf], empty: &[PathBuf]) -> Result<String> {
 </Task>"#
     ))
 }
-fn submit(xml: &str, mode: TASK_CREATION) -> Result<()> {
-    unsafe {
-        let (_com, folder) = root()?;
-        let empty = VARIANT::default();
-        folder
-            .RegisterTask(
-                &BSTR::from(PATH),
-                &BSTR::from(xml),
-                mode.0,
-                &empty,
-                &empty,
-                TASK_LOGON_SERVICE_ACCOUNT,
-                &empty,
-            )
-            .map(drop)
-            .or_else(|error| match error.code().is_ok() {
-                true if mode == TASK_VALIDATE_ONLY => Ok(()),
-                _ => Err(error.into()),
-            })
-    }
-}
 /// Replaces any earlier cleanup; with nothing left over, removes it.
 pub fn schedule(remove: &[PathBuf], empty: &[PathBuf]) -> Result<()> {
     if remove.is_empty() && !empty.iter().any(|p| p.exists()) {
-        return cancel();
+        return TASK.remove();
     }
-    submit(&definition(remove, empty)?, TASK_CREATE_OR_UPDATE)
+    TASK.register(&definition(remove, empty)?)
 }
-pub fn cancel() -> Result<()> {
-    unsafe {
-        let (_com, folder) = root()?;
-        match folder.DeleteTask(&BSTR::from(PATH), 0) {
-            Err(error) if !missing(&error) => Err(error.into()),
-            _ => Ok(()),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,7 +82,9 @@ mod tests {
         let old = PathBuf::from(r"C:\Program Files\Featherkey\versions\old");
         let root = PathBuf::from(r"C:\Program Files\Featherkey");
         let text = command(&[old], &[root.join("versions"), root]).unwrap();
-        assert!(text.starts_with("/d /s /c \"rd /s /q \"C:\\Program Files\\Featherkey\\versions\\old\" 2>nul & "));
+        assert!(text.starts_with(
+            "/d /s /c \"rd /s /q \"C:\\Program Files\\Featherkey\\versions\\old\" 2>nul & "
+        ));
         assert!(text.contains("& rd \"C:\\Program Files\\Featherkey\\versions\" 2>nul & rd \"C:\\Program Files\\Featherkey\" 2>nul & "));
         assert!(text.contains("if not exist \"C:\\Program Files\\Featherkey\\versions\\old\" \""));
         assert!(text.ends_with("schtasks.exe\" /delete /tn FeatherkeyCleanup /f\""));
@@ -127,6 +99,6 @@ mod tests {
     #[test]
     fn task_scheduler_accepts_the_definition_without_registering_it() {
         let old = PathBuf::from(r"C:\Program Files\Featherkey\versions\a&b <old>");
-        submit(&definition(&[old], &[]).unwrap(), TASK_VALIDATE_ONLY).unwrap();
+        TASK.validate(&definition(&[old], &[]).unwrap()).unwrap();
     }
 }
