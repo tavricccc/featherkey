@@ -13,21 +13,29 @@ $ErrorActionPreference = 'Stop'
 $env:SHANJIE_CTEST_TEST_NAME=$TestName
 $root = Split-Path $PSScriptRoot -Parent
 Import-Module "$PSScriptRoot/test-support.psm1" -ErrorAction Stop
-$timingDirectory = Initialize-TestTimings -ProjectRoot $root -Name "ctest-$CaseId"
 $runId = if ($env:SHANJIE_TEST_RUN_ID) { $env:SHANJIE_TEST_RUN_ID } else { [guid]::NewGuid().ToString('N') }
 $caseToken = (($CaseId,$Architecture,$Scenario,$Mode) -join '-') -replace '[^A-Za-z0-9_.-]','_'
 $reportsRoot = Join-Path $root 'build/reports'
 $currentReportName = "ctest-$runId"
-foreach($staleReport in Get-ChildItem -LiteralPath $reportsRoot -Directory -Filter 'ctest-*' -ErrorAction SilentlyContinue | Where-Object Name -ne $currentReportName){
+# Direct CTest runs have no shared run ID. Keep their timings with the case
+# and never reclaim another active case's directory during parallel execution.
+$reportRoot = Join-Path $reportsRoot $currentReportName
+if (!$env:SHANJIE_TEST_TIMINGS_DIR) {
+    $env:SHANJIE_TEST_TIMINGS_DIR = Join-Path $reportRoot 'events'
+}
+$expired = (Get-Date).AddDays(-1)
+foreach ($staleReport in Get-ChildItem -LiteralPath $reportsRoot -Directory -Filter 'ctest-*' -ErrorAction SilentlyContinue) {
+    if ($staleReport.Name -eq $currentReportName -or $staleReport.LastWriteTime -ge $expired -or
+        $staleReport.Name -notmatch '^ctest-[a-f0-9]{32}$' -or $staleReport.LinkType) { continue }
     try { Remove-Item -LiteralPath $staleReport.FullName -Recurse -Force -ErrorAction Stop }
     catch { Write-Verbose "Stale ctest report left to another case or a later run: $($staleReport.FullName) ($($_.Exception.Message))" }
 }
-$resultRoot = Join-Path $reportsRoot "$currentReportName/cases/$caseToken-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+$resultRoot = Join-Path $reportRoot "cases/$caseToken-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -ItemType Directory -Path $resultRoot -Force | Out-Null
 # Tests (ours and upstream's) leave fixture folders in the temp directory; give each case its own
 # and remove it afterwards. A folder a crashed run left behind goes once it is a day old.
 $tempRoot=Join-Path $root 'build/tmp'
-foreach($stale in Get-ChildItem -LiteralPath $tempRoot -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1)){
+foreach($stale in Get-ChildItem -LiteralPath $tempRoot -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt $expired){
     # Parallel cases clean the same folders. When one deletes a file under another, Remove-Item -Recurse
     # throws even with SilentlyContinue, and that must not fail the case.
     try { Remove-Item -LiteralPath $stale.FullName -Recurse -Force -ErrorAction Stop }
