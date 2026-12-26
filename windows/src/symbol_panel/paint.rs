@@ -195,7 +195,7 @@ impl Painter {
         let (left, top, right, bottom) = inset(area, 6.0);
         let (left, right, middle) = (left + 4.0, right - 4.0, (top + bottom) / 2.0);
         let (text, color) = if model.query.is_empty() {
-            ("搜尋", self.palette.number)
+            ("打注音或英文搜尋", self.palette.number)
         } else {
             (model.label.as_str(), self.palette.text)
         };
