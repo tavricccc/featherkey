@@ -13,6 +13,7 @@ public sealed partial class UpdateCard : UserControl
 {
     const double CardWidth = 344, MinCardHeight = 88, MaxCardHeight = 420;
     static readonly TimeSpan NoticeLifetime = TimeSpan.FromMinutes(1);
+    static readonly TimeSpan PlainDoneLifetime = TimeSpan.FromSeconds(15);
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer timer;
     readonly EventWaitHandle? started;
     readonly RegisteredWaitHandle? startedWait;
@@ -51,6 +52,8 @@ public sealed partial class UpdateCard : UserControl
         Root.RequestedTheme = SavedTheme();
         Host = new Glass.GlassWindow(this, title, CardWidth, 102, resizable: false, notification: true);
         timer = DispatcherQueue.CreateTimer();
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => Host.Close();
         Loaded += (_, _) => FitHeight();
         Host.Closed += (_, _) => Cleanup();
     }
@@ -133,6 +136,7 @@ public sealed partial class UpdateCard : UserControl
     void ShowNotice(UpdateRelease r)
     {
         busy = false;
+        timer.Stop();
         TitleText.Text = "輕羽注音有新版本";
         InlineMetaText.Visibility = Visibility.Collapsed;
         CloseButton.Visibility = Visibility.Visible;
@@ -144,6 +148,7 @@ public sealed partial class UpdateCard : UserControl
     void ShowApplying(string title, string sub, bool indeterminate, double value)
     {
         busy = true;
+        timer.Stop();
         TitleText.Text = title;
         InlineMetaText.Visibility = Visibility.Collapsed;
         CloseButton.Visibility = Visibility.Collapsed;
@@ -169,9 +174,9 @@ public sealed partial class UpdateCard : UserControl
         try
         {
             outcome = await SetupRunner.InstallWithModels(
-                percent => DispatcherQueue.TryEnqueue(() => ShowApplying("正在更新", version, indeterminate: false, value: percent * 0.15)),
-                () => DispatcherQueue.TryEnqueue(() => ShowApplying("正在更新", version, indeterminate: false, value: 15)),
-                () => DispatcherQueue.TryEnqueue(() => ShowApplying(QuickSetupGate.Elevated() ? "正在更新" : "等待 Windows 授權", version, indeterminate: true, value: 40)),
+                percent => DispatcherQueue.TryEnqueue(() => { if (busy) ShowApplying("正在更新", version, indeterminate: false, value: percent * 0.15); }),
+                () => DispatcherQueue.TryEnqueue(() => { if (busy) ShowApplying("正在更新", version, indeterminate: false, value: 15); }),
+                () => DispatcherQueue.TryEnqueue(() => { if (busy) ShowApplying(QuickSetupGate.Elevated() ? "正在更新" : "等待 Windows 授權", version, indeterminate: true, value: 40); }),
                 item => DispatcherQueue.TryEnqueue(() => ApplySetupEvent(version, item)));
         }
         catch (Exception error)
@@ -185,6 +190,8 @@ public sealed partial class UpdateCard : UserControl
 
     void ApplySetupEvent(string version, SetupEvent item)
     {
+        // 遲到的背景排程事件不得覆蓋已完成或已失敗的畫面。
+        if (!busy || item.Stage == "Result") return;
         if (item.Stage == SetupStages.Download && item.Done is { } done && item.Total is > 0)
         {
             double pct = 15 + Math.Clamp((double)done / item.Total.Value, 0, 1) * 25;
@@ -198,6 +205,7 @@ public sealed partial class UpdateCard : UserControl
     internal void ShowCompleted(SetupStatus status, SetupResult outcome)
     {
         busy = false;
+        timer.Stop();
         TitleText.Text = $"已更新至 {status.PackageVersion}";
         InlineMetaText.Visibility = Visibility.Collapsed;
         CloseButton.Visibility = Visibility.Visible;
@@ -223,6 +231,12 @@ public sealed partial class UpdateCard : UserControl
         upgradeNotes = UpgradeNotes.Read(status);
         NotesButton.Visibility = upgradeNotes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         SwitchPane(DonePane);
+        // 沒有新功能開關也沒有舊版程式提醒時，顯示片刻後自動關閉，不強迫使用者手動按完成。
+        if (features.Count == 0 && outcome.InUse.Count == 0)
+        {
+            timer.Interval = PlainDoneLifetime;
+            timer.Start();
+        }
     }
 
     Grid BuildFeatureRow(UpgradeFeature feature)
@@ -345,6 +359,7 @@ public sealed partial class UpdateCard : UserControl
     async void ShowNotes(object sender, RoutedEventArgs args)
     {
         if (upgradeNotes.Length == 0) return;
+        timer.Stop();
         var content = new ReleaseNotesView();
         content.Show(upgradeNotes);
         await new DialogWindow("這次更新了什麼", content) { CloseButtonText = "關閉" }
