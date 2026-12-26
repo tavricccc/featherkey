@@ -55,7 +55,7 @@ public sealed partial class ChapterRail : UserControl
             float to = i < current ? 1 : i > current ? 0 : (float)Math.Clamp(fraction, 0, 1);
             var visual = ElementCompositionPreview.GetElementVisual(fill);
             if (timeline is null || to == shown[i]) { visual.StopAnimation("Scale"); visual.Scale = new Vector3(to, 1, 1); }
-            else timeline.Vector3(visual, "Scale", new Vector3(shown[i], 1, 1), new Vector3(to, 1, 1), 40, 480, Motion.Smooth, fill);
+            else timeline.Vector3(visual, "Scale", new Vector3(shown[i], 1, 1), new Vector3(to, 1, 1), 40, 480, Motion.Smooth);
             shown[i] = to;
         }
     }
