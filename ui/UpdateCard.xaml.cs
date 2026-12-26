@@ -21,49 +21,46 @@ public sealed partial class UpdateCard : UserControl
     UpdateService? service;
     bool ownsService;
     CancellationTokenSource? downloadCts;
-    Action? onRetry, onCancel;
+    Action? onRetry, handedOff;
+    bool closed, downloading;
     string upgradeNotes = "";
     bool busy;
 
     /// <summary>背景通知模式（--check-update）；可原地展開下載，也可點「查看內容」開啟完整更新視窗。</summary>
     /// <param name="startedEvent">只給驗證用的事件名稱，不碰使用者正在顯示的卡片。</param>
     internal UpdateCard(UpdateRelease release, string startedEvent = UpdateService.UpdateStartedEvent)
+        : this("輕羽注音有新版本", 138)
     {
         this.release = release;
-        InitializeComponent();
-        Root.RequestedTheme = SavedTheme();
-        Host = new Glass.GlassWindow(this, "輕羽注音有新版本", CardWidth, 138, resizable: false, notification: true);
-        timer = DispatcherQueue.CreateTimer();
-        timer.Interval = NoticeLifetime; timer.IsRepeating = false;
-        timer.Tick += (_, _) => Host.Close();
-        Loaded += (_, _) => { if (NoticePane.Visibility == Visibility.Visible) timer.Start(); FitHeight(); };
+        timer.Interval = NoticeLifetime;
+        Loaded += (_, _) => { if (NoticePane.Visibility == Visibility.Visible) timer.Start(); };
         started = new EventWaitHandle(false, EventResetMode.ManualReset, startedEvent);
         startedWait = ThreadPool.RegisterWaitForSingleObject(started, (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
-            if (NoticePane.Visibility == Visibility.Visible) { timer.Stop(); Host.Close(); }
+            if (!closed && !downloading && NoticePane.Visibility == Visibility.Visible && started.WaitOne(0)) Host.Close();
         }), null, Timeout.Infinite, true);
-        Host.Closed += (_, _) => Cleanup();
         ShowNotice(release);
     }
 
-    UpdateCard(string title)
+    UpdateCard(string title, double height = 102)
     {
         InitializeComponent();
         Root.RequestedTheme = SavedTheme();
-        Host = new Glass.GlassWindow(this, title, CardWidth, 102, resizable: false, notification: true);
+        Host = new Glass.GlassWindow(this, title, CardWidth, height, resizable: false, notification: true);
         timer = DispatcherQueue.CreateTimer();
         timer.IsRepeating = false;
-        timer.Tick += (_, _) => Host.Close();
+        timer.Tick += (_, _) => { if (!closed && !downloading && !busy) Host.Close(); };
+        Host.CanClose = CanDismiss;
         Loaded += (_, _) => FitHeight();
         Host.Closed += (_, _) => Cleanup();
     }
 
     /// <summary>設定頁或更新視窗按下「下載並更新」後，由這張右下角卡片接手下載進度。</summary>
-    internal static UpdateCard ForService(UpdateService service, Action retry, Action cancel)
+    internal static UpdateCard ForService(UpdateService service, Action handedOff)
     {
-        var card = new UpdateCard("輕羽注音更新") { service = service, onRetry = retry, onCancel = cancel };
+        var card = new UpdateCard("輕羽注音更新") { service = service, handedOff = handedOff };
         service.Changed += card.OnServiceChanged;
-        card.RenderService();
+        card.ShowApplying("正在下載更新", "", true, 0);
         return card;
     }
 
@@ -87,13 +84,6 @@ public sealed partial class UpdateCard : UserControl
     internal FrameworkElement CaptureElement => Root;
     internal void SetThemeForVerification(ElementTheme theme) => Root.RequestedTheme = theme;
 
-    /// <summary>「關於」頁或另一張卡片正在下載或安裝更新。</summary>
-    internal static bool UpdateUnderway()
-    {
-        if (!EventWaitHandle.TryOpenExisting(UpdateService.UpdateStartedEvent, out var handle)) return false;
-        using (handle) return handle.WaitOne(0);
-    }
-
     /// <summary>設定程式的主題（0 跟隨系統、1 淺色、2 深色）；卡片不載入整份設定。</summary>
     internal static ElementTheme SavedTheme()
     {
@@ -108,12 +98,12 @@ public sealed partial class UpdateCard : UserControl
 
     void Cleanup()
     {
+        closed = true;
         timer.Stop();
         startedWait?.Unregister(null);
         started?.Dispose();
         if (service is not null) service.Changed -= OnServiceChanged;
         downloadCts?.Cancel();
-        downloadCts?.Dispose();
         if (ownsService) service?.Dispose();
     }
 
@@ -159,13 +149,22 @@ public sealed partial class UpdateCard : UserControl
         SwitchPane(ProgressPane);
     }
 
-    internal async Task RunAutoUpdateAsync()
+    internal async Task RunAutoUpdateAsync(bool retry = false)
     {
+        // 接手下載程序的具名物件，安裝結束前其他視窗不能再啟動一次。
+        if (closed || retry && busy) return;
+        using var session = UpdateService.OpenSession(UpdateService.UpdateStartedEvent, out bool first);
+        if (retry && !first)
+        {
+            ShowFailed("另一個視窗正在更新，請等更新結束後再試", RetryInstall);
+            return;
+        }
+        ShowApplying("正在更新", "", indeterminate: true, value: 0);
         SetupStatus status;
         try { status = await SetupRunner.Status(); }
         catch (Exception error)
         {
-            ShowFailed(error.Message, () => _ = RunAutoUpdateAsync());
+            ShowFailed(error.Message, RetryInstall);
             return;
         }
         string version = status.PackageVersion;
@@ -185,8 +184,10 @@ public sealed partial class UpdateCard : UserControl
         }
         if (outcome.Outcome == SetupOutcome.Succeeded) ShowCompleted(status, outcome);
         else if (outcome.Outcome == SetupOutcome.Cancelled) { busy = false; Host.Close(); }
-        else ShowFailed(outcome.Message, () => _ = RunAutoUpdateAsync());
+        else ShowFailed(outcome.Message, RetryInstall);
     }
+
+    void RetryInstall() => _ = RunAutoUpdateAsync(retry: true);
 
     void ApplySetupEvent(string version, SetupEvent item)
     {
@@ -275,7 +276,7 @@ public sealed partial class UpdateCard : UserControl
 
     void RenderService()
     {
-        if (service is not { } u) return;
+        if (closed || service is not { } u) return;
         var latest = u.Latest;
         switch (u.State)
         {
@@ -297,15 +298,12 @@ public sealed partial class UpdateCard : UserControl
             case UpdateState.Failed:
                 ShowFailed(u.Error ?? "稍後再試。", onRetry);
                 break;
-            case UpdateState.Available or UpdateState.Idle when !ownsService:
-                Host.Close();
-                break;
         }
     }
 
     void StartFromNotice(object sender, RoutedEventArgs args)
     {
-        if (release is null) return;
+        if (closed || downloading || release is null) return;
         timer.Stop();
         if (service is null)
         {
@@ -314,45 +312,70 @@ public sealed partial class UpdateCard : UserControl
             service.UseRelease(release);
             service.Changed += OnServiceChanged;
         }
-        onRetry = () => StartOwnedDownload();
-        onCancel = () => { downloadCts?.Cancel(); ShowNotice(release); };
-        StartOwnedDownload();
+        StartDownload();
     }
 
-    void StartOwnedDownload()
+    internal void StartDownload()
     {
-        if (service is not { } u) return;
-        downloadCts?.Cancel();
-        downloadCts?.Dispose();
+        if (closed || downloading || service is not { } u) return;
+        downloading = true;
+        timer.Stop();
+        onRetry = StartDownload;
         downloadCts = new CancellationTokenSource();
-        var token = downloadCts.Token;
-        _ = RunOwnedDownload(u, token);
+        _ = RunDownload(u, downloadCts);
     }
 
-    async Task RunOwnedDownload(UpdateService u, CancellationToken token)
+    async Task RunDownload(UpdateService u, CancellationTokenSource cancel)
     {
-        using var signal = new EventWaitHandle(false, EventResetMode.ManualReset, UpdateService.UpdateStartedEvent);
-        signal.Set();
-        bool handedOff = await u.DownloadAndInstallAsync(token);
-        if (handedOff) DispatcherQueue.TryEnqueue(Host.Close);
-        else signal.Reset();
+        try
+        {
+            bool opened = await u.DownloadAndInstallAsync(cancel.Token);
+            if (closed) return;
+            if (opened)
+            {
+                handedOff?.Invoke();
+                Host.Close();
+            }
+            else if (u.State == UpdateState.Available)
+            {
+                if (release is not null) { ShowNotice(release); timer.Start(); }
+                else Host.Close();
+            }
+            else RenderService();
+        }
+        finally
+        {
+            downloading = false;
+            downloadCts = null;
+            cancel.Dispose();
+        }
+    }
+
+    bool CanDismiss()
+    {
+        if (!downloading) return !busy;
+        if (service?.State == UpdateState.Downloading) downloadCts?.Cancel();
+        return false;
     }
 
     void Dismiss(object sender, RoutedEventArgs args)
     {
-        if (busy) return;
-        if (service is { State: UpdateState.Downloading } && onCancel is not null) { onCancel(); return; }
-        timer.Stop();
-        Host.Close();
+        if (CanDismiss()) Host.Close();
     }
 
     void Retry(object sender, RoutedEventArgs args) => onRetry?.Invoke();
 
     void OpenDetails(object sender, RoutedEventArgs args)
     {
+        if (closed || downloading) return;
         timer.Stop();
         try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--update") { UseShellExecute = false })?.Dispose(); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            StartupDiagnostics.Write(e, "update-details");
+            ShowFailed("無法開啟更新視窗", () => OpenDetails(sender, args));
+            return;
+        }
         Host.Close();
     }
 

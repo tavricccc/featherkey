@@ -81,7 +81,7 @@ internal sealed class UpdateNotice(string data)
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         await service.CheckAsync(timeout.Token);
         if (!fromSettings && service.State is UpdateState.UpToDate or UpdateState.Available) notice.Checked(now);
-        if (service.State != UpdateState.Available || UpdateCard.UpdateUnderway()) return null;
+        if (!notice.Enabled || service.State != UpdateState.Available || UpdateService.UpdateUnderway()) return null;
         // 開發版通道同時有正式版與開發版時，通知比較新的那個；「關於」頁仍可改選。
         var release = service.Choices[^1];
         if (!fromSettings && (!notice.ShouldShow(release.Version, now) || !AcceptsNotifications())) return null;
