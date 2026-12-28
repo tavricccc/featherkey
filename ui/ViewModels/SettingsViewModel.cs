@@ -7,14 +7,16 @@ public partial class SettingsViewModel : ObservableObject
 {
     /// 0: upstream's Microsoft key scheme (1); 1: upstream's own (0). The keys themselves are the core's.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp)), NotifyPropertyChangedFor(nameof(UpstreamKeys)), NotifyPropertyChangedFor(nameof(MicrosoftKeys)),
-     NotifyPropertyChangedFor(nameof(PunctuationLayoutHelp)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)),
+     NotifyPropertyChangedFor(nameof(UsesWindowsStockPunct)), NotifyPropertyChangedFor(nameof(PunctuationLayoutHelp)), NotifyPropertyChangedFor(nameof(CanUseHalfPunct)),
      NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)), NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor))]
     public partial int Interaction { get; set; }
-    /// Punctuation style and half-width marks only act under upstream's own scheme; the Microsoft one sends half-width marks.
+    /// Punctuation style and half-width marks act under upstream keys and when Microsoft keys pick Apple/McBopomofo.
     public bool UpstreamKeys => Interaction == 1;
     public bool MicrosoftKeys => !UpstreamKeys;
-    /// Upstream's Windows settings keep the punctuation row under Microsoft keys, fixed to the stock marks, with this note.
-    public string PunctuationLayoutHelp => UpstreamKeys ? "" : "微軟注音預設沿用原廠標點。在「選字」將按鍵習慣改為空白選字，可選擇 Apple 或麥注音。";
+    public bool UsesWindowsStockPunct => MicrosoftKeys && WindowsPunctuationLayout == 0;
+    public string PunctuationLayoutHelp => MicrosoftKeys && WindowsPunctuationLayout != 0
+        ? "微軟注音按鍵習慣搭配中文標點排列，例如 [ ] 輸入「」、Shift＋,／. 輸入，／。。"
+        : "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CandidateHelp))] public partial int CandidateLayout { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RankingByApp))] public partial int Ranking { get; set; }
     public bool RankingByApp => Ranking == 0;
@@ -121,6 +123,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool EnglishKeyOrder { get; set; }
     [ObservableProperty] public partial bool PunctuationKeepsReading { get; set; }
     [ObservableProperty] public partial int PunctuationLayout { get; set; }
+    /// 0: stock Microsoft ASCII symbols; 1: Apple; 2: McBopomofo.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesWindowsStockPunct)), NotifyPropertyChangedFor(nameof(PunctuationLayoutHelp)),
+     NotifyPropertyChangedFor(nameof(CanUseHalfPunct)), NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct)),
+     NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor))]
+    public partial int WindowsPunctuationLayout { get; set; }
     [ObservableProperty] public partial bool SymbolsInComposition { get; set; }
     [ObservableProperty] public partial bool CjkSpacing { get; set; }
     [ObservableProperty] public partial bool RootLookupReverse { get; set; }
@@ -167,12 +174,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool EmojiPanel { get; set; }
     internal const int HalfPunctDefaultMask = 0x006099FF;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCustomizeHalfPunct))] public partial bool HalfPunct { get; set; }
-    public bool CanUseHalfPunct => UpstreamKeys;
+    public bool CanUseHalfPunct => UpstreamKeys || (MicrosoftKeys && WindowsPunctuationLayout != 0);
     public bool CanCustomizeHalfPunct => CanUseHalfPunct && HalfPunct;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWindowsSymbolWidthEditor))]
     public partial bool WindowsCustomPunct { get; set; }
     [ObservableProperty] public partial int WindowsFullPunctMask { get; set; }
-    public bool ShowWindowsSymbolWidthEditor => MicrosoftKeys && WindowsCustomPunct;
+    public bool ShowWindowsSymbolWidthEditor => UsesWindowsStockPunct && WindowsCustomPunct;
     public Models.PunctuationKey[] HalfPunctKeys { get; } = Models.PunctuationKey.HalfWidthRow();
     [ObservableProperty] public partial bool StandaloneTones { get; set; }
     [ObservableProperty] public partial bool CtrlBackslash { get; set; }

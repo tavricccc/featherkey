@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 param([Parameter(Mandatory)][string]$CorePath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -13,8 +13,8 @@ function Replace-Contract([string]$old, [string]$replacement, [int]$count = 1) {
     $script:content = $script:content.Replace($old,$replacement)
 }
 # Add the Windows default table only when the caller enables Windows input options.
-Replace-Contract '    punct: HashMap<char, Vec<String>>,' "    punct: HashMap<char, Vec<String>>,`n    windows_punct_enabled: bool,`n    windows_idle_symbols: bool,`n    windows_full_punct_mask: u32,"
-Replace-Contract '            punct: default_punct(),' "            punct: default_punct(),`n            windows_punct_enabled: false,`n            windows_idle_symbols: false,`n            windows_full_punct_mask: 0,"
+Replace-Contract '    punct: HashMap<char, Vec<String>>,' "    punct: HashMap<char, Vec<String>>,`n    windows_punct_enabled: bool,`n    windows_idle_symbols: bool,`n    windows_full_punct_mask: u32,`n    windows_chinese_punct: bool,"
+Replace-Contract '            punct: default_punct(),' "            punct: default_punct(),`n            windows_punct_enabled: false,`n            windows_idle_symbols: false,`n            windows_full_punct_mask: 0,`n            windows_chinese_punct: false,"
 # Use the original symbol keys and rules, changing only the width of the matched literal.
 $oldWindowsSymbol = @'
     /// Key scheme 1 rule 2m: all 21 Shift+<symbol> keys and 5 plain non-Zhuyin/non-tone symbol keys (`[ ] \ ' =`) produce half-width ASCII.
@@ -36,7 +36,7 @@ $windowsSymbol = @'
     /// Key scheme 1 rule 2m: symbol keys default to ASCII. The Windows mask can widen them in Chinese mode.
     /// Plain backtick (`` ` ``) is handled by rule 2b (leader key) instead.
     pub(super) fn ms_punct_of(&self, ch: char, m: u32, is_char: bool) -> Option<char> {
-        if !is_char {
+        if !is_char || self.windows_chinese_punct {
             return None;
         }
         let entry = if m == MOD_SHIFT {
@@ -74,6 +74,16 @@ $idleWindowsSymbolCommit = @'
         } else {
 '@
 Replace-Contract $idleWindowsSymbol $idleWindowsSymbolCommit
+# Allow key scheme 1 to use Apple / McBopomofo punctuation rules when enabled by Windows settings.
+$oldMsPunctBranch = @'
+        if ms {
+            // Key scheme 1, rule 2b (docs/spec/keys-and-composition.md §4.1.1): plain backtick (`` ` ``) outside ASCII
+'@
+$newMsPunctBranch = @'
+        if ms && !self.windows_chinese_punct {
+            // Key scheme 1, rule 2b (docs/spec/keys-and-composition.md §4.1.1): plain backtick (`` ` ``) outside ASCII
+'@
+Replace-Contract $oldMsPunctBranch $newMsPunctBranch
 # Add reading and original-key items to the lexicon window opened by upstream.
 Replace-Contract '    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {' "    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {`n        self.open_candidates_upstream(rows, anchor_start, max_l_cap);`n        self.decorate_windows_candidates();`n    }`n`n    fn open_candidates_upstream(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {"
 # The Windows key scheme highlights the character at the caret in the candidate row, so the active word follows it.
