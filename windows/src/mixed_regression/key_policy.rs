@@ -186,3 +186,63 @@ fn windows_symbol_width_uses_only_the_enabled_keys() {
         }
     }
 }
+
+#[test]
+fn scheme0_vertical_expand_pages_whole_pages_and_expands_three_columns() {
+    let chars: Vec<char> = "巴吧八爸拔把罷霸芭疤笆靶跋芭耙鈀粑蚆笆岜扒捌叭芭爸拔把罷霸芭疤笆"
+        .chars()
+        .enumerate()
+        .map(|(i, _)| char::from_u32(0x4e00 + i as u32).unwrap())
+        .collect();
+    let mut text = String::new();
+    for (i, ch) in chars.iter().enumerate() {
+        text.push_str(&format!("ㄅㄚ {ch} -{}.0\n", i + 1));
+    }
+    let lexicon = Arc::new(Lexicon::parse(&text).unwrap());
+    let open = |expand: bool| {
+        let mut e = Engine::with_lexicon(Arc::clone(&lexicon), Layout::Standard);
+        e.set_key_scheme(0).unwrap();
+        e.set_candidate_vertical(true).unwrap();
+        e.set_vertical_expand(expand).unwrap();
+        e.key(Key::ch('1', 0)).unwrap();
+        e.key(Key::ch('8', 0)).unwrap();
+        e.key(Key::new(KeyKind::Space)).unwrap();
+        e.key(Key::new(KeyKind::Space)).unwrap(); // open candidates
+        e
+    };
+    // Upstream default (expand=false) keeps single-row scrolling.
+    let mut stock = open(false);
+    let mut out = stock.key(Key::new(KeyKind::Space)).unwrap();
+    assert_eq!((out.first, out.selected), (0, Some(1)));
+    // Enabled (expand=true): Space pages by 9, Down across 9->10 jumps to page 2.
+    let mut e = open(true);
+    out = e.key(Key::new(KeyKind::Down)).unwrap();
+    assert_eq!((out.first, out.selected), (0, Some(1)));
+    out = e.key(Key::new(KeyKind::Space)).unwrap();
+    assert_eq!((out.first, out.selected), (9, Some(0)));
+    out = e.key(Key::new(KeyKind::Up)).unwrap();
+    assert_eq!((out.first, out.selected), (0, Some(8)));
+    out = e.key(Key::new(KeyKind::Down)).unwrap();
+    assert_eq!((out.first, out.selected), (9, Some(0)));
+    // Left or Right expands into 3 columns; Right moves across columns; Left at col 0 collapses.
+    out = e.key(Key::new(KeyKind::Right)).unwrap();
+    assert_eq!(
+        (out.columns, out.vertical, out.first, out.selected),
+        (3, 1, 0, Some(9))
+    );
+    out = e.key(Key::new(KeyKind::Right)).unwrap();
+    assert_eq!((out.first, out.selected), (0, Some(18)));
+    out = e.key(Key::new(KeyKind::Left)).unwrap();
+    assert_eq!((out.first, out.selected), (0, Some(9)));
+    out = e.key(Key::new(KeyKind::Left)).unwrap();
+    assert_eq!((out.first, out.selected), (0, Some(0)));
+    out = e.key(Key::new(KeyKind::Left)).unwrap();
+    assert_eq!((out.columns, out.first, out.selected), (0, 0, Some(0)));
+    // Left on a collapsed list also expands into 3 columns; digit picks from the active column.
+    out = e.key(Key::new(KeyKind::Left)).unwrap();
+    assert_eq!(out.columns, 3);
+    out = e.key(Key::new(KeyKind::Right)).unwrap();
+    assert_eq!(out.selected, Some(9));
+    out = e.key(Key::ch('2', 0)).unwrap();
+    assert_eq!(out.preedit, chars[10].to_string());
+}
