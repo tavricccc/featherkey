@@ -67,11 +67,16 @@ pub(super) const PERSONAL: [(&str, &[&str]); 3] = [
         ],
     ),
 ];
-const CHOICES: [(&str, &str, &[&str]); 5] = [
+const CHOICES: [(&str, &str, &[&str]); 6] = [
     ("profile", "interaction", &["windows", "shanjie"]),
     ("engine", "ranking", &["auto", "chat", "formal"]),
     ("engine", "rerank_level", &RERANK_LEVELS),
     ("punctuation", "style", &["apple", "mcbopomofo"]),
+    (
+        "punctuation",
+        "windows_style",
+        &["windows", "apple", "mcbopomofo"],
+    ),
     ("candidates", "layout", &["horizontal", "vertical"]),
 ];
 /// A preset over the current profile: the personal keys stay the user's.

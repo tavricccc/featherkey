@@ -1,8 +1,9 @@
 // Windows input switches on top of upstream's set_* calls.
 /// The bits `set_windows_input_options` reads; the C ABI rejects any other.
-pub const WINDOWS_INPUT_OPTIONS: u32 = 1 | 0x3f << 20 | 1 << 28 | 1 << 29 | 1 << 30;
+pub const WINDOWS_INPUT_OPTIONS: u32 = 1 | (1 << 1) | 0x3f << 20 | 1 << 28 | 1 << 29 | 1 << 30;
 impl Engine {
-    /// bit 0: standalone tones; bit 20: disable space symbols; bit 21: Enter commits only up to the cursor;
+    /// bit 0: standalone tones; bit 1: key scheme 1 uses Apple/McBopomofo punctuation instead of stock ASCII symbols;
+    /// bit 20: disable space symbols; bit 21: Enter commits only up to the cursor;
     /// bit 22: punctuation keeps an unfinished reading; bit 23: a lone digit shows as the digit;
     /// bit 24: standalone tones win over upstream digit runs; bit 25: output Zhuyin symbols without conversion;
     /// bit 28: key scheme 1 keeps a symbol key in the composition when nothing else is composed (upstream gives it
@@ -16,6 +17,7 @@ impl Engine {
         self.windows_shifted_boundaries = true;
         self.windows_selection_learning = true;
         self.standalone_tones = flags & 1 != 0;
+        self.windows_chinese_punct = flags & (1 << 1) != 0;
         self.space_inputs_zhuyin = flags & (1 << 20) == 0;
         self.enter_to_cursor = flags & (1 << 21) != 0;
         self.punctuation_keeps_reading = flags & (1 << 22) != 0;

@@ -83,15 +83,21 @@ internal static partial class VisualVerifier
         var stock = (Controls.Segmented)settings.FindName("StockPunctuationLayout");
         var layoutRow = (Controls.SettingRow)settings.FindName("PunctuationLayoutRow");
 
-        // Microsoft keys use the stock marks: the page still shows the settings, fixed and explained, never empty.
+        // Microsoft keys default to stock marks (half-width list disabled) and can switch to Apple / McBopomofo.
         vm.Interaction = 0;
+        vm.WindowsPunctuationLayout = 0;
         vm.HalfPunct = true;
         settings.ShowSection(MainWindow.Pages.Punctuation);
         await Task.Delay(120);
         settings.CaptureElement.UpdateLayout();
-        if (heading.ActualHeight <= 0 || card.ActualHeight <= 0 || stock.Visibility != Visibility.Visible || stock.IsEnabled
-            || string.IsNullOrEmpty(layoutRow.Description) || toggle.IsEnabled || options.Visibility != Visibility.Collapsed || !vm.HalfPunct)
-            throw new InvalidDataException("Microsoft keys must show the stock punctuation, disable half-width marks and keep the setting");
+        if (heading.ActualHeight <= 0 || card.ActualHeight <= 0 || stock.Visibility != Visibility.Visible || !stock.IsEnabled
+            || toggle.IsEnabled || options.Visibility != Visibility.Collapsed || !vm.HalfPunct)
+            throw new InvalidDataException("Microsoft keys with stock punctuation must disable half-width marks and keep the setting");
+        vm.WindowsPunctuationLayout = 1;
+        await Task.Delay(80);
+        if (string.IsNullOrEmpty(layoutRow.Description) || !toggle.IsEnabled || options.Visibility != Visibility.Visible)
+            throw new InvalidDataException("Microsoft keys with Apple punctuation must enable half-width marks and show explanation");
+        vm.WindowsPunctuationLayout = 0;
         vm.Interaction = 1;
         await Task.Delay(80);
         if (stock.Visibility != Visibility.Collapsed || !string.IsNullOrEmpty(layoutRow.Description) || !toggle.IsEnabled)

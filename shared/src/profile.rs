@@ -146,8 +146,13 @@ impl Document {
         let mask = self.number("punctuation", "half_punct_mask", HALF_PUNCT_DEFAULT_MASK);
         if mask <= HALF_PUNCT_ALL_MASK { mask } else { HALF_PUNCT_DEFAULT_MASK }
     }
+    pub fn windows_chinese_punct(&self) -> bool {
+        self.get("profile", "interaction", "windows") != "shanjie"
+            && matches!(self.get("punctuation", "windows_style", "windows"), "apple" | "mcbopomofo")
+    }
     pub fn windows_full_punct_mask(&self) -> u32 {
         if self.get("profile", "interaction", "windows") != "windows"
+            || self.windows_chinese_punct()
             || !self.flag("punctuation", "windows_custom_punct", false)
         {
             return 0;
@@ -156,12 +161,17 @@ impl Document {
         if mask <= HALF_PUNCT_ALL_MASK { mask } else { 0 }
     }
     fn mcbopomofo_punctuation(&self) -> bool {
-        self.get("punctuation", "style", "apple") == "mcbopomofo"
+        if self.windows_chinese_punct() {
+            self.get("punctuation", "windows_style", "windows") == "mcbopomofo"
+        } else {
+            self.get("punctuation", "style", "apple") == "mcbopomofo"
+        }
     }
     /// Core option bits (the core's WINDOWS_INPUT_OPTIONS), with the shell's bits 26 (McBopomofo punctuation) and
     /// 27 (vertical window), which the engine turns into upstream's own settings.
     pub fn input_options(&self) -> u32 {
         let mut flags = self.flag("input", "standalone_tones", false) as u32;
+        flags |= (self.windows_chinese_punct() as u32) << 1;
         flags |= (!self.flag("input", "space_inputs_zhuyin", true) as u32) << 20;
         let windows = self.get("profile", "interaction", "windows") != "shanjie";
         flags |= (self.flag("candidates", "enter_to_cursor", windows) as u32) << 21;

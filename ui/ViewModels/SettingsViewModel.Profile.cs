@@ -71,6 +71,7 @@ public partial class SettingsViewModel
             RootLookupCode = profile.Flag("input", "root_lookup_quick", false) ? 1 : 0;
             PunctuationKeepsReading = profile.Flag("input", "punctuation_keeps_reading", false);
             PunctuationLayout = profile.Read("punctuation", "style", "apple") == "mcbopomofo" ? 1 : 0;
+            WindowsPunctuationLayout = profile.Read("punctuation", "windows_style", "windows") switch { "apple" => 1, "mcbopomofo" => 2, _ => 0 };
             HalfPunct = profile.Flag("punctuation", "half_punct", false);
             WindowsCustomPunct = profile.Flag("punctuation", "windows_custom_punct", false);
             var windowsMask = profile.Number("punctuation", "windows_full_punct_mask", 0);
@@ -169,6 +170,7 @@ public partial class SettingsViewModel
             ("appearance","theme",Theme), ("appearance","font_size",(int)FontSize), ("appearance","font_family",FontFamilyName), ("appearance","mode_indicator",ModeIndicator), ("appearance","glass_tint",(int)GlassTint)
         }) profile.Set(section, key, value);
         profile.Set("punctuation", "style", PunctuationLayout == 1 ? "mcbopomofo" : "apple");
+        profile.Set("punctuation", "windows_style", WindowsPunctuationLayout switch { 1 => "apple", 2 => "mcbopomofo", _ => "windows" });
         profile.Set("punctuation", "half_punct", HalfPunct);
         profile.Set("punctuation", "windows_custom_punct", WindowsCustomPunct);
         profile.Set("punctuation", "windows_full_punct_mask", WindowsFullPunctMask);
