@@ -97,6 +97,8 @@ pub fn is_punctuation(k: ShanjieKey) -> bool {
 pub struct IdleKeys {
     /// Key scheme 1, the Windows interaction.
     pub scheme1: bool,
+    /// Key scheme 1 using Apple/McBopomofo Chinese punctuation instead of stock ASCII symbols.
+    pub windows_chinese_punct: bool,
     /// `[punctuation] symbols_in_composition`.
     pub idle_symbols: bool,
     /// Raw-key mixing or upstream English: Shift with a letter starts a composition.
@@ -107,30 +109,38 @@ pub struct IdleKeys {
 }
 impl IdleKeys {
     pub fn from_profile(p: &Document) -> Self {
+        let scheme1 = p.get("profile", "interaction", "windows") == "windows";
+        let windows_chinese_punct = p.windows_chinese_punct();
         Self {
-            scheme1: p.get("profile", "interaction", "windows") == "windows",
+            scheme1,
+            windows_chinese_punct,
             idle_symbols: p.flag("punctuation", "symbols_in_composition", false),
             letters: p.raw_key_mixing() || p.upstream_english(),
             half_mask: p.half_punct_mask(),
             windows_full_punct_mask: p.windows_full_punct_mask(),
-            mcbopomofo: p.get("punctuation", "style", "apple") == "mcbopomofo",
+            mcbopomofo: if windows_chinese_punct {
+                p.get("punctuation", "windows_style", "windows") == "mcbopomofo"
+            } else {
+                p.get("punctuation", "style", "apple") == "mcbopomofo"
+            },
         }
     }
     /// Whether the core gives this key back to the app when nothing is composed. The TIP must not claim such a key in
     /// `OnTestKeyDown`: an IMM32 host such as Premiere drops a claimed key that `OnKeyDown` then hands back (#226).
     pub fn passes(&self, k: ShanjieKey) -> bool {
         let Some(ch) = (k.kind == 1).then(|| char::from_u32(k.ch)).flatten() else { return false };
+        let ms_punct = self.scheme1 && !self.windows_chinese_punct;
         // With idle composition disabled, the TIP must still deliver a configured full-width mark.
-        if k.modifiers <= 1 && self.windows_full_punct_mask != 0
+        if ms_punct && k.modifiers <= 1 && self.windows_full_punct_mask != 0
             && self.windows_full_punct_mask & crate::profile::half_punct_bit(ch, k.modifiers == 1) != 0
         {
             return false;
         }
         match k.modifiers {
-            0 => self.scheme1 && !self.idle_symbols && "=[]\\'".contains(ch),
+            0 => ms_punct && !self.idle_symbols && "=[]\\'".contains(ch),
             1 if ch.is_ascii_lowercase() => !self.letters,
-            1 if self.scheme1 => !self.idle_symbols,
-            // Scheme 0 types the other Shift symbols as Chinese punctuation, or half-width when their bit is set.
+            1 if ms_punct => !self.idle_symbols,
+            // Scheme 0 (or scheme 1 with Apple/McBopomofo punctuation) types the other Shift symbols as Chinese punctuation.
             1 => "2345678-".contains(ch)
                 && !(self.mcbopomofo && ch != '-')
                 && self.half_mask >> (if ch == '-' { 11 } else { ch as u32 - '0' as u32 }) & 1 == 0,

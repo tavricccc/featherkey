@@ -29,6 +29,7 @@ fn keys_the_tip_leaves_to_the_app_are_the_ones_the_core_passes() {
                         e.set_upstream_english(english, false, true, true).unwrap();
                         let idle = IdleKeys {
                             scheme1,
+                            windows_chinese_punct: false,
                             idle_symbols,
                             letters: mixed || english,
                             half_mask,
@@ -183,6 +184,56 @@ fn windows_symbol_width_uses_only_the_enabled_keys() {
             }));
             assert_eq!(engine.key(Key::ch('1', MOD_SHIFT)).unwrap().commit, "！");
             assert!(!engine.key(Key::ch('9', MOD_SHIFT)).unwrap().handled);
+        }
+    }
+}
+
+#[test]
+fn windows_chinese_punctuation_style_matches_apple_and_mcbopomofo() {
+    use shanjie_core::ffi::ShanjieKey;
+    use shanjie_shell::{input::IdleKeys, profile::Document};
+    let lexicon = Arc::new(Lexicon::parse("ㄋㄧˇ 你 -1\n").unwrap());
+    for (style, backslash, shift_quote) in [("apple", "、", "“"), ("mcbopomofo", "＼", "；")] {
+        let profile = Document::parse(&format!(
+            "[profile]\ninteraction=windows\n[punctuation]\nwindows_style={style}\n"
+        ))
+        .unwrap();
+        assert!(profile.windows_chinese_punct());
+        assert_eq!(profile.windows_full_punct_mask(), 0);
+        let options = profile.input_options();
+        let mut engine = Engine::with_lexicon(Arc::clone(&lexicon), Layout::Standard);
+        engine.set_key_scheme(1).unwrap();
+        engine
+            .set_punct_layout((options & (1 << 26) != 0) as u32)
+            .unwrap();
+        engine.set_windows_input_options(options & !(1 << 26 | 1 << 27));
+        let idle = IdleKeys::from_profile(&profile);
+        for (ch, mods, expected) in [
+            ('[', 0, "「"),
+            (']', 0, "」"),
+            ('[', MOD_SHIFT, "『"),
+            (']', MOD_SHIFT, "』"),
+            (',', MOD_SHIFT, "，"),
+            ('.', MOD_SHIFT, "。"),
+            ('\\', 0, backslash),
+            ('\'', MOD_SHIFT, shift_quote),
+        ] {
+            engine.reset(ResetMode::Discard);
+            let out = engine.key(Key::ch(ch, mods)).unwrap();
+            let key = ShanjieKey {
+                kind: 1,
+                ch: ch as u32,
+                modifiers: mods,
+            };
+            assert!(
+                !idle.passes(key),
+                "{style} {ch:?}/{mods} must not pass through"
+            );
+            assert!(
+                out.handled && out.preedit == expected,
+                "{style} {ch:?}/{mods} -> {:?}",
+                out.preedit
+            );
         }
     }
 }
