@@ -157,11 +157,9 @@ impl Engine {
             e.operation(|h, o| shanjie_engine_set_rerank(h, config.rerank as u32, o))?;
             e.operation(|h, o| shanjie_engine_set_rerank_level(h, config.rerank_level, o))?;
             e.operation(|h, o| shanjie_engine_set_profile(h, config.ranking, o))?;
-            // The Windows interaction is upstream's Microsoft key scheme with the 3-column vertical expand.
+            // Both key schemes expand a vertical list into 3 columns on Windows.
             e.operation(|h, o| shanjie_engine_set_key_scheme(h, config.key_scheme, o))?;
-            e.operation(|h, o| {
-                shanjie_engine_set_vertical_expand(h, (config.key_scheme == 1) as i32, o)
-            })?;
+            e.operation(|h, o| shanjie_engine_set_vertical_expand(h, 1, o))?;
             e.apply_english_writings(&folder, &config.english_writings);
             if config.learning {
                 let owner = folder.to_str()?.to_uppercase().replace('\\', "_");
