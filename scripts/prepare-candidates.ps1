@@ -78,6 +78,57 @@ Replace-Contract $idleWindowsSymbol $idleWindowsSymbolCommit
 Replace-Contract '    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {' "    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {`n        self.open_candidates_upstream(rows, anchor_start, max_l_cap);`n        self.decorate_windows_candidates();`n    }`n`n    fn open_candidates_upstream(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {"
 # The Windows key scheme highlights the character at the caret in the candidate row, so the active word follows it.
 Replace-Contract '                let target = if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };' '                let target = if self.key_scheme == 1 && self.cursor < self.syls.len() { self.cursor } else if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };'
+# Key scheme 0 vertical lists with vertical_expand enabled page by whole pages and expand into 3 columns on Left/Right.
+$oldVerticalPage = @'
+            } else {
+                let last_first = total.saturating_sub(PAGE_SIZE);
+                if delta == 1 && c.first < last_first {
+                    c.first = (c.first + PAGE_SIZE).min(last_first);
+                    c.sel = c.sel.max(c.first);
+                } else if delta == -1 && c.first > 0 {
+                    c.first = c.first.saturating_sub(PAGE_SIZE);
+                    c.sel = c.first;
+                }
+            }
+'@
+$newVerticalPage = @'
+            } else if c.win_expand {
+                if delta == 1 {
+                    if c.first + PAGE_SIZE < total {
+                        c.first += PAGE_SIZE;
+                        c.sel = c.first;
+                    }
+                } else if c.first >= PAGE_SIZE {
+                    c.first -= PAGE_SIZE;
+                    c.sel = c.first;
+                }
+            } else {
+                let last_first = total.saturating_sub(PAGE_SIZE);
+                if delta == 1 && c.first < last_first {
+                    c.first = (c.first + PAGE_SIZE).min(last_first);
+                    c.sel = c.sel.max(c.first);
+                } else if delta == -1 && c.first > 0 {
+                    c.first = c.first.saturating_sub(PAGE_SIZE);
+                    c.sel = c.first;
+                }
+            }
+'@
+Replace-Contract $oldVerticalPage $newVerticalPage
+$oldScheme0Vertical = @'
+        if self.cands.as_ref().is_some_and(|c| c.ms && c.vertical) {
+            return self.candidate_key_ms(k);
+        }
+'@
+$newScheme0Vertical = @'
+        if self.cands.as_ref().is_some_and(|c| c.ms && c.vertical) {
+            return self.candidate_key_ms(k);
+        }
+        if self.cands.as_ref().is_some_and(|c| !c.ms && c.vertical && c.win_expand) {
+            return self.candidate_key_vertical_expand(k);
+        }
+'@
+Replace-Contract $oldScheme0Vertical $newScheme0Vertical
 $content += "`n" + (Get-Content "$root/platform/input_windows.rs" -Raw)
+$content += "`n" + (Get-Content "$root/platform/vertical_expand_windows.rs" -Raw)
 Set-Content $engine $content -Encoding utf8NoBOM
 Add-Content (Join-Path $CorePath 'src/ffi.rs') ("`n" + (Get-Content "$root/platform/input_windows_ffi.rs" -Raw))
