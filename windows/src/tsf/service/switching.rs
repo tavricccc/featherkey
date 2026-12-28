@@ -4,9 +4,9 @@ impl Data {
     pub fn settings(&self) {
         self.launch_ui(None);
     }
-    /// Opens only the settings App's update window (it forwards to a running instance).
+    /// Opens the bottom-right update card to check for updates right away.
     pub(in crate::tsf) fn check_update(&self) {
-        self.launch_ui(Some("--update"));
+        self.launch_ui(Some("--check-update --manual"));
     }
     fn launch_ui(&self, argument: Option<&str>) {
         // Resolve the current registration: old hosts may still hold a retired DLL.

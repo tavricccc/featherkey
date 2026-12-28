@@ -55,6 +55,14 @@ public sealed partial class UpdateCard : UserControl
         Host.Closed += (_, _) => Cleanup();
     }
 
+    /// <summary>工作列右鍵「檢查更新…」：立刻在右下角開啟卡片顯示檢查進度，有新版就原地變形通知，已是最新片刻後自動關閉。</summary>
+    internal static UpdateCard ForManualCheck()
+    {
+        var card = new UpdateCard("檢查更新");
+        card.ShowChecking();
+        return card;
+    }
+
     /// <summary>設定頁或更新視窗按下「下載並更新」後，由這張右下角卡片接手下載進度。</summary>
     internal static UpdateCard ForService(UpdateService service, Action handedOff)
     {
@@ -133,6 +141,78 @@ public sealed partial class UpdateCard : UserControl
         VersionText.Text = $"{r.Label} {r.Version}";
         DetailText.Text = $"{Size(r.SizeBytes)} · {r.PublishedAt.LocalDateTime:M 月 d 日}發布";
         SwitchPane(NoticePane);
+    }
+
+    void ShowChecking()
+    {
+        busy = false;
+        timer.Stop();
+        TitleText.Text = "正在檢查更新";
+        InlineMetaText.Visibility = Visibility.Collapsed;
+        CloseButton.Visibility = Visibility.Visible;
+        Progress.IsIndeterminate = true;
+        Progress.Value = 0;
+        ProgressSubText.Text = "";
+        ProgressPctText.Text = "";
+        SwitchPane(ProgressPane);
+    }
+
+    internal async Task RunManualCheckAsync()
+    {
+        if (closed) return;
+        ShowChecking();
+        downloadCts?.Cancel();
+        var cancel = new CancellationTokenSource();
+        downloadCts = cancel;
+        if (service is null)
+        {
+            service = new UpdateService(UpdateService.RunningVersion(), UpdateService.DataFolder());
+            ownsService = true;
+            service.Changed += OnServiceChanged;
+        }
+        onRetry = () => _ = RunManualCheckAsync();
+        try
+        {
+            await service.CheckAsync(cancel.Token);
+            if (closed || cancel.Token.IsCancellationRequested) return;
+            if (service.State == UpdateState.Available && service.Latest is { } latest)
+            {
+                release = latest;
+                ShowNotice(latest);
+            }
+            else if (service.State == UpdateState.UpToDate)
+            {
+                ShowUpToDate(service.CurrentVersion);
+            }
+            else
+            {
+                ShowFailed(service.Error ?? "稍後再試。", () => _ = RunManualCheckAsync());
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(downloadCts, cancel)) downloadCts = null;
+            cancel.Dispose();
+        }
+    }
+
+    void ShowUpToDate(string currentVersion)
+    {
+        busy = false;
+        timer.Stop();
+        TitleText.Text = "已是最新版本";
+        InlineMetaText.Visibility = Visibility.Collapsed;
+        CloseButton.Visibility = Visibility.Visible;
+        FeaturesPanel.Children.Clear();
+        FeaturesScroll.Visibility = Visibility.Collapsed;
+        InUseText.Text = currentVersion;
+        InUseText.Visibility = Visibility.Visible;
+        ToolTipService.SetToolTip(InUseText, null);
+        upgradeNotes = "";
+        NotesButton.Visibility = Visibility.Collapsed;
+        SwitchPane(DonePane);
+        timer.Interval = TimeSpan.FromSeconds(10);
+        timer.Start();
     }
 
     void ShowApplying(string title, string sub, bool indeterminate, double value)

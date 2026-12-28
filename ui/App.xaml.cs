@@ -156,6 +156,16 @@ public partial class App : Application
             }
             catch (Exception error) { StartupDiagnostics.Report(error, uninstall ? "uninstall" : "setup", uninstall ? "解除安裝輕羽注音未能開始" : "安裝輕羽注音未能開始"); Exit(); }
         }
+        else if (arguments.Length == 3 && arguments[1] == "--check-update" && arguments[2] == "--manual")
+        {
+            try {
+                if (Setup.UpdateService.UpdateUnderway()) { Exit(); return; }
+                var card = UpdateCard.ForManualCheck(); window = card;
+                card.Host.Show();
+                await card.RunManualCheckAsync();
+            }
+            catch (Exception) { Exit(); }
+        }
         else if (arguments.Length is 2 or 3 && arguments[1] == "--check-update")
         {
             // Runs unattended: anything going wrong just waits for the next scheduled check.
