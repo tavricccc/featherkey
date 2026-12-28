@@ -82,7 +82,7 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `input.punctuation_keeps_reading` | 標點保留未完成的注音 | 0／0 |
 | `input.space_inputs_zhuyin` | 空白鍵把無法轉換的按鍵當注音符號；關閉時照原樣輸出，並固定提供注音讀音項 | 1／1 |
 | `input.standalone_tones` | 沒有組字時，聲調鍵輸入聲調符號 | 0／1 |
-| `punctuation.style` | 標點排列：apple／mcbopomofo（只在上游範本作用） | apple／apple |
+| `punctuation.style`／`punctuation.windows_style` | 標點排列：上游範本用 `style`（apple／mcbopomofo）；微軟注音按鍵習慣用 `windows_style`（windows／apple／mcbopomofo，預設 windows），改選 Apple 或麥注音時可搭配部分符號半形 | apple、windows／apple、windows |
 | `punctuation.half_punct`／`half_punct_mask` | 部分符號使用半形與 27 鍵遮罩（只在上游範本作用） | 0、上游 14 鍵／相同 |
 | `punctuation.windows_custom_punct`／`windows_full_punct_mask` | 微軟注音在中文半形模式的逐鍵寬度。位元為 1 時該鍵輸出全形 | 關閉、遮罩 0／只在微軟注音按鍵習慣作用 |
 | `punctuation.symbols_in_composition` | 沒有組字時，主鍵盤的半形符號及數字鍵盤的 `/ * - + .` 留在組字區，可按 ↓ 選替代符號（只在 Windows 範本作用）。關閉後，半形模式把這些鍵交給 App，全形模式直接送出全形符號 | 1／0 |
@@ -132,6 +132,7 @@ Windows 另提供 Email 補全。中文原鍵混打（`input.email_mixed`）與�
 | 網址與英文寫法 | 混打辨識為英文的 http、https、ftp、ftps、ws、wss、file 保留輸入大小寫，自訂寫法仍優先。接著輸入的冒號與 `://` 後連續的網址字元使用半形 | 套用英文正式寫法與標點設定 |
 | 多字英文專名 | 連著打的產品名補上空格，例如 `claudecode` 寫成 `Claude Code`。名單在 `platform/smart_input/multiword-names.txt`，上游的正式寫法表查不到才用，不自動拆字。大小寫條件與開關沿用英文正式拼寫。英數狀態不改寫 | 正式寫法表只收單字 |
 | 自訂英文寫法 | 個人詞庫頁可填英文寫法，只收字母與空格。順序是自訂、上游正式寫法表、內建多字專名。全小寫的自訂寫法可取消內建改寫 | 沒有這項功能 |
+| 微軟注音標點排列（`punctuation.windows_style`） | 微軟注音按鍵習慣可在「標點符號 → 標點排列」改選 Apple 或麥注音標點（如 `[ ]` 輸入「」、Shift＋,／. 輸入，／。），並沿用部分符號半形 | 方案 1 固定微軟原廠半形符號 |
 
 ## 預測、學習與生命週期
 
