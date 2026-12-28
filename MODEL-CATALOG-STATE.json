@@ -4,6 +4,36 @@
   "pending": [
     {
       "filename": "tinylm.sjtl",
+      "reason": "Unknown magic or format version",
+      "release": "sj-sr-11-31m",
+      "state": "unsupported"
+    },
+    {
+      "filename": "bigram.sjlm",
+      "reason": "Unknown magic or format version",
+      "release": "sj-lm-8-18m",
+      "state": "unsupported"
+    },
+    {
+      "filename": "classes.sjc",
+      "reason": "No complete paired dependency set found",
+      "release": "sj-wc-7-512c",
+      "state": "unsupported"
+    },
+    {
+      "filename": "kn.sjkn",
+      "reason": "No complete paired dependency set found",
+      "release": "sj-kn-3-650k",
+      "state": "unsupported"
+    },
+    {
+      "filename": "trigram.sjt3",
+      "reason": "No complete paired dependency set found",
+      "release": "sj-cx-4-11m",
+      "state": "unsupported"
+    },
+    {
+      "filename": "tinylm.sjtl",
       "reason": "No complete paired dependency set found",
       "release": "tinylm-v3",
       "state": "unsupported"
@@ -66,13 +96,13 @@
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-26T07:36:26.134270+00:00",
+      "checked_at": "2026-12-28T08:32:52.779457+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "bb16982e2e63f70f626524a8a389493cdbacef6aceecb42124e15bff69d2a4dc",
+      "plan_sha256": "88844c2dff3f8646ec53919a14600f8e6e0ca763292e00f0cb8f2df2f86d1902",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "3511d198b1ca000ff535d7c78a4a5379b9ecde8f",
+      "source_commit": "3416a249ec1e4aadc797bf67bdd578b1dcc3bf61",
       "state": "invalid",
       "target": "windows-x86"
     },
@@ -80,13 +110,13 @@
       "asset_hashes": [
         "8847b73a7b9cf127b4882328191c3c5250fe9a55912926d5050e351ab644d240"
       ],
-      "checked_at": "2026-12-26T07:35:14.695265+00:00",
+      "checked_at": "2026-12-28T08:37:32.938105+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-00bb02ec581b2fce59fb1fbb0a00dc49e5d5d0bf8e2f3be5b164ed044d4ecc0c",
-      "plan_sha256": "bb16982e2e63f70f626524a8a389493cdbacef6aceecb42124e15bff69d2a4dc",
+      "plan_sha256": "88844c2dff3f8646ec53919a14600f8e6e0ca763292e00f0cb8f2df2f86d1902",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "3511d198b1ca000ff535d7c78a4a5379b9ecde8f",
+      "source_commit": "3416a249ec1e4aadc797bf67bdd578b1dcc3bf61",
       "state": "invalid",
       "target": "windows-x64"
     },
@@ -94,13 +124,13 @@
       "asset_hashes": [
         "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
       ],
-      "checked_at": "2026-12-26T07:36:28.422418+00:00",
+      "checked_at": "2026-12-28T08:32:54.943732+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "bb16982e2e63f70f626524a8a389493cdbacef6aceecb42124e15bff69d2a4dc",
+      "plan_sha256": "88844c2dff3f8646ec53919a14600f8e6e0ca763292e00f0cb8f2df2f86d1902",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "3511d198b1ca000ff535d7c78a4a5379b9ecde8f",
+      "source_commit": "3416a249ec1e4aadc797bf67bdd578b1dcc3bf61",
       "state": "invalid",
       "target": "windows-x86"
     },
@@ -108,19 +138,49 @@
       "asset_hashes": [
         "9879fd8b264b1c1f4c083ccedf84dc5625cd8d2595bd2d13150eed5a0520a923"
       ],
-      "checked_at": "2026-12-26T07:35:15.795614+00:00",
+      "checked_at": "2026-12-28T08:37:34.526424+00:00",
       "dataset_sha256": "4046be89090839045cd31061ea7880f3ac02b6e02c23b7d87d5b17777cfdf523",
       "id": "bundle-92042f7976b1a057b73fd92466efbdd8dda1def02cda617362ec9ba4a408d25e",
-      "plan_sha256": "bb16982e2e63f70f626524a8a389493cdbacef6aceecb42124e15bff69d2a4dc",
+      "plan_sha256": "88844c2dff3f8646ec53919a14600f8e6e0ca763292e00f0cb8f2df2f86d1902",
       "profile_id": "windows-bundle-v1",
       "reason": "Native checker exited 1: Native model probe failed\n",
-      "source_commit": "3511d198b1ca000ff535d7c78a4a5379b9ecde8f",
+      "source_commit": "3416a249ec1e4aadc797bf67bdd578b1dcc3bf61",
       "state": "invalid",
       "target": "windows-x64"
     }
   ],
-  "source_snapshot": "abc214f38b52a74e4a7b5ca02539a290cea37234dba4a922816056a8accdd2a8",
+  "source_snapshot": "02687c7907184ea4f5add98e0bb8819e170659398fb82c4bf7448b1b7342dbf2",
   "sources": [
+    {
+      "asset_id": 949468935,
+      "digest": "sha256:94f421fc602c836d9d24a44eeebde73b36bc4651d0063288734634f23418647f",
+      "filename": "classes.sjc",
+      "release": "sj-wc-7-512c",
+      "release_id": 499024052,
+      "repository": "Nanako0129/shanjie",
+      "size": 8626526,
+      "via": "upstream"
+    },
+    {
+      "asset_id": 949470081,
+      "digest": "sha256:35256dc82134403ed77d51421cc3872ab0664a44175d93ab7473e68c8391c49b",
+      "filename": "kn.sjkn",
+      "release": "sj-kn-3-650k",
+      "release_id": 499024242,
+      "repository": "Nanako0129/shanjie",
+      "size": 2601932,
+      "via": "upstream"
+    },
+    {
+      "asset_id": 949470585,
+      "digest": "sha256:f4407990cd682597df2f943463134900c1d057d757a92b75b7a50bd64e2a0146",
+      "filename": "trigram.sjt3",
+      "release": "sj-cx-4-11m",
+      "release_id": 499024328,
+      "repository": "Nanako0129/shanjie",
+      "size": 71963778,
+      "via": "upstream"
+    },
     {
       "asset_id": 858203472,
       "digest": "sha256:d7f992acad76adcc828043d8e5c7423503cc10954147e2c9b6fe014362137fd7",
