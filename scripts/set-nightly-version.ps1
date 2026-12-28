@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 # Nightly builds only: stamps X.Y.Z-Nightly.N-<sha6> into the four version files and commits it
 # in the throwaway Actions checkout, so release identity checks see one consistent, clean version.
 # X.Y.Z is the next release (the beta's own version, or the minor after the stable one); N resets
@@ -35,9 +35,21 @@ $buildNumber = $sinceBase + 1
 $minor, $patch = if ($channel.prerelease) { [int]$match.Groups[2].Value, [int]$match.Groups[3].Value } else { ([int]$match.Groups[2].Value + 1), 0 }
 $version = "$($match.Groups[1].Value).$minor.$patch-Nightly.$buildNumber-$shortSha"
 
-$sections = @(& "$PSScriptRoot/nightly-notes.ps1" -BaseCommit $baseCommit -Series ($version.Split('-')[0]))
+$series = $version.Split('-')[0]
+$sections = @(& "$PSScriptRoot/nightly-notes.ps1" -BaseCommit $baseCommit -Series $series)
 if (!$sections.Count -or !$sections[0].StartsWith("## $version`n")) { throw 'Missing nightly changes.' }
-$sections[0] | Set-Content "$root/nightly-notes.md" -Encoding utf8NoBOM
+# Include every unpublished nightly since the last published nightly tag of this series, so cancelled runs are not lost.
+$prevBuild = (& git -C $root tag -l "v$series-Nightly.*" |
+    ForEach-Object { if ($_ -match '-Nightly\.(\d+)-') { [int]$Matches[1] } } |
+    Where-Object { $_ -lt $buildNumber } |
+    Measure-Object -Maximum).Maximum
+$releaseNotes = if ($null -ne $prevBuild) {
+    @($sections | Where-Object { $_ -match '^## [^-]+-Nightly\.(\d+)-' -and [int]$Matches[1] -gt $prevBuild })
+} else {
+    $sections
+}
+if (!$releaseNotes.Count) { $releaseNotes = @($sections[0]) }
+($releaseNotes -join "`n`n") | Set-Content "$root/nightly-notes.md" -Encoding utf8NoBOM
 $history = Get-Content "$root/Changelog.md" -Raw
 $boundary = $history.IndexOf("## $($channel.version)（")
 if ($boundary -lt 0) { throw 'Missing stable changelog boundary.' }

@@ -3,9 +3,7 @@ using System.Text.Json;
 namespace Shanjie_UI.Models;
 public sealed record ModelAsset(string Role,string Repository,string Release,string Filename,string FormatMagic,long Size,string Sha256,List<string> RequiresAssets);
 public sealed record ModelCompatibility(string Target,string ProfileId,string SourceCommit,string State,string CheckedAt,string Report,string? Reason=null);
-// The SjModelAdvisory template reads Title and Body through {Binding}; the generated provider keeps that working without reflection.
-[WinRT.GeneratedBindableCustomProperty]
-public sealed partial record ModelAdvisory(string Code,string Title,string Body,List<JsonElement> Measurements);
+public sealed record ModelAdvisory(string Code,string Title,string Body,List<JsonElement> Measurements);
 public sealed record ModelEntry(string Id,string Name,List<string> RequiredCapabilities,List<ModelAsset> Assets,List<ModelCompatibility> Compatibility,string AdvisoryRevision,List<ModelAdvisory> Advisories);
 internal sealed record ModelList(int Format,string Revision,string GeneratedAt,bool ExampleOnly,List<ModelEntry> Models);
 public static partial class ModelCatalog

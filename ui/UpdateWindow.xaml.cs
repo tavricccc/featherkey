@@ -3,18 +3,18 @@ using Shanjie_UI.Setup;
 namespace Shanjie_UI;
 
 /// <summary>
-/// 檢查更新的獨立視窗，沿用與安裝視窗相同的置中舞台：查詢結果、完整更新說明、下載進度與重試都在這裡。
-/// 檢查與下載由設定程式（<see cref="MainWindow"/>）執行，這裡只顯示狀態並把按鈕轉給它。
+/// 顯示檢查結果、更新說明與版本選擇。開始下載後由右下角卡片接手進度與重試。
 /// </summary>
 public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserControl
 {
     readonly UpdateService updates;
-    readonly Action check, install, cancel;
+    readonly Action install;
+    bool closed;
     string? shownNotes;
 
-    internal UpdateWindow(UpdateService updates, Action check, Action install, Action cancel)
+    internal UpdateWindow(UpdateService updates, Action install)
     {
-        this.updates = updates; this.check = check; this.install = install; this.cancel = cancel;
+        this.updates = updates; this.install = install;
         InitializeComponent();
         Root.RequestedTheme = UpdateCard.SavedTheme();
         Host = new Glass.GlassWindow(this, "輕羽注音更新", 460, 580, resizable: false);
@@ -22,7 +22,7 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
         // 更新程式啟動中不能關：關掉就看不到它是否開啟成功。
         Host.CanClose = () => updates.State != UpdateState.Installing;
         updates.Changed += Changed;
-        Host.Closed += (_, _) => updates.Changed -= Changed;
+        Host.Closed += (_, _) => { closed = true; updates.Changed -= Changed; };
         Render();
     }
 
@@ -36,6 +36,7 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
 
     void Render()
     {
+        if (closed) return;
         var u = updates; var latest = u.Latest;
         bool offer = latest is not null && u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Failed;
         bool notes = latest is not null && u.State is UpdateState.Available or UpdateState.Ready or UpdateState.Downloading or UpdateState.Installing or UpdateState.Failed;
@@ -91,7 +92,7 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
             _ => "完成",
         };
         PrimaryButton.Visibility = u.State is UpdateState.UpToDate or UpdateState.Available or UpdateState.Ready or UpdateState.Failed ? Visibility.Visible : Visibility.Collapsed;
-        SecondaryButton.Content = u.State is UpdateState.Downloading ? "取消下載" : offer ? "稍後" : "關閉";
+        SecondaryButton.Content = offer ? "稍後" : "關閉";
         SecondaryButton.Visibility = u.State is UpdateState.UpToDate or UpdateState.Installing ? Visibility.Collapsed : Visibility.Visible;
         CloseButton.IsEnabled = u.State != UpdateState.Installing;
     }
@@ -107,15 +108,14 @@ public sealed partial class UpdateWindow : Microsoft.UI.Xaml.Controls.UserContro
         switch (updates.State)
         {
             case UpdateState.Available or UpdateState.Ready: install(); break;
-            case UpdateState.Failed: if (updates.Latest is not null) install(); else check(); break;
+            case UpdateState.Failed: if (updates.Latest is not null) install(); else _ = updates.CheckAsync(CancellationToken.None); break;
             default: Host.Close(); break;
         }
     }
 
     void Secondary(object sender, RoutedEventArgs args)
     {
-        if (updates.State == UpdateState.Downloading) cancel();
-        else Host.Close();
+        if (Host.CanClose()) Host.Close();
     }
 
     void SwitchRelease(object sender, RoutedEventArgs args)

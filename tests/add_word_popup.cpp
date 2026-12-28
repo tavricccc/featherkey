@@ -5,7 +5,7 @@
 #include <fstream>
 #include <filesystem>
 void pump() { MSG m; while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } }
-std::wstring controlText(HWND hwnd) { int n=GetWindowTextLengthW(hwnd); std::wstring s(n+1,0); GetWindowTextW(hwnd,s.data(),n+1); s.resize(n); return s; }
+#include "support/word_popup.h"
 int wmain(int argc,wchar_t** argv) {
     require(argc==3,701);
     wchar_t headless[2]{}; require(GetEnvironmentVariableW(L"SHANJIE_HEADLESS",headless,2)==1&&headless[0]==L'1',702);
@@ -55,25 +55,26 @@ int wmain(int argc,wchar_t** argv) {
     // Only this process's popup: an installed Shanjie on the same desktop has popups of the same class.
     auto panel=[&]{HWND window=nullptr;while((window=FindWindowExW(nullptr,window,L"Shanjie.AddWord.Popup.v1",nullptr))){DWORD pid=0;GetWindowThreadProcessId(window,&pid);if(pid==GetCurrentProcessId())return window;}return HWND{};};
     auto wait=[&](auto predicate,int check){auto until=std::chrono::steady_clock::now()+std::chrono::seconds(12);while(!predicate()){
-        if(std::chrono::steady_clock::now()>=until){auto p=panel();std::printf("WAIT %d: popup %s\n",check,p&&IsWindowVisible(p)?"shown":"hidden");if(p)for(int id:{4,5}){std::printf("STATUS %d codepoints:",id);for(auto ch:controlText(GetDlgItem(p,id)))std::printf(" %04x",unsigned(ch));std::puts("");}std::fflush(stdout);}
+        if(std::chrono::steady_clock::now()>=until){auto p=panel();std::printf("WAIT %d: popup %s\n",check,p&&IsWindowVisible(p)?"shown":"hidden");std::fflush(stdout);}
         require(std::chrono::steady_clock::now()<until,check);pump();Sleep(10);}};
     HWND focus=GetFocus();doubleCtrl();wait([&]{auto p=panel();return p&&IsWindowVisible(p);},740);
     auto popup=panel();require(GetWindow(popup,GW_OWNER)==store->window&&GetFocus()==focus,741);
     require((GetWindowLongW(popup,GWL_EXSTYLE)&(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW))==(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW),742);
-    wait([&]{bool ready=controlText(GetDlgItem(popup,3)).find(L"ㄏ")!=std::wstring::npos;if(!IsWindowVisible(popup)){std::puts("POPUP hidden before suggestion");return true;}return ready;},743);
+    using namespace word_popup;
+    wait([&]{return text(popup,Reading).find(L"ㄏ")!=std::wstring::npos || !IsWindowVisible(popup);},743);
     require(IsWindowVisible(popup),755);
-    wait([&]{return controlText(GetDlgItem(popup,5)).find(L"內建詞庫：已有同詞同讀音")!=std::wstring::npos;},756);
-    require(controlText(GetDlgItem(popup,5)).find(L"目前模型：有此詞")!=std::wstring::npos,757);
-    wchar_t model[128]{};GetEnvironmentVariableW(L"SHANJIE_TEST_POPUP_MODEL",model,128);require(controlText(GetDlgItem(popup,5)).find(model)!=std::wstring::npos,763);
-    require(controlText(GetDlgItem(popup,10))==L"仍要加入",758);
+    wait([&]{return query(popup,Builtin)==Exact;},756);
+    require(query(popup,Model)==Present,757);
+    wchar_t model[128]{};
+    GetEnvironmentVariableW(L"SHANJIE_TEST_POPUP_MODEL",model,128);
+    require(text(popup,ModelId)==model,763);
+    require(text(popup,AddLabel)==L"仍要加入" && text(popup,Detail).find(L"內建詞庫已有此詞")!=std::wstring::npos,758);
     keyboard(VK_LCONTROL);down('A');keyboard(0);
     int sequence[]={'C','J','O','6','R','U','8',VK_SPACE};for(int vk:sequence)down(vk);
-    // The popup runs in the word helper, which takes the keys asynchronously: wait for the last one.
-    auto until=std::chrono::steady_clock::now()+std::chrono::seconds(5);
-    while(controlText(GetDlgItem(popup,3))!=L"ㄏㄨㄟˊ-ㄐㄧㄚ-"&&std::chrono::steady_clock::now()<until){pump();Sleep(10);}
-    { auto reading=controlText(GetDlgItem(popup,3)); if(reading!=L"ㄏㄨㄟˊ-ㄐㄧㄚ-"){std::printf("READING codepoints:");for(auto c:reading)std::printf(" %04x",unsigned(c));std::puts("");} require(reading==L"ㄏㄨㄟˊ-ㄐㄧㄚ-",744); }
-    // A quick Enter waits for the current reading's check and prompts on an existing word.
-    down(VK_RETURN);wait([&]{return controlText(GetDlgItem(popup,5)).find(L"內建詞庫：已有同詞同讀音")!=std::wstring::npos;},761);
+    wait([&]{return text(popup,Reading)==L"ㄏㄨㄟˊ-ㄐㄧㄚ-";},744);
+    // A quick Enter must wait for the edited reading and prompt on a duplicate.
+    down(VK_RETURN);
+    wait([&]{return query(popup,Builtin)==Exact && text(popup,AddLabel)==L"仍要加入";},761);
     require(IsWindowVisible(popup),762);down(VK_RETURN);wait([&]{return !IsWindowVisible(popup);},745);
     require(store->text==L"回家"&&store->selection.acpStart==0&&store->selection.acpEnd==2,746);
     wchar_t local[32768];
@@ -96,8 +97,8 @@ int wmain(int argc,wchar_t** argv) {
     },747);
     doubleCtrl();wait([&]{return panel()&&IsWindowVisible(panel());},748);down(VK_ESCAPE);wait([&]{return !IsWindowVisible(panel());},749);
     store->text=L"龘龘龘龘龘龘龘龘";store->selection.acpStart=0;store->selection.acpEnd=8;
-    doubleCtrl();wait([&]{return panel()&&IsWindowVisible(panel())&&controlText(GetDlgItem(panel(),5)).find(L"目前模型：無完整詞條")!=std::wstring::npos;},764);
-    require(controlText(GetDlgItem(panel(),5)).find(L"內建詞庫：未收錄此詞")!=std::wstring::npos,765);down(VK_ESCAPE);wait([&]{return !IsWindowVisible(panel());},766);
+    doubleCtrl();wait([&]{return panel()&&IsWindowVisible(panel())&&query(panel(),Model)==Absent;},764);
+    require(query(panel(),Builtin)==Absent,765);down(VK_ESCAPE);wait([&]{return !IsWindowVisible(panel());},766);
     store->text=L"回家";store->selection.acpStart=0;store->selection.acpEnd=2;
     doubleCtrl();wait([&]{return panel()&&IsWindowVisible(panel());},750);store->externalCaret(2);wait([&]{return !IsWindowVisible(panel());},751);
     // Read-only content goes to the word helper, which reads the selection through UI Automation on this desktop, so

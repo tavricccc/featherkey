@@ -159,7 +159,7 @@ public partial class App : Application
         else if (arguments.Length == 3 && arguments[1] == "--check-update" && arguments[2] == "--manual")
         {
             try {
-                if (UpdateCard.UpdateUnderway()) { Exit(); return; }
+                if (Setup.UpdateService.UpdateUnderway()) { Exit(); return; }
                 var card = UpdateCard.ForManualCheck(); window = card;
                 card.Host.Show();
                 await card.RunManualCheckAsync();

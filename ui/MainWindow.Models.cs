@@ -140,9 +140,9 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item,string.Join("，",new[]{row.Name,row.State,row.Summary}.Where(s=>s.Length>0)));
         return item;
     }
-    private static FrameworkElement ModelNotes(ModelEntry? entry)=>entry is null
+    private FrameworkElement ModelNotes(ModelEntry? entry)=>entry is null
         ?new TextBlock{Text=ModelCatalog.Notes(null),TextWrapping=TextWrapping.Wrap,MaxWidth=520}
-        :new ItemsControl{ItemsSource=entry.Advisories,ItemTemplate=(DataTemplate)Application.Current.Resources["SjModelAdvisory"],MaxWidth=520};
+        :new ItemsControl{ItemsSource=entry.Advisories,ItemTemplate=ModelAdvisoryList.ItemTemplate,MaxWidth=520};
     private async void OnlineModels(object sender,RoutedEventArgs args)=>await OnlineModels();
     internal async Task OnlineModels()
     {

@@ -1,5 +1,5 @@
 //! Removes an install from before the rename, which shares its folder with 善解輸入法 itself.
-use super::{delete_key, legacy_root, logon_task, purge_parked, safe_tree, Leftover};
+use super::{delete_key, legacy_root, purge_parked, safe_tree, scheduled_task, Leftover};
 use crate::{
     profile::Result,
     registry_snapshot::{capture, Location, Tree},
@@ -56,7 +56,7 @@ pub(super) fn retire(target: &Path, left: &mut Leftover) -> Result<Vec<PathBuf>>
         }
     }
     for task in LEGACY_TASKS {
-        logon_task::delete(task)?;
+        scheduled_task::delete(task)?;
     }
     retire_files(&legacy, left)
 }

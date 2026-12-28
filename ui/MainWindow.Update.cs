@@ -8,23 +8,34 @@ namespace Shanjie_UI;
 public sealed partial class MainWindow
 {
     private UpdateService? updates;
-    private CancellationTokenSource? updateWork;
+    private bool settingsClosed;
     private UpdateWindow? updateWindow;
     private UpdateCard? updateCard;
 
     private void StartUpdateCheck()
     {
         if (updates is not null) return;
-        updates = new UpdateService(UpdateService.RunningVersion(), UpdateService.DataFolder());
-        updates.Changed += (_, _) => DispatcherQueue.TryEnqueue(RenderUpdate);
-        Closed += (_, _) => { updateWork?.Cancel(); updates.Dispose(); };
+        var service = new UpdateService(UpdateService.RunningVersion(), UpdateService.DataFolder());
+        AttachUpdates(service);
+        _ = service.CheckAsync(CancellationToken.None);
+    }
+
+    internal void AttachUpdates(UpdateService service)
+    {
+        updates = service;
+        updates.Changed += UpdateChanged;
+        Closed += (_, _) =>
+        {
+            settingsClosed = true;
+            updates.Changed -= UpdateChanged;
+            ReleaseUpdatesIfUnused();
+        };
         UpdateChannelChoice.SelectedIndex = (int)updates.Channel;
         UpdateChannelChoice.RegisterPropertyChangedCallback(Controls.Segmented.SelectedIndexProperty, (_, _) => ChangeUpdateChannel());
         var notice = new UpdateNotice(UpdateService.DataFolder());
         AutoUpdateToggle.IsOn = notice.Enabled;
         AutoUpdateToggle.RegisterPropertyChangedCallback(Controls.SettingToggle.IsOnProperty, (_, _) => notice.Enabled = AutoUpdateToggle.IsOn);
         RenderUpdate();
-        RunUpdate(updates.CheckAsync);
     }
 
     /// <summary>
@@ -33,15 +44,16 @@ public sealed partial class MainWindow
     /// </summary>
     internal void ShowUpdate()
     {
+        if (settingsClosed || updateCard is not null) return;
         StartUpdateCheck();
         if (updates is not { } u) return;
         if (updateWindow is { } open) { open.Host.Activate(); return; }
-        if (u.State is UpdateState.Idle or UpdateState.UpToDate || u.State is UpdateState.Failed && u.Latest is null) RunUpdate(u.CheckAsync);
-        var window = new UpdateWindow(u, () => RunUpdate(u.CheckAsync), StartInstall, () => updateWork?.Cancel());
+        if (u.State is UpdateState.Idle or UpdateState.UpToDate || u.State is UpdateState.Failed && u.Latest is null) _ = u.CheckAsync(CancellationToken.None);
+        var window = new UpdateWindow(u, StartInstall);
         window.Closed += (_, _) =>
         {
             updateWindow = null;
-            if (!Host.Shown && updateCard is null) Close();
+            ReleaseUpdatesIfUnused();
         };
         updateWindow = window;
         window.Host.Show();
@@ -59,21 +71,23 @@ public sealed partial class MainWindow
         if (updates is not { } u) return;
         // 選項順序與 UpdateChannel 相同：正式版、開發版。
         var channel = (UpdateChannel)Math.Clamp(UpdateChannelChoice.SelectedIndex, 0, (int)UpdateChannel.Nightly);
-        if (channel != u.Channel && u.SetChannel(channel)) RunUpdate(u.CheckAsync);
+        if (channel != u.Channel && u.SetChannel(channel)) _ = u.CheckAsync(CancellationToken.None);
     }
 
-    private void RunUpdate(Func<CancellationToken, Task> work)
+    // 設定、更新視窗與下載卡片共用服務。最後一個畫面關閉才中止工作。
+    private void ReleaseUpdatesIfUnused()
     {
-        updateWork?.Cancel();
-        updateWork = new CancellationTokenSource();
-        _ = Guard(work(updateWork.Token));
-        // 失敗由服務放進 State／Error。
-        static async Task Guard(Task task) { try { await task; } catch (Exception) { } }
+        if (updateWindow is not null || updateCard is not null) return;
+        if (settingsClosed) updates?.Dispose();
+        else if (!Host.Shown) Close();
+        else RenderUpdate();
     }
+
+    private void UpdateChanged(object? sender, EventArgs args) => DispatcherQueue.TryEnqueue(RenderUpdate);
 
     private void RenderUpdate()
     {
-        if (updates is not { } u) return;
+        if (settingsClosed || updates is not { } u) return;
         var latest = u.Latest;
         string? status = u.State switch
         {
@@ -87,7 +101,8 @@ public sealed partial class MainWindow
         };
         AboutVersion.Text = status is null ? $"版本 {u.CurrentVersion}" : $"版本 {u.CurrentVersion} · {status}";
         UpdateButton.Style = ButtonStyle(u.State);
-        UpdateChannelChoice.IsEnabled = u.State is not (UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing);
+        UpdateButton.IsEnabled = updateCard is null;
+        UpdateChannelChoice.IsEnabled = updateCard is null && u.State is not (UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing);
     }
 
     /// <summary>有動作可做（下載、安裝）時用強調色；其餘狀態用主題的一般按鈕。不可設成 null，那會退回系統原生按鈕。</summary>
@@ -98,30 +113,25 @@ public sealed partial class MainWindow
 
     private void StartInstall()
     {
-        if (updates is not { } u || u.Latest is null) return;
-        if (u.State is not (UpdateState.Available or UpdateState.Ready or UpdateState.Failed)) return;
-        if (updateCard is null)
-        {
-            var card = UpdateCard.ForService(u, StartInstall, () => updateWork?.Cancel());
-            card.Host.Closed += (_, _) =>
-            {
-                updateCard = null;
-                if (!Host.Shown && updateWindow is null) Close();
-            };
-            updateCard = card;
-            card.Host.Show();
-        }
+        if (updateCard is not null || updates is not { } u || u.Latest is null) return;
+        if (u.State is not (UpdateState.Available or UpdateState.Failed)) return;
+        var card = CreateDownloadCard(u);
+        card.Host.Show();
         updateWindow?.Host.Close();
-        RunUpdate(token => DownloadAndInstall(u, token));
+        card.StartDownload();
     }
 
-    /// <summary>下載並開啟安裝程式；由右下角卡片接手進度，安裝卡片出現後關閉設定與舊卡片，失敗時留在卡片可重試。</summary>
-    private async Task DownloadAndInstall(UpdateService u, CancellationToken token)
+    internal UpdateCard CreateDownloadCard(UpdateService u)
     {
-        using var started = new EventWaitHandle(false, EventResetMode.ManualReset, UpdateService.UpdateStartedEvent);
-        started.Set();
-        if (await u.DownloadAndInstallAsync(token)) DispatcherQueue.TryEnqueue(() => { updateCard?.Host.Close(); updateWindow?.Host.Close(); Close(); });
-        else started.Reset();
+        var card = UpdateCard.ForService(u, Close);
+        card.Host.Closed += (_, _) =>
+        {
+            updateCard = null;
+            ReleaseUpdatesIfUnused();
+        };
+        updateCard = card;
+        RenderUpdate();
+        return card;
     }
 
     private void OpenLicenses(object sender, RoutedEventArgs args) =>

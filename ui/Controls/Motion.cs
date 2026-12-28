@@ -45,18 +45,14 @@ internal static class Motion
 
 /// <summary>
 /// A choreography of composition animations that share one length, so a stagger lives in the key frames. With Windows
-/// animations off every animation lasts 1 ms and lands on its end value. The harness can freeze it at any point:
-/// RenderTargetBitmap does not see running composition animations, so a frozen moment stops them and writes the
-/// values they would have at that point, by the same key frames and curves, as plain properties.
+/// animations off every animation lasts 1 ms and lands on its end value.
 /// </summary>
 internal sealed class Choreography
 {
     readonly Compositor c;
     readonly float total;
     readonly bool animated = Motion.Animated;
-    readonly List<Track> tracks = [];
     readonly CompositionScopedBatch batch;
-    sealed record Track(CompositionObject Target, string Property, double Delay, double Ms, (float, float, float, float) Curve, Func<float, object> At, UIElement? Element);
     internal Choreography(Compositor compositor, double totalMs)
     {
         c = compositor; total = (float)totalMs;
@@ -78,60 +74,36 @@ internal sealed class Choreography
         animation.Duration = TimeSpan.FromMilliseconds(total);
         return animation;
     }
-    void Start(CompositionObject target, string property, CompositionAnimation animation, Track track)
-    {
-        target.StartAnimation(property, animation);
-        tracks.Add(track);
-    }
-    internal Choreography Scalar(CompositionObject target, string property, float from, float to, double delay, double ms, (float, float, float, float) curve, UIElement? element = null)
+    internal Choreography Scalar(CompositionObject target, string property, float from, float to, double delay, double ms, (float, float, float, float) curve)
     {
         var ease = Motion.Ease(c, curve);
-        Start(target, property, Frames(c.CreateScalarKeyFrameAnimation(), delay, ms, (a, t, end) => { if (end) a.InsertKeyFrame(t, to, ease); else a.InsertKeyFrame(t, from); }),
-            new(target, property, delay, ms, curve, k => from + (to - from) * k, element));
+        target.StartAnimation(property, Frames(c.CreateScalarKeyFrameAnimation(), delay, ms, (a, t, end) => { if (end) a.InsertKeyFrame(t, to, ease); else a.InsertKeyFrame(t, from); }));
         return this;
     }
-    internal Choreography Vector2(CompositionObject target, string property, Vector2 from, Vector2 to, double delay, double ms, (float, float, float, float) curve)
+    internal Choreography Vector3(CompositionObject target, string property, Vector3 from, Vector3 to, double delay, double ms, (float, float, float, float) curve)
     {
         var ease = Motion.Ease(c, curve);
-        Start(target, property, Frames(c.CreateVector2KeyFrameAnimation(), delay, ms, (a, t, end) => { if (end) a.InsertKeyFrame(t, to, ease); else a.InsertKeyFrame(t, from); }),
-            new(target, property, delay, ms, curve, k => System.Numerics.Vector2.Lerp(from, to, k), null));
-        return this;
-    }
-    internal Choreography Vector3(CompositionObject target, string property, Vector3 from, Vector3 to, double delay, double ms, (float, float, float, float) curve, UIElement? element = null)
-    {
-        var ease = Motion.Ease(c, curve);
-        Start(target, property, Frames(c.CreateVector3KeyFrameAnimation(), delay, ms, (a, t, end) => { if (end) a.InsertKeyFrame(t, to, ease); else a.InsertKeyFrame(t, from); }),
-            new(target, property, delay, ms, curve, k => System.Numerics.Vector3.Lerp(from, to, k), element));
+        target.StartAnimation(property, Frames(c.CreateVector3KeyFrameAnimation(), delay, ms, (a, t, end) => { if (end) a.InsertKeyFrame(t, to, ease); else a.InsertKeyFrame(t, from); }));
         return this;
     }
     /// An element's own visual rising or drifting in: translation from an offset and opacity from 0.
     internal Choreography Enter(UIElement element, Vector3 offset, double delay, double ms)
     {
         var v = Of(element);
-        Vector3(v, "Translation", offset, System.Numerics.Vector3.Zero, delay, ms, Motion.Smooth, element);
-        return Scalar(v, "Opacity", 0, 1, delay, ms * 0.8, Motion.Smooth, element);
+        Vector3(v, "Translation", offset, System.Numerics.Vector3.Zero, delay, ms, Motion.Smooth);
+        return Scalar(v, "Opacity", 0, 1, delay, ms * 0.8, Motion.Smooth);
     }
     internal Choreography Leave(UIElement element, Vector3 offset, double delay, double ms)
     {
         var v = Of(element);
-        Vector3(v, "Translation", System.Numerics.Vector3.Zero, offset, delay, ms, Motion.Exit, element);
-        return Scalar(v, "Opacity", 1, 0, delay, ms, Motion.Exit, element);
+        Vector3(v, "Translation", System.Numerics.Vector3.Zero, offset, delay, ms, Motion.Exit);
+        return Scalar(v, "Opacity", 1, 0, delay, ms, Motion.Exit);
     }
     /// Runs once every animation has finished (immediately with animations off).
     internal void Then(Action done)
     {
         batch.Completed += (_, _) => done();
         batch.End();
-    }
-
-    /// The eased fraction of a CSS-style cubic Bézier at time x.
-    static float Bezier((float X1, float Y1, float X2, float Y2) p, float x)
-    {
-        if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
-        static float Curve(float a, float b, float t) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
-        float low = 0, high = 1, t = x;
-        for (int i = 0; i < 40; i++) { t = (low + high) / 2; if (Curve(p.X1, p.X2, t) < x) low = t; else high = t; }
-        return Curve(p.Y1, p.Y2, t);
     }
 }
 

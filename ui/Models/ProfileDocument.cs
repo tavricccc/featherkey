@@ -20,12 +20,6 @@ public sealed class ProfileDocument
         fields[key] = value is bool flag ? flag ? "1" : "0" : Convert.ToString(value, CultureInfo.InvariantCulture)!;
     }
     public void Remove(string section, string key) { if (sections.TryGetValue(section, out var fields)) fields.Remove(key); }
-    public void FillMissing(ProfileDocument defaults)
-    {
-        foreach (var section in defaults.sections)
-            foreach (var field in section.Value)
-                if (!sections.TryGetValue(section.Key, out var fields) || !fields.ContainsKey(field.Key)) Set(section.Key, field.Key, field.Value);
-    }
     public void PreserveFrom(ProfileDocument source, params (string Section, string Key)[] keys)
     {
         foreach (var (section, key) in keys)
