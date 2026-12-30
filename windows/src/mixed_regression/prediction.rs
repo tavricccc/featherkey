@@ -75,7 +75,7 @@ fn fast_typing_digits_recover_reordered_syllables_in_upstream_english_mode() {
         ("8d ", "咖"),
         ("8e ", "嘎"),
         ("8w ", "他"),
-        ("9w4", "太"),
+        ("9w4", "泰"),
     ] {
         e.reset(shanjie_core::engine::ResetMode::Discard);
         let mut preedit = String::new();

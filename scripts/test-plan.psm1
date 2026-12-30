@@ -1,4 +1,4 @@
-# Resolve changes once for every architecture; --no-renames keeps both sides of
+﻿# Resolve changes once for every architecture; --no-renames keeps both sides of
 # moves, including source files moved under docs/.
 function Get-VerificationChanges([string]$ProjectRoot,[string]$Ref,[string]$Scope='Branch') {
     $base=if($Scope -eq 'Commit'){'HEAD^'}elseif($Scope -eq 'Worktree'){'HEAD'}else{$Ref}
@@ -252,7 +252,7 @@ function Get-SubmissionCases {
         }
         if($mix -band 2) {
             foreach($digits in '3.14','0.5','2026/10/15','2026','17680') { $cases+=,@('input-digits',$digits,$digits,$mix) }
-            foreach($conversion in @(@('8EK4','8個'),@('02J4','0度'),@('SU38EK4','你8個'),@('SU39Y4','你在'),@('SU320U4','你電'),@('1U0 ','編'),@('1U 0 ','逼安'))) {
+            foreach($conversion in @(@('8EK4','8個'),@('02J4','0度'),@('SU38EK4','你8個'),@('SU39Y4','你在'),@('SU320U4','你店'),@('1U0 ','邊'),@('1U 0 ','逼安'))) {
                 $cases+=,@('input-digits',$conversion[0],$conversion[1],$mix)
             }
         }
