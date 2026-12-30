@@ -78,9 +78,7 @@ try {
         foreach ($pack in @('quotes','acgmeme')) {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
-        foreach ($pack in 'acg','quotes') {
-            [IO.File]::AppendAllText("$data/packs/$pack-add.tsv", [IO.File]::ReadAllText("$root/data/packs/$pack-add.tsv"))
-        }
+        [IO.File]::AppendAllText("$data/packs/quotes-add.tsv", [IO.File]::ReadAllText("$root/data/packs/quotes-add.tsv"))
         Copy-Item "$root/LICENSES/spongebob-quotes.md" $licenseDir -Force
         # Off until chosen, but always shipped as upstream's app bundles them, with boost and protect tables.
         foreach ($pack in @('medical','legal','astro')) {
