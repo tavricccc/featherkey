@@ -308,3 +308,108 @@ pub(in crate::tsf) unsafe fn physical(owner: HWND, caret: &mut RECT) -> Result<(
     }
     Ok(())
 }
+
+/// Minimal TSF document writes when updating an active composition. Avoiding redundant `SetText`
+/// keeps Chromium/WebView2/Electron and XAML hosts from resetting the caret or discarding layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CompositionPlan {
+    pub set_text: bool,
+    pub set_attrs: bool,
+    pub set_caret: bool,
+}
+impl CompositionPlan {
+    pub(super) fn compute(
+        had_composition: bool,
+        has_commit: bool,
+        prev: (&str, Option<u32>, Option<[u32; 2]>),
+        next: (&str, u32, Option<[u32; 2]>),
+    ) -> Self {
+        let set_text = !had_composition || has_commit || prev.0 != next.0;
+        let set_attrs = set_text || prev.2 != next.2;
+        let set_caret = set_text || prev.1 != Some(next.1);
+        Self {
+            set_text,
+            set_attrs,
+            set_caret,
+        }
+    }
+    pub(super) const fn attrs_only(self) -> bool {
+        self.set_attrs && !self.set_text && !self.set_caret
+    }
+}
+
+/// Notifies Chromium/Firefox/WebView2 hosts that display attributes changed without rewriting text.
+pub(super) unsafe fn announce_attributes(
+    composition: Option<&ITfComposition>,
+    cookie: u32,
+    range: &ITfRange,
+) {
+    let Some(composition) = composition else {
+        return;
+    };
+    if let Ok(end) = range.Clone() {
+        if end.Collapse(cookie, TF_ANCHOR_END).is_ok() {
+            let _ = composition.ShiftEnd(cookie, &end);
+        }
+    }
+}
+
+pub(super) unsafe fn caret_at(range: &ITfRange, cookie: u32, offset: u32) -> Result<ITfRange> {
+    let caret = range.Clone()?;
+    caret.Collapse(cookie, TF_ANCHOR_START)?;
+    let mut moved = 0;
+    caret.ShiftEnd(cookie, offset as i32, &mut moved, std::ptr::null())?;
+    caret.Collapse(cookie, TF_ANCHOR_END)?;
+    Ok(caret)
+}
+
+pub(super) unsafe fn set_caret(context: &ITfContext, cookie: u32, caret: &ITfRange) -> Result<()> {
+    let mut selections = [TF_SELECTION {
+        range: std::mem::ManuallyDrop::new(Some(caret.clone())),
+        style: TF_SELECTIONSTYLE {
+            ase: TF_AE_NONE,
+            fInterimChar: false.into(),
+        },
+    }];
+    let result = context.SetSelection(cookie, &selections);
+    drop(std::mem::ManuallyDrop::take(&mut selections[0].range));
+    result
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::CompositionPlan;
+
+    #[test]
+    fn composition_plan_skips_text_rewrite_when_only_caret_or_highlight_changes() {
+        let caret_move = CompositionPlan::compute(
+            true,
+            false,
+            ("你好世界", Some(4), None),
+            ("你好世界", 2, Some([2, 4])),
+        );
+        assert!(!caret_move.set_text && caret_move.set_caret && caret_move.set_attrs);
+        assert!(!caret_move.attrs_only());
+
+        let highlight_only = CompositionPlan::compute(
+            true,
+            false,
+            ("你好世界", Some(2), Some([2, 4])),
+            ("你好世界", 2, Some([2, 3])),
+        );
+        assert!(!highlight_only.set_text && !highlight_only.set_caret && highlight_only.set_attrs);
+        assert!(highlight_only.attrs_only());
+
+        let fresh = CompositionPlan::compute(
+            false,
+            false,
+            ("你好世界", Some(4), None),
+            ("你好世界", 4, None),
+        );
+        assert!(fresh.set_text && fresh.set_caret && fresh.set_attrs);
+
+        let text_edit =
+            CompositionPlan::compute(true, false, ("你好", Some(2), None), ("你好嗎", 3, None));
+        assert!(text_edit.set_text && text_edit.set_caret && text_edit.set_attrs);
+    }
+}

@@ -68,6 +68,7 @@ impl Data {
                 retired = Some(std::mem::replace(&mut s.engine, engine));
                 s.snapshot = Snapshot::default();
                 s.raw_reading.clear();
+                s.clear_written();
                 s.associated.clear();
                 s.association_caret = None;
                 if let Some(candidates) = &s.candidates {

@@ -21,6 +21,43 @@ pub(super) struct Retirement {
     pending: Cell<bool>,
     started: Cell<Instant>,
 }
+fn move_caret_past_range(context: &ITfContext, cookie: u32, range: &ITfRange) {
+    // SAFETY: Caller holds a write edit session on `context` with `cookie`.
+    unsafe {
+        let Ok(selected) = super::service::selection(context, cookie) else {
+            return;
+        };
+        let caret = super::service::range(selected);
+        if !caret.IsEmpty(cookie).is_ok_and(|empty| empty.as_bool()) {
+            return;
+        }
+        let after_start = caret
+            .CompareStart(cookie, range, TF_ANCHOR_START)
+            .unwrap_or(-1);
+        let before_end = caret
+            .CompareStart(cookie, range, TF_ANCHOR_END)
+            .unwrap_or(1);
+        if after_start < 0 || before_end >= 0 {
+            return;
+        }
+        let Ok(end) = range.Clone() else {
+            return;
+        };
+        if end.Collapse(cookie, TF_ANCHOR_END).is_err() {
+            return;
+        }
+        let mut selections = [TF_SELECTION {
+            range: std::mem::ManuallyDrop::new(Some(end)),
+            style: TF_SELECTIONSTYLE {
+                ase: TF_AE_NONE,
+                fInterimChar: false.into(),
+            },
+        }];
+        let _ = context.SetSelection(cookie, &selections);
+        drop(std::mem::ManuallyDrop::take(&mut selections[0].range));
+    }
+}
+
 fn finish_steps(
     written: &Cell<bool>,
     live: impl Fn() -> bool,
@@ -119,7 +156,10 @@ impl Data {
                 if !self.retirement_live(r, ticket) {
                     return Ok(());
                 }
-                let _ = r.context.GetProperty(&GUID_PROP_ATTRIBUTE).and_then(|p| p.Clear(cookie, &range));
+                let _ = r
+                    .context
+                    .GetProperty(&GUID_PROP_ATTRIBUTE)
+                    .and_then(|p| p.Clear(cookie, &range));
                 range
                     .SetText(cookie, 0, &r.text)
                     .inspect_err(|e| self.retirement_error("retirement.write", e))
@@ -133,6 +173,13 @@ impl Data {
                     r.text.len(),
                     None,
                 );
+                // Browsers (Chromium/WebView2/Electron) keep only text before the caret when a
+                // composition ends; move an interior caret to the end of the composed text first.
+                if !r.text.is_empty() {
+                    if let Ok(range) = r.composition.GetRange() {
+                        move_caret_past_range(&r.context, cookie, &range);
+                    }
+                }
                 r.composition
                     .EndComposition(cookie)
                     .inspect_err(|e| self.retirement_error("retirement.end", e))

@@ -88,6 +88,7 @@ impl Data {
         s.associated.clear();
         s.association_caret = None;
         s.raw_reading.clear();
+        s.clear_written();
         s.spacing_prev = None;
         self.ascii_spacing_continuation.set(false);
         s.snapshot = Snapshot::default();
