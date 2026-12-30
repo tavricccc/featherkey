@@ -30,7 +30,7 @@ Windows 範本使用上游的按鍵方案 1（微軟注音的按鍵習慣，依 
 | Shift＋符號鍵、單按 `` ` = [ ] \ ' `` | 半形模式預設輸入半形 ASCII，可在「自訂符號全／半形」逐鍵選擇寬度 | 中文標點，照標點排列與部分符號半形設定 |
 | Ctrl／Ctrl＋Shift＋標點 | 插入組字（`ctrl_punctuation`，預設開） | 預設關 |
 | 組字中 Shift＋字母 | 插入一個大寫字母單位；未完成注音時丟掉注音直接送出大寫 | 開英文段 |
-| 組字達 128 個單元 | 逐段送出最前面的詞，留下的組字繼續編輯（上游方案 1 是 31 個單元） | 一次送出整句 |
+| 組字達 128 個單元 | 一次送出整句 | 相同 |
 | 未完成注音 Backspace | 刪畫面最後的注音，韻母→介音→聲母 | 相同 |
 | 數字鍵盤 | 輸入字面字元；候選開啟時 1–9 仍選字 | 相同 |
 | 雙按 Ctrl | 反白字詞後加詞（`add_word`） | 相同 |
@@ -60,7 +60,7 @@ W／S 為全新 Windows／上游範本的值。在設定中載入操作預設只
 | `engine.chat_apps` | 自動時算聊天的程式；未設定用內建清單 | 未設定；保留 |
 | `engine.acg_pack`／`engine.it_pack`／`engine.quote_pack` | 動漫遊戲／資訊 AI／經典台詞詞包。動漫與遊戲詞說明顯示套件內 `acg.json` 的資料更新日期。[BopoMola #183](https://github.com/Nanako0129/BopoMola/pull/183) | 全 1；保留 |
 | `engine.medical_pack`／`engine.legal_pack` | 醫學與藥品詞包（17,294 詞）、法律與法規詞包（669 詞），連同詞包加權與保護表 | 1、1／1、1；保留 |
-| `engine.astro_pack`／`engine.acgmeme_pack` | 命理與占星詞包（2,016 詞，連同詞包加權與保護表）、動畫迷因台詞詞包（110 句） | 1、1／1、1；保留 |
+| `engine.astro_pack`／`engine.acgmeme_pack` | 命理與占星詞包（2,016 詞，連同詞包加權與保護表）、動畫迷因台詞詞包（1,037 句） | 1、1／1、1；保留 |
 | `engine.rerank`／`engine.rerank_level` | 語意校正與等級 | 1、standard；保留 |
 | `engine.fuzzy_en_eng`、`fuzzy_zh_z`、`fuzzy_ch_c`、`fuzzy_sh_s`、`fuzzy_adjacent` | 模糊音與鄰鍵打錯 | 全 0；保留 |
 | `engine.prediction` | 未完成讀音的即時預測 | 0／1 |
@@ -118,7 +118,7 @@ Windows 另提供 Email 補全。中文原鍵混打（`input.email_mixed`）與�
 
 上游範本（S 欄）照善解輸入法的預設，只有下面幾項不同。和善解不同的新決定記在這裡。
 
-| 項目 | 輕羽注音 | 善解輸入法 v1.3.2 |
+| 項目 | 輕羽注音 | 善解輸入法 v1.4.0 |
 | --- | --- | --- |
 | 經典台詞（`engine.quote_pack`）、醫學與藥品詞（`engine.medical_pack`）、法律與法規詞（`engine.legal_pack`）、命理與占星詞（`engine.astro_pack`）、動畫迷因台詞（`engine.acgmeme_pack`） | 開。詞包一律預設開啟，上游之後新增的也是；schema 13 以前的設定檔升級時開啟一次，之後手動關閉會保留 | 關 |
 | 中英混打（`input.mixed_input`／`input.upstream_english`） | 新設定檔預設「原鍵混打」（`1`、`0`），既有設定檔保留原本的混打模式 | 上游英文（自動判斷） |
