@@ -12,8 +12,9 @@ pub unsafe extern "C" fn shanjie_windows_punctuation(engine: *mut ShanjieEngine,
         if !unsafe { clear_out(out) } || engine.is_null() || text.is_null() { return SHANJIE_ERR_NULL; }
         let Ok(mark) = unsafe { CStr::from_ptr(text) }.to_str() else { return SHANJIE_ERR_INVALID; };
         if mark.chars().count() != 1 { return SHANJIE_ERR_INVALID; }
-        match unsafe { (*engine).0.insert_windows_punctuation(mark) } {
-            Ok(value) => unsafe { emit(value,out) },
+        let engine = unsafe { &mut (*engine).0 };
+        match engine.insert_windows_punctuation(mark) {
+            Ok(value) => unsafe { emit(engine, value, out) },
             Err(_) => SHANJIE_ERR_INTERNAL,
         }
     })

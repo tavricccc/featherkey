@@ -160,22 +160,21 @@ void checkCandidates(bool candidateMouse,const std::wstring& sequence,const std:
    } else {
      pump();require(count()==pageSize&&word(0)==words[0],1339);
    }
-   if(!windows&&vertical) {
-     // Upstream scheme 0 vertical list: Space selects the next candidate.
-     require(press(VK_SPACE),1320);wait([&]{return count()==pageSize&&word(0)==words[0]&&selection()==1;},"Space selects the next candidate");
-     require(press(VK_UP),1321);wait([&]{return selection()==0;});
-   } else {
-     require(press(VK_SPACE),1320);wait([&]{return count()==pageSize&&word(0)==words[pageSize];});require(press(VK_PRIOR),1321);wait([&]{return count()==pageSize&&word(0)==words[0];});
-   }
+   // Both key schemes page vertical lists by whole pages (9 items) and expand into three columns on Right.
+   require(press(VK_SPACE),1320);wait([&]{return count()==pageSize&&word(0)==words[pageSize];});require(press(VK_PRIOR),1321);wait([&]{return count()==pageSize&&word(0)==words[0];});
    require(press(VK_RIGHT),1322);pump();
-   if(windows&&vertical) {
-     // Rule 8m with vertical expansion: → (and Tab) opens three columns; → then moves one column.
+   if(vertical) {
+     // Vertical expansion: → opens three columns; → then moves one column.
      wait([&]{return count()>=3*pageSize&&selection()==0;});
      require(press(VK_RIGHT),1329);wait([&]{return selection()==pageSize;});require(press(VK_DOWN),1330);wait([&]{return selection()==pageSize+1;});
      clear();
      open();
-     require(press(VK_TAB),1340);
-     wait([&]{return count()>=3*pageSize&&selection()==0;},"Tab expands a Windows candidate list");
+     if(windows) {
+       require(press(VK_TAB),1340);
+       wait([&]{return count()>=3*pageSize&&selection()==0;},"Tab expands a Windows candidate list");
+     } else {
+       require(!press(VK_TAB),1326);wait([&]{return !row();});
+     }
    } else {
      require(count()==pageSize&&selection()==1&&word(0)==words[0],1323);
      if(!windows){require(!press(VK_TAB),1326);wait([&]{return !row();});}

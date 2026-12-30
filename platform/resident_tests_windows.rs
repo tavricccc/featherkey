@@ -14,7 +14,7 @@ mod windows_pack_cache_tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(dir.join("packs")).unwrap();
-        std::fs::write(dir.join("mcbpmf-data.txt"), "ㄋㄧˇ 你 -1\nㄓˊ 值 -1\n").unwrap();
+        std::fs::write(dir.join("bopomola-data.txt"), "ㄋㄧˇ 你 -1\nㄓˊ 值 -1\n").unwrap();
         for name in [
             "overlay-add.tsv",
             "sandhi-add.tsv",
@@ -260,7 +260,7 @@ mod windows_pack_cache_tests {
         std::fs::create_dir_all(dir.join("models/a")).unwrap();
         std::fs::create_dir_all(dir.join("models/b")).unwrap();
         std::fs::write(
-            dir.join("mcbpmf-data.txt"),
+            dir.join("bopomola-data.txt"),
             "ㄋㄧˇ 你 -2\nㄋㄧˇ 妳 -2\nㄏㄠˇ 好 -1\n",
         )
         .unwrap();

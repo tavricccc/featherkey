@@ -81,6 +81,7 @@ fn active_span_covers_the_highlighted_character() {
         let right = scheme == 1;
         let mut engine = Engine::with_lexicon(lexicon.clone(), Layout::Standard);
         engine.set_lm(Arc::clone(&lm), Arc::clone(&capped));
+        engine.set_windows_input_options(0);
         engine.set_key_scheme(scheme).unwrap();
         let mut out = engine.set_prediction(false).unwrap();
         for syllable in ["ㄐㄧㄣ", "ㄊㄧㄢ", "ㄊㄧㄢ", "ㄑㄧˋ", "ㄖㄨˊ", "ㄏㄜˊ"]

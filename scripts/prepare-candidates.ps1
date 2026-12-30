@@ -75,19 +75,13 @@ $idleWindowsSymbolCommit = @'
 '@
 Replace-Contract $idleWindowsSymbol $idleWindowsSymbolCommit
 # Allow key scheme 1 to use Apple / McBopomofo punctuation rules when enabled by Windows settings.
-$oldMsPunctBranch = @'
-        if ms {
-            // Key scheme 1, rule 2b (docs/spec/keys-and-composition.md §4.1.1): plain backtick (`` ` ``) outside ASCII
-'@
-$newMsPunctBranch = @'
-        if ms && !self.windows_chinese_punct {
-            // Key scheme 1, rule 2b (docs/spec/keys-and-composition.md §4.1.1): plain backtick (`` ` ``) outside ASCII
-'@
-Replace-Contract $oldMsPunctBranch $newMsPunctBranch
+Replace-Contract '        self.backtick_key == 2 || (ms && self.backtick_key == 0)' '        self.backtick_key == 2 || (ms && !self.windows_chinese_punct && self.backtick_key == 0)'
+Replace-Contract '        if !self.ascii && is_char && m == 0 && k.ch == ''`'' && (ms || self.leader_key_on(ms)) {' '        if !self.ascii && is_char && m == 0 && k.ch == ''`'' && ((ms && !self.windows_chinese_punct) || self.leader_key_on(ms)) {'
+Replace-Contract '        let rule_2 = !ms || (self.cands.is_none() && is_char && (self.shift_types_full(k.ch, m) || (m == 0 && k.ch == ''`'' && !self.ascii)));' '        let rule_2 = !ms || self.windows_chinese_punct || (self.cands.is_none() && is_char && (self.shift_types_full(k.ch, m) || (m == 0 && k.ch == ''`'' && !self.ascii)));'
 # Add reading and original-key items to the lexicon window opened by upstream.
 Replace-Contract '    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {' "    fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {`n        self.open_candidates_upstream(rows, anchor_start, max_l_cap);`n        self.decorate_windows_candidates();`n    }`n`n    fn open_candidates_upstream(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {"
 # The Windows key scheme highlights the character at the caret in the candidate row, so the active word follows it.
-Replace-Contract '                let target = if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };' '                let target = if self.key_scheme == 1 && self.cursor < self.syls.len() { self.cursor } else if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };'
+Replace-Contract '                let target = if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };' '                let target = if self.windows_punct_enabled && self.key_scheme == 1 && self.cursor < self.syls.len() { self.cursor } else if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };'
 # Key scheme 0 vertical lists with vertical_expand enabled page by whole pages and expand into 3 columns on Left/Right.
 $oldVerticalPage = @'
             } else {

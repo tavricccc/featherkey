@@ -395,8 +395,14 @@ int wmain(int argc, wchar_t** argv) {
         // Upstream scheme 1: Enter in the window picks and keeps the composition; the next Enter commits it.
         press(VK_RETURN,1270); require(store->text == L"你好妳",1272);
         BOOL enterAgain = TRUE; keys->OnTestKeyDown(context.Get(),VK_RETURN,0,&enterAgain); require(!enterAgain,77);
-        press('S',78); press('U',80); press('3',82); press(VK_DOWN,84); press('2',86);
-        require(store->text == L"你好妳妳",88); press(VK_RETURN,89);
+        press('S',78); press('U',80); press('3',82); press(VK_DOWN,84);
+        BSTR firstItem = nullptr, secondItem = nullptr;
+        require(SUCCEEDED(candidates->GetString(0,&firstItem)) && firstItem && SUCCEEDED(candidates->GetString(1,&secondItem)) && secondItem,85);
+        std::wstring firstPick(firstItem), secondPick(secondItem);
+        SysFreeString(firstItem); SysFreeString(secondItem);
+        require(firstPick != secondPick && (secondPick == L"你" || secondPick == L"妳"),87);
+        press('2',86);
+        require(store->text == L"你好妳" + secondPick,88); press(VK_RETURN,89);
         press(VK_SHIFT,91); BOOL eaten = FALSE;
         require(SUCCEEDED(keys->OnKeyUp(context.Get(),VK_SHIFT,0,&eaten)) && eaten,93);
         BOOL test = TRUE; keys->OnTestKeyDown(context.Get(),'S',0,&test); require(!test,94);

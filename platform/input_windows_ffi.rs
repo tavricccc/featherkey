@@ -10,9 +10,10 @@ pub unsafe extern "C" fn shanjie_windows_reading(engine: *mut ShanjieEngine, com
         let output = if commit == 1 { engine.commit_candidate_reading() } else {
             let reading = engine.candidate_reading();
             Output { handled: true, commit: String::new(), cursor_utf16: reading.encode_utf16().count() as u32, preedit: reading,
-                candidates: Vec::new(), selected: None, columns: 0, first: 0, total: 0, vertical: 0, english_run_utf16_start: 0, english_run_utf16_len: 0, active_span_utf16_start: 0, active_span_utf16_len: 0 }
+                candidates: Vec::new(), selected: None, columns: 0, first: 0, total: 0, vertical: 0, english_run_utf16_start: 0, english_run_utf16_len: 0, active_span_utf16_start: 0, active_span_utf16_len: 0,
+                candidate_keys: 0, user_word_marking: false, user_word_result: None }
         };
-        unsafe { emit(output,out) }
+        unsafe { emit(engine, output, out) }
     })
 }
 #[no_mangle]
@@ -33,7 +34,9 @@ pub unsafe extern "C" fn shanjie_windows_associate(engine: *mut ShanjieEngine, p
     guard(|| {
         if !unsafe { clear_out(out) } || engine.is_null() || prefix.is_null() { return SHANJIE_ERR_NULL; }
         let Ok(prefix) = unsafe { CStr::from_ptr(prefix) }.to_str() else { return SHANJIE_ERR_NULL; };
-        unsafe { emit((*engine).0.associated_words(prefix),out) }
+        let engine = unsafe { &mut (*engine).0 };
+        let output = engine.associated_words(prefix);
+        unsafe { emit(engine, output, out) }
     })
 }
 #[no_mangle]

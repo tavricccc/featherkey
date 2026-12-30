@@ -94,7 +94,7 @@ impl Engine {
         let candidates = self.lex.windows_associated_words(prefix);
         Output { handled: true, commit: String::new(), preedit: String::new(), cursor_utf16: 0,
             selected: (!candidates.is_empty()).then_some(0), columns: 0, first: 0, total: candidates.len() as u32, vertical: 0, candidates, english_run_utf16_start: 0, english_run_utf16_len: 0,
-            active_span_utf16_start: 0, active_span_utf16_len: 0 }
+            active_span_utf16_start: 0, active_span_utf16_len: 0, candidate_keys: 0, user_word_marking: false, user_word_result: None }
     }
     pub fn new_with_personal(data: &Path, layout: Layout, personal: Option<&Path>, packs: u32) -> Result<Engine,EngineError> {
         Engine::new_with_personal_over(data, layout, personal, packs, None, None)
@@ -146,6 +146,7 @@ impl Engine {
         engine.asset_mode = WINDOWS_ASSET_MODE;
         engine.data_dir = Some(data.to_path_buf());
         engine.windows_personal_lexicon = personal.is_some();
+        engine.windows_resident = true;
         (engine.word_boost_file, engine.word_boost) = load_word_boosts(
             data, (packs != 0).then_some((pack_dir.as_path(), packs)), true,
             shared_tables.as_ref().and_then(|tables| tables.4.as_ref()),
@@ -401,7 +402,7 @@ fn windows_load_personal_core(
     let mut personal_sources: HashMap<String, u8> = personal_rows.iter().map(|(_, word, _)| (word.clone(), 0u8)).collect();
     let replaced = |r: &str, w: &str| personal_keys.get(r).is_some_and(|words| words.contains(w));
     let mut builder = crate::Builder::default();
-    stream_lines(data.join("mcbpmf-data.txt"), LoadSource::DataDir, |line| {
+    stream_lines(data.join("bopomola-data.txt"), LoadSource::DataDir, |line| {
         if !matches!(line.chars().next(), Some('#') | Some('_')) {
             let mut fields = line.split_whitespace();
             if let (Some(reading), Some(word), Some(_), None) = (fields.next(), fields.next(), fields.next(), fields.next()) {
@@ -486,7 +487,7 @@ mod personal_lexicon_tests {
     fn personal_duplicates_replace_only_the_same_pair_and_keep_layer_metadata() {
         let dir = std::env::temp_dir().join(format!("shanjie-personal-overlap-{}",std::process::id()));
         std::fs::create_dir_all(dir.join("packs")).unwrap();
-        std::fs::write(dir.join("mcbpmf-data.txt"), "ㄨㄛˇ 我 -8\nㄋㄧˇ 你 -8\n").unwrap();
+        std::fs::write(dir.join("bopomola-data.txt"), "ㄨㄛˇ 我 -8\nㄋㄧˇ 你 -8\n").unwrap();
         std::fs::write(dir.join("overlay-add.tsv"), "ㄏㄠˇ\t好\t-8\tmanual\nㄓㄨˋ\t著\t-8\tmanual\nㄓㄜ˙\t著\t-9\tmanual\n").unwrap();
         std::fs::write(dir.join("sandhi-add.tsv"), "ㄧ\t一\t-8\tsandhi\n").unwrap();
         std::fs::write(dir.join("names-add.tsv"), "ㄌㄧˇ\t李\t-8\tnames\n").unwrap();
@@ -525,7 +526,7 @@ mod personal_lexicon_tests {
     fn personal_lexicon_keeps_the_names_layer() {
         let dir = std::env::temp_dir().join(format!("shanjie-names-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("mcbpmf-data.txt"), "ㄨㄛˇ 我 -1.0\n").unwrap();
+        std::fs::write(dir.join("bopomola-data.txt"), "ㄨㄛˇ 我 -1.0\n").unwrap();
         std::fs::write(dir.join("overlay-add.tsv"), "").unwrap();
         std::fs::write(dir.join("sandhi-add.tsv"), "").unwrap();
         std::fs::write(dir.join("names-add.tsv"), "ㄊㄞˊ-ㄨㄢ-ㄧˋ-ㄉㄚˋ\t臺灣藝大\t-4.6\tnames\n").unwrap();
@@ -543,7 +544,7 @@ mod personal_lexicon_tests {
     fn acg_pack_loads_with_and_without_a_personal_dictionary() {
         let dir = std::env::temp_dir().join(format!("shanjie-pack-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("packs")).unwrap();
-        std::fs::write(dir.join("mcbpmf-data.txt"), "ㄨㄛˇ 我 -1.0\n").unwrap();
+        std::fs::write(dir.join("bopomola-data.txt"), "ㄨㄛˇ 我 -1.0\n").unwrap();
         for name in ["overlay-add.tsv", "sandhi-add.tsv", "names-add.tsv", "demote.tsv"] { std::fs::write(dir.join(name), "").unwrap(); }
         std::fs::write(dir.join("packs/acg-add.tsv"), "ㄇㄧˇ-ㄎㄚ-ㄕㄚ\t米卡莎\t-4.6\tacg\n").unwrap();
         for name in ["variant-order.tsv", "rerank-protect.tsv", "std-exempt.tsv"] { std::fs::write(dir.join(name), "").unwrap(); }
@@ -569,7 +570,7 @@ mod personal_lexicon_tests {
     fn digit_table_loads_on_every_lexicon_path() {
         let dir = std::env::temp_dir().join(format!("shanjie-digits-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("mcbpmf-data.txt"), "ㄨㄛˇ 我 -1.0\n").unwrap();
+        std::fs::write(dir.join("bopomola-data.txt"), "ㄨㄛˇ 我 -1.0\n").unwrap();
         for name in ["overlay-add.tsv", "sandhi-add.tsv", "names-add.tsv", "demote.tsv"] { std::fs::write(dir.join(name), "").unwrap(); }
         for name in ["variant-order.tsv", "rerank-protect.tsv", "std-exempt.tsv"] { std::fs::write(dir.join(name), "").unwrap(); }
         let personal = dir.join("dictionary.tsv");

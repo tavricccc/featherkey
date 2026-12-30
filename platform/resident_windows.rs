@@ -168,6 +168,7 @@ impl Engine {
                     engine.asset_mode = WINDOWS_ASSET_MODE;
                     engine.data_dir = Some(data.to_owned());
                     engine.windows_personal_lexicon = personal.is_some();
+                    engine.windows_resident = true;
                     engine.digit_table = digit;
                     engine.mixed = mixed.flatten();
                     engine.en_table = en;
@@ -206,12 +207,16 @@ impl Engine {
         Ok(engine)
     }
     pub fn load_lm(&mut self, path: &Path) -> Result<(), EngineError> {
+        if !self.windows_resident {
+            return self.load_lm_uncached(path);
+        }
         self.load_lm_with_shared(path, None, false)
     }
     /// Loads `path` for a session writing in `profile`, reusing a live copy whatever styles it serves: scoring
     /// reads only the trigram table of the engine's own profile. `load_lm` keeps upstream's contract instead,
     /// where a load maps one table and leaves the other deferred, so it takes no copy that holds both.
     pub fn windows_load_lm(&mut self, path: &Path, profile: Profile) -> Result<(), EngineError> {
+        self.windows_resident = true;
         self.set_profile(profile)?;
         self.load_lm_with_shared(path, None, true)
     }
@@ -240,6 +245,7 @@ impl Engine {
                 let mut engine = Engine::with_lexicon(lex, layout);
                 engine.asset_mode = shared.asset_mode;
                 engine.data_dir = Some(shared.data_dir.clone());
+                engine.windows_resident = true;
                 engine.digit_table = digit;
                 engine.mixed = mixed.flatten();
                 engine.en_table = en;
@@ -307,7 +313,10 @@ impl Engine {
         // content so a same-size update cannot reuse a stale capped table.
         let boost_sha = self.word_boost.as_ref().map(|table| table.sha256().to_owned());
         let other = if self.profile == Profile::Chat { Profile::Formal } else { Profile::Chat };
-        let usable = |lm: &Lm| any_style || !lm.tri_loaded(other);
+        // Unified v1.4+ trigram.sjt3 populates both profile slots at once; only a separate
+        // trigram-chat.sjt3 file needs strict per-profile isolation for upstream `load_lm`.
+        let separate_chat_tri = folder.join("trigram-chat.sjt3").exists();
+        let usable = |lm: &Lm| any_style || !separate_chat_tri || !lm.tri_loaded(other);
         {
             let mut cache = SESSION_MODEL_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
             cache.retain(|(_, lex, lm, capped, _)| lex.strong_count() > 0 && lm.strong_count() > 0 && capped.strong_count() > 0);

@@ -2,11 +2,11 @@
 
 給維護者：輕羽注音怎麼使用善解輸入法的核心與資料。按鍵規則與預設值和善解的差異見 [微軟注音對照與設定索引](docs/MICROSOFT-IME-DIFFS.md)。
 
-核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.3.2（`cd5f349d`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
+核心、詞庫、詞包與模型取自 [善解輸入法](https://github.com/Nanako0129/BopoMola)（Nanako0129）v1.4.0（`fe5ddf80`），固定提交以 `UPSTREAM.json` 為準。子模組與模型清單優先讀官方倉庫，讀不到才改用本 repo 的[鏡像](https://github.com/tavricccc/featherkey/releases/tag/upstream-models)（含原始碼歷史 bundle）；附件大小與 SHA-256 照常核對，既有收據的來源與 ID 不改寫。各版變更見 [Changelog](Changelog.md)。
 
-`upstream/shanjie` 的追蹤檔案保持原樣。`scripts/prepare-core.ps1` 每次把上游 core 複製到 `build/core`，再套用下表的覆蓋。**子模組沒改，不代表建出來的核心等於上游**：原鍵混打、選字學習預覽、讀音項與 128 音節上限都是核心行為變更，不是改設定就能做到。
+`upstream/shanjie` 的追蹤檔案保持原樣。`scripts/prepare-core.ps1` 每次把上游 core 複製到 `build/core`，再套用下表的覆蓋。**子模組沒改，不代表建出來的核心等於上游**：原鍵混打、選字學習預覽與讀音項都是核心行為變更，不是改設定就能做到。
 
-Windows 在準備出貨資料時，將 `data/packs/` 的「蟹堡王」與 143 句《海綿寶寶》台配用語分別附加到動漫與遊戲、經典台詞。保留上游原始詞條、開關與預設值。來源見 [台配語錄說明](LICENSES/spongebob-quotes.md)。
+Windows 在準備出貨資料時，將 `data/packs/` 的 139 句《海綿寶寶》台配用語附加到經典台詞（「蟹堡王」與其餘 4 句已由上游 v1.4.0 收錄）。保留上游原始詞條、開關與預設值。來源見 [台配語錄說明](LICENSES/spongebob-quotes.md)。
 
 ## Windows Email 補全
 
@@ -25,6 +25,7 @@ TSF 在中文原鍵混打與半形英文模式分別提供可選的信箱候選�
 - v1.2.2：同音節快打多一個數字鍵時吸收（[#421](https://github.com/Nanako0129/BopoMola/pull/421)，與 `prepare-smart-input.ps1` 的數字層覆蓋並存）、會意小模型工作區重用與啟動暫存配置（[#408](https://github.com/Nanako0129/BopoMola/pull/408)、[#416](https://github.com/Nanako0129/BopoMola/pull/416)）、天文詞條讀音（[#412](https://github.com/Nanako0129/BopoMola/pull/412)）。右方數字鍵盤 `KEYPAD`（kind 16）不使用，數字鍵盤仍由 TSF 照微軟注音處理。
 - v1.3.0／v1.3.1：資料讀取模式（`AssetMode`，Windows 固定用速度優先）、預編譯英文詞表 `english-auto.sjea`、選了預測詞後接著預測下一個詞、把握足夠時略過會意校正、補讀音與語氣詞音節，以及「命理與占星詞」「動畫迷因台詞」詞包。下列上游功能不接：拼音／雙拼標點排列與反引號標點窗（鍵盤配置只留標準注音）、空白鍵行為、從游標右側選字、「Shift + Enter 只確認組字」開關，以及上游的簡體輸出與全形狀態（Windows 前端已有自己的實作）。
 - v1.3.2：詞庫增補店家與品牌詞及讀音、移除 94 個冒犯詞並精簡迷因詞包；語意校正的工作區在 Windows 上改為用多少長多少，移除我們相同的覆蓋。被重新判讀成注音的數字鍵可再還原成數字，`prepare-smart-input.ps1` 補上原鍵混打記錄的原始按鍵同步。下列新功能不接：標點小鍵盤（`insert_symbol`）、兩層符號選單（`set_symbol_menu`，上游在方案 1 也預設關閉）與全形按鍵開關（`set_full_width_keys`，維持預設開啟）。
+- v1.4.0：全面換上新模型組（通語 `SJ-LM-8-18M` `SJLM0002`、辨類 `SJ-WC-7-512C`、承接 `SJ-KN-3-650K`、連文 `SJ-CX-4-11M`、會意 `SJ-SR-11-31M` `SJTL0007`）；合併聊天與書面排名，不再出貨 `trigram-chat.sjt3`、`colloquial.sjlm` 與 `colloquial-attribution.tsv`。主詞庫更名 `bopomola-data.txt`（734,356 詞），動畫迷因詞包擴充至 1,037 句（1,232 列）；主預測索引 `predidx-core.sjpi` 升至 v5。會意語意校正前綴樹快取（[#549](https://github.com/Nanako0129/BopoMola/pull/549)）與方案 1 組字 128 單元上限（[#633](https://github.com/Nanako0129/BopoMola/pull/633)）已進上游核心，移除對應的 Windows 覆蓋（選項位元 30 保留為 ABI 空操作）。下列上游新功能暫不接到 Windows 前端：內建圈選加詞／自訂詞管理（`shanjie_engine_user_word*`、`set_user_word_marking`，Windows 維持個人詞庫與雙 Ctrl 反白加詞）、`asdfghjkl` 選字鍵（`set_selection_keys`）、Shift＋字母首字母小寫（`set_english_lower_first`）、按鍵習慣細項開關（`set_shift_punct`、`set_backtick_key`、`set_shift_letter`）與就地切換鍵盤排列（`set_layout`）。
 
 ## 核心覆蓋
 
@@ -41,12 +42,11 @@ TSF 在中文原鍵混打與半形英文模式分別提供可選的信箱候選�
 | `core/src/engine.rs` 英文正式寫法 | 上游的表查不到時，再查一份多字產品名（如 `claudecode` → `Claude Code`）；使用者自訂的寫法排在兩者之前，開啟引擎時一次載入。上游英文與原鍵混打都經同一個查詢。英文詞的候選寫法去掉空格再產生，可選回原本打的字 | `prepare-smart-input.ps1`、`platform/smart_input/official.rs`、`platform/smart_input/multiword-names.txt` |
 | `core/src/engine.rs` 原鍵混打英文補全 | 即時預測開啟時，原鍵混打的英文段也有預測列，單字與排序取自上游英文段的補全（`run_row_for`）；大小寫與正式寫法改用原鍵混打的規則。選字後英文段仍開著，視同以 Shift 輸入的英文。目前詞段（反白）是整個英文段，與上游英文段一致 | `prepare-smart-input.ps1`、`platform/smart_input/completion.rs` |
 | `core/src/engine.rs` 字根提示與預測 | 字根提示顯示時，組字左右移動保留原預測列。選取預測仍以原讀音範圍取代，從組字中間開一般候選時使用游標所在詞段。上游的預測列只在游標位於結尾時存在，所以這兩條只在字根提示保留預測列時起作用 | `prepare-smart-input.ps1`、`platform/smart_input_windows.rs`、`windows/src/tsf/keys.rs` |
-| `core/src/engine.rs` 組字上限 | Windows 選項位元 30 把方案 1 的逐段送出上限從 31 提高到 `MAX_SYLLABLES`（128） | `prepare-smart-input.ps1` |
+| `core/src/engine/layout_switch.rs` 欄位登記 | 將 Windows 覆蓋加入 `Engine` 的欄位登記進上游的 `engine_fields!` 清單，並於就地切換鍵盤排列時重設暫態欄位 | `prepare-core.ps1` |
 | `core/src/engine.rs` 資源 | 常駐快取共用不可變詞庫、詞包、數字表、英文比較表、模型、會意與常談，快取鍵包含所選詞包、各詞表與模型配套。正式與聊天文體的工作階段共用同一份模型，載入時先定文體，另一文體的 trigram 在用到時才補載；直接呼叫上游 `load_lm` 則維持「只載入目前文體」的契約。個人詞典按「讀音＋字詞」替換相同的內建列，保留 `manual` 保護與詞包標記；建好的個人核心以上游 SJLX 格式寫到詞典旁 `lexicon-cache\personal-<內容雜湊>.sjlx` 再映射，它的預測索引也以上游 SJPI 格式寫在同資料夾（檔名含模型雜湊），寫入或檢查失敗就照舊留在記憶體；換詞典後下次載入刪掉其他個人快取。模型資料夾內的 `predidx-core.sjpi` 若是替其他詞庫、模型或推導版本建的（例如更新後的下載配套），改在記憶體建表，不讓載入失敗；資料夾在 data 以外時另在背景重建該檔，下次直接映射；安裝目錄 `models\` 裡的配套核心寫不進去，改由 manager 在加入配套與每次更新時建好。損壞的索引仍照上游載入失敗 | `prepare-resident.ps1`、`platform/resident_windows.rs`、`resident_files_windows.rs`、`platform/resident_rerank_windows.rs`、`platform/resident_predidx_windows.rs`、`platform/input_windows.rs`、`platform/lexicon_windows.rs` |
 | `core/src/learn_store.rs` | 學習資料夾的 DACL 加上 `OICI`，並把資料夾與學習檔的擁有者固定為目前使用者。上游的資料夾只放學習檔，所以不帶繼承；Windows 的設定、詞庫與更新下載也在裡面，沒有繼承時，管理員權限建立的檔案會讓一般權限無法存取。仍只寫入物件本身，既有檔案與硬連結對端不受影響 | `prepare-learning-access.ps1` |
 | `core/src/digits.rs` | 混打專用的欄位正規化查詢 `Legal::tail_units_mixed` 與 `Scorer::decide_mixed`（混打關閉時與上游一致） | `prepare-smart-input.ps1` |
 | `core/src/ffi.rs` | 追加 Windows 專用的輸入選項、標點、讀音、聯想與混打 ABI（`shanjie_windows_*`），不改上游既有簽名 | `platform/*_windows_ffi.rs`、`windows/src/engine.rs` |
-| `core/src/tinylm.rs` | 語意校正保留最近幾次算過的字（字首樹），多打一個字只算新的字；分數與上游逐位元相同。前文清除或釋放記憶體時一併清掉 | `prepare-rerank.ps1`、`platform/rerank_tree_windows.rs` |
 | `core/Cargo.toml` | 加入資料映像建置工具 `map-lexicon`、`map-predidx`、`map-english` | `prepare-lm.ps1`、`platform/map_*.rs` |
 | `core/src/mmap.rs` | 開檔時允許刪除共用，更新與替換檔案不必等核心結束 | `prepare-lm.ps1` |
 

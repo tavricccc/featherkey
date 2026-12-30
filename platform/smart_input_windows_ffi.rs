@@ -20,7 +20,7 @@ pub fn windows_set_custom_writings(engine: &mut ShanjieEngine, writings: std::co
 
 pub fn windows_shift_mode(engine: &mut ShanjieEngine, to_english: bool, out: &mut *mut ShanjieOutput) -> i32 {
     guard(|| match engine.0.windows_shift_mode(to_english) {
-        Ok(value) => unsafe { emit(value, out) },
+        Ok(value) => unsafe { emit(&mut engine.0, value, out) },
         Err(_) => SHANJIE_ERR_INTERNAL,
     })
 }
@@ -30,8 +30,9 @@ pub unsafe extern "C" fn shanjie_windows_key_with_latin(engine: *mut ShanjieEngi
     guard(|| {
         if !unsafe { clear_out(out) } || engine.is_null() { return SHANJIE_ERR_NULL; }
         let Some(key) = to_key(key) else { return SHANJIE_ERR_INVALID; };
-        match unsafe { (*engine).0.key_with_latin(key, char::from_u32(display).filter(|ch| ch.is_ascii_alphabetic())) } {
-            Ok(value) => unsafe { emit(value, out) },
+        let engine = unsafe { &mut (*engine).0 };
+        match engine.key_with_latin(key, char::from_u32(display).filter(|ch| ch.is_ascii_alphabetic())) {
+            Ok(value) => unsafe { emit(engine, value, out) },
             Err(_) => SHANJIE_ERR_INTERNAL,
         }
     })
@@ -41,8 +42,9 @@ pub unsafe extern "C" fn shanjie_windows_key_with_latin(engine: *mut ShanjieEngi
 pub unsafe extern "C" fn shanjie_windows_insert_space(engine: *mut ShanjieEngine, out: *mut *mut ShanjieOutput) -> i32 {
     guard(|| {
         if !unsafe { clear_out(out) } || engine.is_null() { return SHANJIE_ERR_NULL; }
-        match unsafe { (*engine).0.insert_literal_space() } {
-            Ok(value) => unsafe { emit(value, out) },
+        let engine = unsafe { &mut (*engine).0 };
+        match engine.insert_literal_space() {
+            Ok(value) => unsafe { emit(engine, value, out) },
             Err(_) => SHANJIE_ERR_INTERNAL,
         }
     })

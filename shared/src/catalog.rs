@@ -5,8 +5,8 @@ use sha2::{Digest,Sha256};
 use std::collections::{BTreeSet,BTreeMap};
 pub type Result<T> = std::result::Result<T,Box<dyn std::error::Error>>;
 pub const PROFILE:&str="windows-bundle-v1";
-pub const CAPABILITIES:&[&str]=&["lm.sjlm1","lm.classless","classes.sjcl1","map.sjwm2",
-    "kn.sjkn2","trigram.sjt30001","trigram.sjt30002","semantic.sjtl1","semantic.sjtl2","semantic.sjtl3","semantic.sjtl4","semantic.sjtl5","semantic.sjtl6","colloquial.sjlm1"];
+pub const CAPABILITIES:&[&str]=&["lm.sjlm1","lm.sjlm2","lm.classless","classes.sjcl1","map.sjwm2",
+    "kn.sjkn2","trigram.sjt30001","trigram.sjt30002","semantic.sjtl1","semantic.sjtl2","semantic.sjtl3","semantic.sjtl4","semantic.sjtl5","semantic.sjtl6","semantic.sjtl7","colloquial.sjlm1"];
 /// Roles bound to the main model's hash (their headers carry it), so they must declare it.
 const PAIRED:&[&str]=&["classes","smoothing","trigram","trigram-chat","semantic"];
 #[derive(Clone,Debug,Serialize,Deserialize)]
@@ -65,6 +65,7 @@ fn trusted_repository(repository:&str)->bool {
 pub fn asset_capability(a:&Asset)->Result<Option<&'static str>> {
     let cap=match (a.role.as_str(),a.format_magic.as_str(),a.filename.as_str()) {
         ("bigram","SJLM0001","bigram.sjlm")=>Some("lm.sjlm1"),
+        ("bigram","SJLM0002","bigram.sjlm")=>Some("lm.sjlm2"),
         ("classes","SJCL0001","classes.sjc")=>Some("classes.sjcl1"),
         ("smoothing","SJKN0002","kn.sjkn")=>Some("kn.sjkn2"),
         // The formal profile's table and the chat profile's (upstream lm.rs tri_file).
@@ -79,6 +80,7 @@ pub fn asset_capability(a:&Asset)->Result<Option<&'static str>> {
         ("semantic","SJTL0004","tinylm.sjtl")=>Some("semantic.sjtl4"),
         ("semantic","SJTL0005","tinylm.sjtl")=>Some("semantic.sjtl5"),
         ("semantic","SJTL0006","tinylm.sjtl")=>Some("semantic.sjtl6"),
+        ("semantic","SJTL0007","tinylm.sjtl")=>Some("semantic.sjtl7"),
         ("attribution","TEXT0001","colloquial-attribution.tsv")=>None,
         ("license","TEXT0001",name) if name.ends_with(".NOTICE.txt")||name=="LICENSE.txt"=>None,
         _=>return fail("模型含未知格式／附件角色，需要更新核心。"),
@@ -213,14 +215,14 @@ mod tests {
             };
             m.id=identity(&m);m.advisory_revision=advisory_revision(&m);m
         };
-        for (magic,cap) in [("SJTL0001","semantic.sjtl1"),("SJTL0004","semantic.sjtl4"),("SJTL0005","semantic.sjtl5"),("SJTL0006","semantic.sjtl6")] {
+        for (magic,cap) in [("SJTL0001","semantic.sjtl1"),("SJTL0004","semantic.sjtl4"),("SJTL0005","semantic.sjtl5"),("SJTL0006","semantic.sjtl6"),("SJTL0007","semantic.sjtl7")] {
             let m=make(magic,cap);
             assert!(validate(&m).is_ok(),"{magic} should validate");
             let list=json!({"format":2,"revision":"","generated_at":"t","example_only":false,"models":[m]});
             assert_eq!(parse(&signed(list)).unwrap().models.len(),1,"{magic} should parse");
         }
-        let unknown=make("SJTL0007","semantic.sjtl7");
-        assert!(validate(&unknown).is_err(),"unknown SJTL0007 must fail validation");
+        let unknown=make("SJTL0008","semantic.sjtl8");
+        assert!(validate(&unknown).is_err(),"unknown SJTL0008 must fail validation");
     }
     #[test]
     fn both_trigram_formats_map_to_their_capability(){

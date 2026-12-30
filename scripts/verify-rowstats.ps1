@@ -81,7 +81,7 @@ foreach($packs in 'acg,it','acg,it,beauty,meme'){
                 $out=Join-Path $ResultRoot "$label-$arm.rowstats"
                 $arguments=@('--lm','data/lm/bigram.sjlm','--profile',$profile,'--context','--packs',$packs,'--tinylm','data/lm/tinylm.sjtl','--threads','4','--rowstats',$out)
                 if($set -eq 'dev302'){$arguments+=@('--dev','302')}else{$arguments+=@('--rows',"eval/dev/$set.txt")}
-                if($profile -eq 'chat'){$arguments+=@('--colloquial-core','data/lm/colloquial.sjlm')}
+                if($profile -eq 'chat' -and (Test-Path -LiteralPath (Join-Path $tree 'data/lm/colloquial.sjlm'))){$arguments+=@('--colloquial-core','data/lm/colloquial.sjlm')}
                 Push-Location $tree
                 $runWatch=[Diagnostics.Stopwatch]::StartNew()
                 try {& $executables[$arm].path @arguments *>&1 | Tee-Object "$ResultRoot/$label-$arm.log" | Write-Host;if($LASTEXITCODE){throw "CLI failed: $label/$arm"}}finally{Pop-Location}

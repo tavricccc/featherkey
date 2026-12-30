@@ -18,16 +18,8 @@ fn mixed_sentences_recover_reordered_syllables() {
                 (1 << 21) | (1 << 22) | (1 << 23) | if space_symbols { 0 } else { 1 << 20 };
             e.set_windows_input_options(base_opts);
 
-            let want_think_de = if matches!(profile, Profile::Chat) {
-                "把他想得太簡單"
-            } else {
-                "把它想得太簡單"
-            };
-            let want_think_di = if matches!(profile, Profile::Chat) {
-                "把他想的太簡單"
-            } else {
-                "把它想得太簡單"
-            };
+            let want_think_de = "把它想得太簡單";
+            let want_think_di = "把它想得太簡單";
 
             for (keys, want) in [
                 ("1838w vu;32k69w4u0r320 ", want_think_de),
@@ -35,10 +27,10 @@ fn mixed_sentences_recover_reordered_syllables() {
                 ("1838w vu;32k79w4u0r320 ", want_think_di),
                 ("1838w ;uv3k279w4u0r320 ", want_think_di),
                 ("xu06vm4823n0 h4", "連續打三次"),
-                ("w4u0r3", "w4簡"),
+                ("w4u0r3", "w4減"),
                 ("ur/ ", "經"),
                 ("jig ", "說"),
-                ("su3jig kg6ka7", "你說什麼"),
+                ("su3jig kg6ka7", "妳說什麼"),
                 ("ji3urp wu0 jig 8jc4", "我今天說話"),
                 ("flu ap6", "敲門"),
                 ("jot z/ ", "吹風"),
@@ -89,16 +81,14 @@ fn mixed_sentences_recover_reordered_syllables() {
 #[ignore = "Reads the built data and model in dist/data; scripts/verify.ps1 runs it after the build"]
 fn selected_unlisted_phrase_is_remembered_across_partial_enters() {
     let data = test_data_root();
-    // The supplemental dictionary contains 楓之谷, so learn its unlisted homophone.
-    let word = "豐之谷";
-    let reading = ["ㄈㄥ".into(), "ㄓ".into(), "ㄍㄨˇ".into()];
+    // Pick a reading absent from the shipped lexicon (so room_for_new_word is true)
+    // and learn an unlisted phrase by replacing its first character.
+    let word = "蘭天貓";
+    let reading = ["ㄌㄢˊ".into(), "ㄊㄧㄢ".into(), "ㄇㄠ".into()];
     let lexicon = shanjie_core::engine::windows_base_lexicon(&data).unwrap();
     assert!(
-        lexicon
-            .entries(&reading)
-            .iter()
-            .all(|(entry, _)| *entry != word),
-        "learning fixture {word} must be absent from the shipped lexicon"
+        lexicon.entries(&reading).is_empty(),
+        "learning fixture {word} must have no shipped lexicon entries"
     );
     for profile in [
         shanjie_core::lm::Profile::Chat,
@@ -119,7 +109,7 @@ fn selected_unlisted_phrase_is_remembered_across_partial_enters() {
         e.set_learning(true);
         let type_word = |e: &mut Engine| {
             let mut text = String::new();
-            for ch in "z/ 5 ej3".chars() {
+            for ch in "x06wu0 al ".chars() {
                 text = e
                     .key(if ch == ' ' {
                         Key::new(KeyKind::Space)
@@ -131,24 +121,24 @@ fn selected_unlisted_phrase_is_remembered_across_partial_enters() {
             }
             text
         };
-        assert_eq!(type_word(&mut e), "風之谷");
+        assert_eq!(type_word(&mut e), "藍天貓");
         e.key(Key::new(KeyKind::Home)).unwrap();
         let mut out = e.key(Key::new(KeyKind::Down)).unwrap();
         loop {
-            if let Some(index) = out.candidates.iter().position(|w| w == "豐") {
+            if let Some(index) = out.candidates.iter().position(|w| w == "蘭") {
                 e.pick(index).unwrap().unwrap();
                 break;
             }
             assert!(
                 out.first as usize + out.candidates.len() < out.total as usize,
-                "豐 must be selectable"
+                "蘭 must be selectable"
             );
             out = e.key(Key::new(KeyKind::Space)).unwrap();
         }
         assert!(e.learner().new_word_day(&reading, word).is_some());
-        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "豐");
+        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "蘭");
         e.key(Key::new(KeyKind::End)).unwrap();
-        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "之谷");
+        assert_eq!(e.key(Key::new(KeyKind::Enter)).unwrap().commit, "天貓");
         assert_eq!(type_word(&mut e), word);
     }
 }

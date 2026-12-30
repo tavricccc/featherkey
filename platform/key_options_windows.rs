@@ -7,8 +7,8 @@ impl Engine {
     /// bit 22: punctuation keeps an unfinished reading; bit 23: a lone digit shows as the digit;
     /// bit 24: standalone tones win over upstream digit runs; bit 25: output Zhuyin symbols without conversion;
     /// bit 28: key scheme 1 keeps a symbol key in the composition when nothing else is composed (upstream gives it
-    /// to the app); bit 29: the typed reading is the last candidate; bit 30: key scheme 1 keeps up to 127 units
-    /// (128 sends the leading words) instead of upstream's 31. Other bits are reserved and must be 0.
+    /// to the app); bit 29: the typed reading is the last candidate; bit 30: kept for ABI compatibility (upstream v1.4.0
+    /// uses `MAX_SYLLABLES` for every key scheme). Other bits are reserved and must be 0.
     pub fn set_windows_input_options(&mut self, flags: u32) {
         if !self.windows_punct_enabled && !self.punct_custom {
             self.punct = windows_default_punct();
@@ -26,7 +26,6 @@ impl Engine {
         self.zhuyin_only = flags & (1 << 25) != 0;
         self.windows_idle_symbols = flags & (1 << 28) != 0;
         self.windows_reading_item = flags & (1 << 29) != 0;
-        self.windows_ms_max = if flags & (1 << 30) != 0 { MAX_SYLLABLES - 1 } else { MS_MAX_SYLLABLES };
     }
     pub fn insert_windows_punctuation(&mut self, mark: &str) -> Result<Output,EngineError> {
         self.insert_windows_literal(mark)

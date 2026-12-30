@@ -11,8 +11,6 @@ $upstream = Join-Path $root 'upstream/shanjie'
 $pin = (Get-Content -LiteralPath "$root/UPSTREAM.json" -Raw | ConvertFrom-Json).commit
 $data = Join-Path $root $Output
 $licenseDir = Join-Path $root $Licenses
-$attribution = Join-Path $root "$Output/models/builtin/colloquial-attribution.tsv"
-if (!(Test-Path -LiteralPath $attribution)) { throw 'Run prepare-models.ps1 before prepare-data.ps1.' }
 
 $lexiconNames = @(Get-ChildItem -LiteralPath "$upstream/data/lexicon" -File | ForEach-Object Name)
 $compiledLexiconName = 'lexicon-core.sjlx'
@@ -22,6 +20,7 @@ $builtin = (Get-Content -LiteralPath "$root/MODEL-SOURCES.json" -Raw | ConvertFr
 $bigram = $builtin.assets | Where-Object role -eq 'bigram'
 $modelFolder = Join-Path $data $builtin.folder
 $modelPath = Join-Path $modelFolder $bigram.filename
+if (!(Test-Path -LiteralPath $modelPath)) { throw 'Run prepare-models.ps1 before prepare-data.ps1.' }
 $expectedRootNames=@($lexiconNames)+@($compiledLexiconName,$compiledEnglishName)
 $existingRootNames=if(Test-Path -LiteralPath $data){@(Get-ChildItem -LiteralPath $data -File | ForEach-Object Name)}else{@()}
 $outputPaths = @("$Output/packs",$Licenses,"$Output/$($builtin.folder)/$compiledIndexName") + @($expectedRootNames | ForEach-Object { "$Output/$_" }) + @($existingRootNames | ForEach-Object { "$Output/$_" })
@@ -35,8 +34,7 @@ $inputPaths = @(
     'build/core/src/predidx.rs','build/core/src/predict.rs','build/core/src/lm.rs',
     'build/core/src/map_predidx.rs','build/core/src/english_auto.rs','build/core/src/map_english.rs',"$Output/$($builtin.folder)/$($bigram.filename)"
 ) + $upstreamLexiconBackports
-$attributionHash = (Get-FileHash -LiteralPath $attribution -Algorithm SHA256).Hash.ToLowerInvariant()
-$inputKey = Get-ContentFingerprint -Root $root -Paths $inputPaths -Values @($pin,$Output,$Licenses,$attributionHash)
+$inputKey = Get-ContentFingerprint -Root $root -Paths $inputPaths -Values @($pin,$Output,$Licenses)
 $outputManifest = Join-Path $root 'build/data-output-cache.json'
 $stage = Start-TestStage -Name 'Prepare runtime data and licenses' -Category 'data.prepare'
 try {
@@ -80,9 +78,7 @@ try {
         foreach ($pack in @('quotes','acgmeme')) {
             Copy-Item "$exportRoot/data/packs/$pack-add.tsv","$exportRoot/data/packs/$pack.json" "$data/packs" -Force
         }
-        foreach ($pack in 'acg','quotes') {
-            [IO.File]::AppendAllText("$data/packs/$pack-add.tsv", [IO.File]::ReadAllText("$root/data/packs/$pack-add.tsv"))
-        }
+        [IO.File]::AppendAllText("$data/packs/quotes-add.tsv", [IO.File]::ReadAllText("$root/data/packs/quotes-add.tsv"))
         Copy-Item "$root/LICENSES/spongebob-quotes.md" $licenseDir -Force
         # Off until chosen, but always shipped as upstream's app bundles them, with boost and protect tables.
         foreach ($pack in @('medical','legal','astro')) {
@@ -101,8 +97,6 @@ try {
         }
         $noticeText = [regex]::Replace($template, "(?m)^$([regex]::Escape($marker))$", { $nsi })
         [IO.File]::WriteAllText((Join-Path $licenseDir 'CC-BY-SA-4.0-attribution.txt'), $noticeText, [Text.UTF8Encoding]::new($false))
-        # The per-source attribution of 常談 ships beside the licenses, as upstream's app does.
-        Copy-Item -LiteralPath $attribution -Destination $licenseDir -Force
     }
 
     # Build the lexicon first, then its matching index. Publish each new file without

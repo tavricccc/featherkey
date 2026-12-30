@@ -15,7 +15,7 @@ mod windows_mapped_image_tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
-            dir.join("mcbpmf-data.txt"),
+            dir.join("bopomola-data.txt"),
             "ㄋㄧˇ 你 -1\nㄋㄧˇ 妳 -1\nㄏㄠˇ 好 -1\nㄋㄧˇ-ㄏㄠˇ 你好 -2\n",
         )
         .unwrap();
@@ -40,7 +40,7 @@ mod windows_mapped_image_tests {
     #[test]
     fn windows_pack_switches_use_only_their_active_word_boost_tables() {
         let (dir, model, _) = sjlx_fixture("pack-boost");
-        let base = dir.join("mcbpmf-data.txt");
+        let base = dir.join("bopomola-data.txt");
         let mut words = std::fs::read_to_string(&base).unwrap();
         words.push_str("ㄋㄧˇ-ㄏㄠˇ 妳好 -3\nㄋㄧˇ-ㄏㄠˇ 您好 -3\n");
         std::fs::write(&base, words).unwrap();
