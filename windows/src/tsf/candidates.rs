@@ -47,6 +47,7 @@ pub struct Candidates {
     native: Cell<bool>,
     pub revision: Cell<u64>,
     caret: Cell<RECT>,
+    word_offset: Cell<Option<i32>>,
     pub theme: Cell<u32>,
     pub appearance: Cell<crate::appearance::Appearance>,
     pub size: Cell<u32>,
@@ -87,6 +88,7 @@ pub unsafe fn new(
         native: Cell::new(true),
         revision: Cell::new(0),
         caret: Cell::new(RECT::default()),
+        word_offset: Cell::new(None),
         theme: Cell::new(theme),
         appearance: Cell::new(crate::appearance::Appearance::default()),
         size: Cell::new(size),
@@ -147,6 +149,7 @@ impl Candidates {
         self.root_selected.set(None);
         self.collapsed_prediction.borrow_mut().take();
         self.set_root_codes(None);
+        self.word_offset.set(None);
         *self.snapshot.borrow_mut() = Snapshot::default();
     }
     pub fn release(&self) {
@@ -281,10 +284,64 @@ impl Candidates {
         if listed {
             self.manager.UpdateUIElement(self.id.get())?;
         }
+        self.word_offset.set(word_offset);
         if empty || !self.native.get() {
             self.show(false)?;
             return Ok(());
         }
+        let Some((owner, rect)) = self.resolve_caret(context, cookie, range, word_offset)? else {
+            self.show(false)?;
+            return Ok(());
+        };
+        self.view.set(owner);
+        self.caret.set(rect);
+        let shown = self.show(true);
+        if let Err(e) = &shown {
+            super::trace(format_args!("show: {e}"));
+        }
+        shown
+    }
+    /// Repositions an already-open candidate window after `OnLayoutChange` without
+    /// re-notifying TSF UI elements or redrawing when the caret and view are unchanged.
+    pub unsafe fn reposition(
+        &self,
+        context: &ITfContext,
+        cookie: u32,
+        range: &ITfRange,
+    ) -> Result<()> {
+        let empty = {
+            let state = self.snapshot.borrow();
+            state.candidates.is_empty()
+                && state.preedit.is_empty()
+                && state.english_run_utf16_len == 0
+                && self.root_codes.borrow().is_none()
+        };
+        if empty || !self.native.get() {
+            return Ok(());
+        }
+        let Some((owner, rect)) = self.resolve_caret(context, cookie, range, self.word_offset.get())? else {
+            self.show(false)?;
+            return Ok(());
+        };
+        let shown = self.host.borrow().as_ref().is_some_and(|h| h.shown());
+        if shown && owner == self.view.get() && rect == self.caret.get() {
+            return Ok(());
+        }
+        self.view.set(owner);
+        self.caret.set(rect);
+        let shown = self.show(true);
+        if let Err(e) = &shown {
+            super::trace(format_args!("reposition: {e}"));
+        }
+        shown
+    }
+    unsafe fn resolve_caret(
+        &self,
+        context: &ITfContext,
+        cookie: u32,
+        range: &ITfRange,
+        word_offset: Option<i32>,
+    ) -> Result<Option<(HWND, RECT)>> {
         let view = context.GetActiveView()?;
         let word_rect = word_offset.and_then(|offset| {
             let anchor = range.Clone().ok()?;
@@ -311,32 +368,26 @@ impl Candidates {
         if let Err(e) = &extent {
             super::trace(format_args!("GetTextExt: {:?}", e.code()));
         }
+        let owner = view.GetWnd().unwrap_or_default();
         if extent.is_err() || rect == RECT::default() {
-            // WinUI/XAML hosts often report no layout; keep the panel at the last caret or the view.
-            let screen = view.GetScreenExt().unwrap_or_default();
+            // WinUI/XAML hosts often report no layout; reuse the last physical caret without converting it again.
             if self.caret.get() != RECT::default() {
-                rect = self.caret.get();
-            } else if screen != RECT::default() {
+                return Ok(Some((owner, self.caret.get())));
+            }
+            let screen = view.GetScreenExt().unwrap_or_default();
+            if screen != RECT::default() {
                 rect = RECT { left: screen.left, top: screen.top, right: screen.left, bottom: screen.top };
             } else {
-                self.show(false)?;
-                return Ok(());
+                return Ok(None);
             }
         }
-        let owner = view.GetWnd().unwrap_or_default();
-        self.view.set(owner);
         let _ = super::service::physical(owner, &mut rect);
-        self.caret.set(rect);
-        let shown = self.show(true);
-        if let Err(e) = &shown {
-            super::trace(format_args!("show: {e}"));
-        }
-        shown
+        Ok(Some((owner, rect)))
     }
     fn show(&self, visible: bool) -> Result<()> {
         let mut host = self.host.borrow_mut();
         // Immersive hosts only show IME windows owned by the app window (Microsoft IME
-        // requirements); the owner is fixed at creation, so recreate when it changes.
+        // requirements); the owner is fixed at creation, so recreate only when it changes.
         let owner = if crate::broker::app_container() {
             let view = self.view.get();
             Some(if view.is_invalid() { unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } } else { view })
@@ -344,11 +395,7 @@ impl Candidates {
         } else {
             None
         };
-        if owner.is_some()
-            && host
-                .as_ref()
-                .is_some_and(|h| unsafe { GetWindow(h.window, GW_OWNER) }.ok() != owner)
-        {
+        if host.as_ref().is_some_and(|h| !h.owner_matches(owner)) {
             *host = None;
         }
         if visible
