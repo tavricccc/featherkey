@@ -61,8 +61,11 @@ impl Data {
             operation: RefCell::new(Some(Box::new(operation))),
         }
         .into();
+        let was_requesting = self.requesting.replace(true);
         // SAFETY: TSF retains the edit interface as needed. The session owns its callback and service.
-        unsafe { context.RequestEditSession(client, &edit, flags) }
+        let result = unsafe { context.RequestEditSession(client, &edit, flags) };
+        self.requesting.set(was_requesting);
+        result
     }
     pub(in crate::tsf) fn reload_mode(&self) -> Option<u32> {
         let state = self.state.try_borrow().ok()?;

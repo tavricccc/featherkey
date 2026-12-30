@@ -106,6 +106,7 @@ struct Item {
 }
 pub struct Host {
     pub window: HWND,
+    pub(crate) owner: Option<HWND>,
     callback: HWND,
     pub sequence: i32,
     pressed: Option<Pressed>,
