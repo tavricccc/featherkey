@@ -95,6 +95,10 @@ pub struct State {
     pub(super) shift_ascii: bool,
     observer: Option<super::modifiers::Observer>,
     pub raw_reading: String,
+    /// Last preedit, caret and active segment actually written to the TSF composition.
+    pub(super) written_preedit: String,
+    pub(super) written_cursor: Option<u32>,
+    pub(super) written_segment: Option<[u32; 2]>,
     /// The character before the cursor for 中英文之間自動加空格 (upstream cjk-spacing section 1); `None` when unknown.
     pub spacing_prev: Option<char>,
 }
@@ -131,6 +135,9 @@ impl Default for State {
             shift_ascii: false,
             observer: None,
             raw_reading: String::new(),
+            written_preedit: String::new(),
+            written_cursor: None,
+            written_segment: None,
             spacing_prev: None,
         }
     }
@@ -159,6 +166,11 @@ impl State {
     fn retire_core(&mut self) {
         resident::retire((std::mem::take(&mut self.engine), self.preload.take()));
     }
+    pub(super) fn clear_written(&mut self) {
+        self.written_preedit.clear();
+        self.written_cursor = None;
+        self.written_segment = None;
+    }
     fn park_engine(&mut self) {
         if self.engine.is_open() {
             resident::park(self.core_config(), std::mem::take(&mut self.engine));
@@ -178,6 +190,7 @@ pub struct Data {
     pub(super) symbol_key_registered: Cell<bool>,
     pub ending: Cell<bool>,
     pub editing: Cell<bool>,
+    pub(super) requesting: Cell<bool>,
     pending_edits: Cell<usize>,
     pub mode_revision: Cell<u64>,
     pub(super) email: super::email::Email,
@@ -239,6 +252,7 @@ pub fn new() -> ITfTextInputProcessorEx {
         symbol_key_registered: Cell::new(false),
         ending: Cell::new(false),
         editing: Cell::new(false),
+        requesting: Cell::new(false),
         pending_edits: Cell::new(0),
         mode_revision: Cell::new(0),
         email: Default::default(),
@@ -324,7 +338,10 @@ impl Data {
                 return Ok(());
             }
             self.ascii_spacing_continuation.set(false);
-            let mut composition = self.state.borrow().composition.clone();
+            let (mut composition, width, prev) = {
+                let s = self.state.borrow();
+                (s.composition.clone(), s.full_width, (s.written_preedit.clone(), s.written_cursor, s.written_segment))
+            };
             let range = if let Some(c) = &composition {
                 c.GetRange()?
             } else {
@@ -332,11 +349,17 @@ impl Data {
                     .cast::<ITfInsertAtSelection>()?
                     .InsertTextAtSelection(cookie, TF_IAS_QUERYONLY, &[])?
             };
-            if composition.is_some() && self.state.borrow().snapshot.active_segment.is_some() {
+            let preedit = if width { crate::input::full_width(&out.preedit) } else { out.preedit.clone() };
+            let plan = selection::CompositionPlan::compute(
+                composition.is_some(),
+                !out.commit.is_empty(),
+                (&prev.0, prev.1, prev.2),
+                (&preedit, out.cursor, out.active_segment),
+            );
+            if composition.is_some() && prev.2.is_some() && (out.preedit.is_empty() || !out.commit.is_empty() || plan.set_attrs) {
                 let _ = context.GetProperty(&GUID_PROP_ATTRIBUTE).and_then(|p| p.Clear(cookie, &range));
             }
             self.diagnostic_range("apply.initial_range",&range,cookie,0);
-            let width = self.state.borrow().full_width;
             let committed = self.state.borrow().emitted(&out.commit);
             // Only the text sent to the application gains the spaces; the core's commit and learning stay as they are.
             let committed = {
@@ -367,7 +390,10 @@ impl Data {
                     self.ending.set(true);
                     let result = c.EndComposition(cookie);
                     self.ending.set(false);
-                    self.state.borrow_mut().composition = None;
+                    let mut s = self.state.borrow_mut();
+                    s.composition = None;
+                    s.clear_written();
+                    drop(s);
                     result?;
                 }
                 range.Collapse(cookie, TF_ANCHOR_END)?;
@@ -385,13 +411,14 @@ impl Data {
                     self.diagnostic("composition.start.end",Some(context),None,Some(created.as_ref().err().map_or(0,|e|e.code().0)));
                     self.state.borrow_mut().composition = Some(created?);
                 }
-                // Start before the first write, avoiding TSF's temporary
-                // composition that otherwise commits the first character.
-                let preedit = if width { crate::input::full_width(&out.preedit) } else { out.preedit.clone() };
-                self.diagnostic_range("write.preedit.begin",&range,cookie,preedit.encode_utf16().count());
-                let result=range.SetText(cookie, 0, &preedit.encode_utf16().collect::<Vec<_>>());
-                self.diagnostic("write.preedit.end",Some(context),None,Some(result.as_ref().err().map_or(0,|e|e.code().0)));
-                result?;
+                // Start before the first write, avoiding TSF's temporary composition that otherwise commits
+                // the first character. Skip rewriting unchanged text so hosts keep caret and layout intact.
+                if plan.set_text {
+                    self.diagnostic_range("write.preedit.begin",&range,cookie,preedit.encode_utf16().count());
+                    let result=range.SetText(cookie, 0, &preedit.encode_utf16().collect::<Vec<_>>());
+                    self.diagnostic("write.preedit.end",Some(context),None,Some(result.as_ref().err().map_or(0,|e|e.code().0)));
+                    result?;
+                }
             } else if let Some(c) = composition {
                 self.diagnostic_range("write.clear.begin",&range,cookie,0);
                 range.SetText(cookie, 0, &[])?;
@@ -410,33 +437,30 @@ impl Data {
                 let mut s = self.state.borrow_mut();
                 if out.preedit.is_empty() {
                     s.shift_ascii = false;
+                    s.clear_written();
+                } else {
+                    s.written_preedit = preedit;
+                    s.written_cursor = Some(out.cursor);
+                    s.written_segment = out.active_segment;
                 }
                 s.snapshot = out.clone();
             }
             // The engine snapshot supplies the active composition span in UTF-16 units.
-            if !out.preedit.is_empty() {
+            if !out.preedit.is_empty() && plan.set_attrs {
                 if let (Some(atom), Some(segment)) = (self.active_word_atom.get(), out.active_segment) {
                     let _ = super::composition_style::mark(context, cookie, &range, atom, segment);
                 }
+                if plan.attrs_only() {
+                    selection::announce_attributes(self.state.borrow().composition.as_ref(), cookie, &range);
+                }
             }
-            let caret = range.Clone()?;
-            caret.Collapse(cookie, TF_ANCHOR_START)?;
-            let mut moved = 0;
-            caret.ShiftEnd(cookie, out.cursor as i32, &mut moved, std::ptr::null())?;
-            caret.Collapse(cookie, TF_ANCHOR_END)?;
-            let selection = TF_SELECTION {
-                range: std::mem::ManuallyDrop::new(Some(caret.clone())),
-                style: TF_SELECTIONSTYLE {
-                    ase: TF_AE_NONE,
-                    fInterimChar: false.into(),
-                },
-            };
-            let mut selections = [selection];
-            let result = context.SetSelection(cookie, &selections);
-            drop(std::mem::ManuallyDrop::take(&mut selections[0].range));
-            self.diagnostic_range("selection.request",&caret,cookie,0);
-            self.diagnostic("selection.result",Some(context),None,Some(result.as_ref().err().map_or(0,|e|e.code().0)));
-            result?;
+            let caret = selection::caret_at(&range, cookie, out.cursor)?;
+            if plan.set_caret || out.preedit.is_empty() || !out.commit.is_empty() {
+                let result = selection::set_caret(context, cookie, &caret);
+                self.diagnostic_range("selection.request",&caret,cookie,0);
+                self.diagnostic("selection.result",Some(context),None,Some(result.as_ref().err().map_or(0,|e|e.code().0)));
+                result?;
+            }
             self.mixed_email(&out);
             self.present_candidates(context, cookie, &caret, out, selected, learning_changed)?;
             self.show_email(context, cookie)?;

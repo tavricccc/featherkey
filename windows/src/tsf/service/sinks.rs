@@ -60,7 +60,10 @@ impl ITfCompositionSink_Impl for Service_Impl {
         if !self.data.ending.get()
             && self.data.state.borrow().composition.as_ref() == ended.as_ref()
         {
-            self.data.state.borrow_mut().composition = None;
+            let mut s = self.data.state.borrow_mut();
+            s.composition = None;
+            s.clear_written();
+            drop(s);
             self.data.cancel()?;
         }
         Ok(())
@@ -124,7 +127,7 @@ impl ITfTextLayoutSink_Impl for Service_Impl {
         code: TfLayoutCode,
         _: Ref<ITfContextView>,
     ) -> Result<()> {
-        if !self.data.editing.get() {
+        if !self.data.editing.get() && !self.data.requesting.get() {
             self.data.layout(context.ok()?, code)?;
         }
         Ok(())
@@ -142,6 +145,7 @@ impl ITfTextEditSink_Impl for Service_Impl {
         // SAFETY: TSF lends the record, context and read cookie for this notification only.
         unsafe {
             if self.data.editing.get()
+                || self.data.requesting.get()
                 || self.data.state.borrow().context.as_ref() != context.as_ref()
             {
                 return Ok(());
@@ -235,7 +239,7 @@ impl Service_Impl {
             let mut text = vec![0u16; size];
             let mut target = 0;
             left.GetText(cookie, 0, &mut text, &mut target)?;
-            self.move_engine_cursor(target)?;
+            self.move_engine_cursor(context, target)?;
         } else if let Some(association) = association {
             let start = caret.CompareStart(cookie, &association, TF_ANCHOR_START)?;
             let end = caret.CompareEnd(cookie, &association, TF_ANCHOR_END)?;
@@ -251,40 +255,61 @@ impl Service_Impl {
         }
         Ok(())
     }
-    fn move_engine_cursor(&self, target: u32) -> Result<()> {
-        let mut s = self.data.state.borrow_mut();
-        if target == s.snapshot.cursor || s.special.mode != 0 {
-            return Ok(());
-        }
-        if s.associated.active() {
-            s.associated.clear();
-            s.association_caret = None;
-        } else if !s.snapshot.candidates.is_empty() {
-            output(s.engine.key(ShanjieKey {
-                kind: 6,
-                ch: 0,
-                modifiers: 0,
-            }))?;
-        }
-        let mut out = output(s.engine.key(ShanjieKey {
-            kind: 11,
-            ch: 0,
-            modifiers: 0,
-        }))?;
-        while out.cursor < target {
-            let next = output(s.engine.key(ShanjieKey {
-                kind: 8,
-                ch: 0,
-                modifiers: 0,
-            }))?;
-            if next.cursor <= out.cursor {
-                break;
+    fn move_engine_cursor(&self, context: &ITfContext, target: u32) -> Result<()> {
+        let sync = {
+            let mut s = self.data.state.borrow_mut();
+            if target == s.snapshot.cursor
+                || s.special.mode != 0
+                || crate::input::pending(&s.snapshot)
+            {
+                return Ok(());
             }
-            out = next;
-        }
-        s.snapshot = out;
-        if let Some(c) = &s.candidates {
-            c.data.close();
+            s.written_cursor = Some(target);
+            let old_preedit = s.snapshot.preedit.clone();
+            let old_segment = s.written_segment;
+            if s.associated.active() {
+                s.associated.clear();
+                s.association_caret = None;
+            } else if !s.snapshot.candidates.is_empty() {
+                output(s.engine.key(ShanjieKey {
+                    kind: 6,
+                    ch: 0,
+                    modifiers: 0,
+                }))?;
+            }
+            let mut out = output(s.engine.key(ShanjieKey {
+                kind: 11,
+                ch: 0,
+                modifiers: 0,
+            }))?;
+            while out.cursor < target {
+                let next = output(s.engine.key(ShanjieKey {
+                    kind: 8,
+                    ch: 0,
+                    modifiers: 0,
+                }))?;
+                if next.cursor <= out.cursor {
+                    break;
+                }
+                out = next;
+            }
+            let needs_sync = out.cursor != target
+                || out.active_segment != old_segment
+                || out.preedit != old_preedit;
+            s.snapshot = out.clone();
+            if let Some(c) = &s.candidates {
+                c.data.close();
+            }
+            needs_sync.then_some(out)
+        };
+        if let Some(snapshot) = sync {
+            let data = self.data.clone();
+            let current = context.clone();
+            let _ = self.data.request_current(
+                context,
+                TF_ES_READWRITE | TF_ES_ASYNCDONTCARE,
+                move |cookie| data.apply(&current, cookie, snapshot, false),
+            );
         }
         Ok(())
     }
