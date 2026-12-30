@@ -15,7 +15,7 @@ $dataDirInit = '            data_dir: None,'
 foreach ($contract in @($install,$attach,$dataDir,$dataDirInit)) {
     if ([regex]::Matches($content,[regex]::Escape($contract)).Count -ne 1) { throw "Prediction index contract changed: $contract" }
 }
-$content = $content.Replace($dataDir, "$dataDir`n    windows_personal_lexicon: bool,").Replace($dataDirInit, "$dataDirInit`n            windows_personal_lexicon: false,")
+$content = $content.Replace($dataDir, "$dataDir`n    windows_personal_lexicon: bool,`n    windows_resident: bool,").Replace($dataDirInit, "$dataDirInit`n            windows_personal_lexicon: false,`n            windows_resident: false,")
 $content = $content.Replace($install, @'
     fn install_lm(&mut self, lm: Arc<Lm>, shared: Option<&Shared>) -> Result<(), EngineError> {
         self.install_lm_with_index(lm, shared, None)

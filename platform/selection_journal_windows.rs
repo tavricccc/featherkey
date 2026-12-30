@@ -24,7 +24,9 @@ impl Learner {
         for change in undo.into_iter().rev() {
             match change {
                 WindowsLearningUndo::Updated(i, record) => self.records[i] = record,
-                WindowsLearningUndo::Appended => self.remove_at(vec![self.records.len() - 1]),
+                WindowsLearningUndo::Appended => {
+                    let _ = self.remove_at(vec![self.records.len() - 1]);
+                }
                 WindowsLearningUndo::Removed(i, record) => {
                     let last = self.records.len();
                     let key = record.reading.clone();

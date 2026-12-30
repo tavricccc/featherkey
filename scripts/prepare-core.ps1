@@ -62,13 +62,30 @@ Copy-Item (Join-Path $root 'platform/lexicon_windows.rs') (Join-Path $output 'sr
 $content += "`ninclude!(`"lexicon_windows.rs`");`n"
 Set-Content $lib $content -Encoding utf8NoBOM
 & "$PSScriptRoot/prepare-lm.ps1" -CorePath $output
-& "$PSScriptRoot/prepare-rerank.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-candidates.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-keys.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-smart-input.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-selection-learning.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-resident.ps1" -CorePath $output
 & "$PSScriptRoot/prepare-learning-access.ps1" -CorePath $output
+# Register Windows overlay fields with upstream's exhaustive layout-switch check.
+$layoutSwitch = Join-Path $output 'src/engine/layout_switch.rs'
+$layoutSource = (Get-Content $layoutSwitch -Raw).Replace("`r`n","`n")
+$macroSig = '    (kept: $($kept:ident)*; cleared: $($cleared:ident)*; switched: $($switched:ident)*;) => {'
+$macroBody = '                $($switched: _,)*'
+$keptAnchor = '        table_thread full_width_keys;'
+$switchedAnchor = '        space_english reverted split auto_point auto_event noop eaten depth d_shown d_emitted;'
+$resetAnchor = '        self.d_emitted = 0;'
+foreach ($anchor in @($macroSig,$macroBody,$keptAnchor,$switchedAnchor,$resetAnchor)) {
+    if ([regex]::Matches($layoutSource,[regex]::Escape($anchor)).Count -ne 1) { throw "Upstream layout_switch contract changed: $anchor" }
+}
+$layoutSource = $layoutSource.
+    Replace($macroSig, '    (kept: $($kept:ident)*; cleared: $($cleared:ident)*; switched: $($switched:ident)*; windows_reset: $($wreset:ident)*;) => {').
+    Replace($macroBody, '                $($switched: _,)*' + "`n" + '                $($wreset: _,)*').
+    Replace($keptAnchor, "        table_thread full_width_keys`n        windows_personal_lexicon windows_resident windows_punct_enabled windows_idle_symbols windows_full_punct_mask windows_chinese_punct standalone_tones`n        mixed_input mixed_tolerance mixed_english_writing custom_writings enter_to_cursor punctuation_keeps_reading lone_digit_literal`n        tones_over_digits space_inputs_zhuyin windows_reading_item zhuyin_only windows_shifted_boundaries`n        windows_selection_learning windows_confirmed;").
+    Replace($switchedAnchor, "$switchedAnchor`n    windows_reset:`n        windows_raw pending_literal typed_literals mixed_raw mixed_latin mixed_explicit_english mixed_shifted_end run_shifted windows_learning_prefix`n        windows_shift_ascii mixed_display_char windows_partial_commit;").
+    Replace($resetAnchor, "        self.d_emitted = 0;`n        self.windows_shift_ascii = false;`n        self.mixed_display_char = None;`n        self.windows_partial_commit = false;")
+Set-Content $layoutSwitch $layoutSource -Encoding utf8NoBOM
 Save-ContentCache -Root $output -ManifestPath $cacheManifest -Key $key -Paths $cachePaths
     Complete-TestStage -Stage $stage -Status 'passed' -Details @{ cache='miss'; upstream_commit=$pin.commit }
 } catch {

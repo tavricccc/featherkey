@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 param([Parameter(Mandatory)][string]$CorePath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -45,7 +45,7 @@ Replace-LearningContract '        let (m, end) = (reading.len(), self.cursor);' 
         let (m, end) = (reading.len(), self.cursor);
         let picked = self.learning && m >= NEWWORD_MIN && reading[..] == self.syls[start..end];
 '@.TrimEnd()
-Replace-LearningContract 'self.fixed.push(Fixed { picked: false, start, end: start + m, word, pre, key,' 'self.fixed.push(Fixed { picked, start, end: start + m, word, pre, key,'
+Replace-LearningContract 'self.fixed.push(fix(start, start + m, word, pre, key));' 'self.fixed.push(Fixed { picked, ..fix(start, start + m, word, pre, key) });'
 Replace-LearningContract '        self.fixed.push(Fixed { picked: false, start, end, word, pre, key, pick_keys, zh,' @'
         let picked = self.learning && (idx >= c.rows.len() || end - start >= NEWWORD_MIN) && !c.alt.contains_key(&idx);
         self.fixed.push(Fixed { picked, start, end, word, pre, key, pick_keys, zh,
@@ -70,7 +70,7 @@ Replace-LearningContract @'
         let mut delta_fixed = Vec::with_capacity(fixed.len());
         for f in fixed {
 '@.TrimEnd()
-Replace-LearningContract "            } else {`n                // A fixed new word scores S(w) of its record" "            } else if self.windows_confirmed.has(r, &f.word) {`n                (NEWWORD_SHADOW, 0.0)`n            } else {`n                // A fixed new word scores S(w) of its record"
+Replace-LearningContract "        } else {`n            // A fixed new word scores S(w) of its record" "        } else if self.windows_confirmed.has(r, word) {`n            Some((NEWWORD_SHADOW, 0.0))`n        } else {`n            // A fixed new word scores S(w) of its record"
 Replace-LearningContract @'
         for gap in 0..=self.fixed.len() {
             let from = if gap == 0 { 0 } else { self.fixed[gap - 1].end };
@@ -82,7 +82,7 @@ Replace-LearningContract @'
 '@.TrimEnd()
 Replace-LearningContract 'let prev = match gap.checked_sub(1).map(|g| &self.fixed[g]) {' 'let prev = match gap.checked_sub(1).map(|g| &fixed[g]) {'
 # The candidate window lists confirmed words with the lexicon's of the same length; the reading's choice comes first.
-Replace-LearningContract '        for l in (1..=self.lex.max_len.max(NEWWORD_MAX).min(max_cap)).rev() {' "        let special_items = list.len() - rows.len();`n        let confirmed_on = self.windows_confirmed_on();`n        let mut preferred = None;`n        for l in (1..=self.lex.max_len.max(NEWWORD_MAX).min(max_cap)).rev() {"
+Replace-LearningContract '        for l in (1..=self.max_window_len().min(max_cap)).rev() {' "        let special_items = list.len() - rows.len();`n        let confirmed_on = self.windows_confirmed_on();`n        let mut preferred = None;`n        for l in (1..=self.max_window_len().min(max_cap)).rev() {"
 Replace-LearningContract "        }`n        self.variant_move_for(&mut list, &mut rows, anchor_start);`n        // Fuzzy input" @'
             for word in self.windows_confirmed.candidates(key).filter(|_| confirmed_on && key.len() == l) {
                 if preferred.is_none() { preferred = Some(word.to_string()); }
@@ -119,7 +119,7 @@ Replace-JournalContract '    new_count: usize,' "    new_count: usize,`n    wind
 Replace-JournalContract "            new_count: 0,`n            gen: 0,`n        };" "            new_count: 0,`n            gen: 0,`n            windows_undo: None,`n        };"
 Replace-JournalContract 'let r = &mut self.records[i];' "self.windows_remember(i);`n        let r = &mut self.records[i];" 3
 Replace-JournalContract '                self.records.push(r.clone());' "                if let Some(undo) = &mut self.windows_undo { undo.push(WindowsLearningUndo::Appended); }`n                self.records.push(r.clone());"
-Replace-JournalContract '            let last = self.records.len() - 1;' "            if let Some(undo) = &mut self.windows_undo { undo.push(WindowsLearningUndo::Removed(i, self.records[i].clone())); }`n            let last = self.records.len() - 1;"
+Replace-JournalContract '        let last = self.records.len() - 1;' "        if let Some(undo) = &mut self.windows_undo { undo.push(WindowsLearningUndo::Removed(i, self.records[i].clone())); }`n        let last = self.records.len() - 1;"
 Replace-JournalContract '        self.records.clear();' "        self.windows_undo = None;`n        self.records.clear();"
 $learnContent += "`n" + (Get-Content "$root/platform/selection_journal_windows.rs" -Raw)
 Set-Content $learnFile $learnContent -Encoding utf8NoBOM

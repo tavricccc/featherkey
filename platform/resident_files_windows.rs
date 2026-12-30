@@ -28,7 +28,7 @@ fn stamp_files(paths: Vec<std::path::PathBuf>) -> Result<FileStamp, EngineError>
 }
 fn core_resource_stamp(data: &Path, personal: Option<&Path>) -> Result<FileStamp, EngineError> {
     let mut paths: Vec<_> = [
-        "mcbpmf-data.txt",
+        "bopomola-data.txt",
         "overlay-add.tsv",
         "sandhi-add.tsv",
         "names-add.tsv",

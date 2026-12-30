@@ -17,7 +17,8 @@ impl Engine {
             return Vec::new();
         }
         // Lower case asks for words alone; upper case would add upstream's words of letters and Han characters.
-        let mut row = self.run_row_for(&typed.to_ascii_lowercase(), self.cursor);
+        let lower = typed.to_ascii_lowercase();
+        let mut row = self.run_row_for(&lower, &typed, self.cursor);
         let upper = typed.len() >= 2 && typed.bytes().take(2).all(|ch| ch.is_ascii_uppercase());
         for item in &mut row {
             let rest = item.word[typed.len()..].to_ascii_lowercase();

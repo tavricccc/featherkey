@@ -78,7 +78,7 @@ function Test-CompiledLexicon([string]$Data) {
         Fail 'dist/data/lexicon-core.sjlx has an invalid content SHA-256.'
     }
     $sourceAt = 80
-    foreach ($name in 'mcbpmf-data.txt','overlay-add.tsv','sandhi-add.tsv','names-add.tsv','variant-order.tsv','digits.tsv') {
+    foreach ($name in 'bopomola-data.txt','overlay-add.tsv','sandhi-add.tsv','names-add.tsv','variant-order.tsv','digits.tsv') {
         $source = Join-Path $Data $name
         if (!(Test-Path -LiteralPath $source -PathType Leaf) -or
             (Get-Item -LiteralPath $source).Length -ne [BitConverter]::ToUInt64($image, $sourceAt) -or
@@ -90,23 +90,23 @@ function Test-CompiledLexicon([string]$Data) {
 }
 
 function Test-CompiledPredictionIndex([string]$Data) {
-    # Release artifacts pair a validated SJPI v2 image (HEADER_LEN=328, HASH_AT=296) with the same shipped model
+    # Release artifacts pair a validated SJPI v5 image (HEADER_LEN=616, HASH_AT=584) with the same shipped model
     # and lexicon. Core validates the full index structure and cap when mapping.
     $path = Join-Path $Data "$($sources.builtin.folder)/predidx-core.sjpi"
     $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     if (!$file -or $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        $file.Length -lt 328 -or $file.Length -gt 64MB) {
+        $file.Length -lt 616 -or $file.Length -gt 192MB) {
         Fail 'The built-in predidx-core.sjpi is missing, linked or has an invalid size.'
         return
     }
     $image = [IO.File]::ReadAllBytes($path)
     if ([Text.Encoding]::ASCII.GetString($image, 0, 8) -cne 'SJPI0001' -or
-        [BitConverter]::ToUInt32($image, 8) -ne 2) {
+        [BitConverter]::ToUInt32($image, 8) -ne 5) {
         Fail 'The built-in predidx-core.sjpi has an invalid format or version.'
         return
     }
-    $hash = [Convert]::ToHexString($image, 296, 32)
-    [Array]::Clear($image, 296, 32)
+    $hash = [Convert]::ToHexString($image, 584, 32)
+    [Array]::Clear($image, 584, 32)
     if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($image)) -cne $hash) {
         Fail 'The built-in predidx-core.sjpi has an invalid content SHA-256.'
     }

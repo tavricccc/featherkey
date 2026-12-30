@@ -328,11 +328,11 @@ try {
     $rustVersion = (& rustc --version --verbose 2>&1 | Out-String).Trim()
     $cargoVersion = (& cargo --version 2>&1 | Out-String).Trim()
     $testKey = Get-ContentFingerprint -Root $root -Paths @(
-        'build/core/src','build/core/Cargo.toml',"build/test-resources/$upstreamPin/core/tests",'upstream/shanjie/core/Cargo.toml',
+        'build/core/src','build/core/include','build/core/Cargo.toml',"build/test-resources/$upstreamPin/core/tests",'upstream/shanjie/core/Cargo.toml',
         'scripts/test-core.ps1','MODEL-SOURCES.json','.cargo/config.toml'
     ) -Values @($upstreamPin,$rustVersion,$cargoVersion,$env:RUSTFLAGS,$env:CARGO_ENCODED_RUSTFLAGS)
     $testManifest = Join-Path $tree '.source-cache.json'
-    $testPaths = @('src','tests','Cargo.toml')
+    $testPaths = @('src','include','tests','Cargo.toml')
     $testTreeCheck = Start-TestStage -Name 'Validate isolated core test-source cache' -Category 'core.cache'
     try {
         $testTreeCacheHit = Test-ContentCache -Root $tree -ManifestPath $testManifest -Key $testKey -Paths $testPaths
@@ -347,7 +347,7 @@ try {
             $finalTree=$tree
             $tree=Join-Path $base ('.stage-'+[guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $tree -Force | Out-Null
-            Copy-Item "$root/build/core/src","$root/build/core/Cargo.toml" $tree -Recurse -Force
+            Copy-Item "$root/build/core/src","$root/build/core/include","$root/build/core/Cargo.toml" $tree -Recurse -Force
             Copy-Item "$resources/core/tests" $tree -Recurse -Force
             # Unprivileged Windows cannot make symlinks. An existing source is copied; a missing one (upstream's
             # "dangling symlink" cases) becomes a directory, which is the same "exists but cannot be read" case.
