@@ -111,7 +111,7 @@ impl Data {
         }
         let context = self.state.borrow().context.clone();
         if let Some(context) = context.filter(|_| self.profile_update.borrow().is_none()) {
-            self.layout(&context, TF_LC_CHANGE)?;
+            self.refresh_candidates(&context)?;
         }
         Ok(())
     }

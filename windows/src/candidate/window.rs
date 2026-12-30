@@ -8,6 +8,7 @@ impl Host {
             let text = Text::new(&text_factory)?;
             let mut host = Box::new(Self {
                 window: HWND::default(),
+                owner,
                 callback,
                 sequence: 0,
                 pressed: None,
@@ -111,6 +112,24 @@ impl Host {
     pub fn shown(&self) -> bool {
         // SAFETY: The Host retains its HWND until Drop.
         unsafe { IsWindowVisible(self.window).as_bool() }
+    }
+    /// Win32 resolves a child window passed as a popup's owner to its top-level root ancestor
+    /// (in UWP hosts such as Notepads `CoreWindow` sits beneath `ApplicationFrameWindow`),
+    /// so comparing `GetWindow(GW_OWNER)` directly against the child HWND would recreate the
+    /// candidate window on every update and make it flicker.
+    pub(crate) fn owner_matches(&self, requested: Option<HWND>) -> bool {
+        let Some(requested) = requested else {
+            return true;
+        };
+        // SAFETY: All queries are read-only HWND checks on this UI thread.
+        unsafe {
+            if self.owner == Some(requested) {
+                return IsWindow(Some(requested)).as_bool();
+            }
+            let root = GetAncestor(requested, GA_ROOT);
+            let root = if root.is_invalid() { requested } else { root };
+            GetWindow(self.window, GW_OWNER).ok() == Some(root)
+        }
     }
     pub(super) fn root_at(&self, x: i32, y: i32) -> Option<usize> {
         let ratio = self.size as f32 / 16.0;
@@ -268,24 +287,19 @@ impl Host {
     }
 
     unsafe fn show_frame(&self, shown: bool) -> Result<()> {
-        let (panel, (x, y)) = self.view();
-        let (x, y, w, h) = self.frame(panel, x, y);
-        // The bitmap update below places and sizes a window already on screen.
-        let keep = if shown {
-            SWP_NOMOVE | SWP_NOSIZE
-        } else {
-            SET_WINDOW_POS_FLAGS(0)
-        };
-        SetWindowPos(
-            self.window,
-            Some(HWND_TOPMOST),
-            x,
-            y,
-            w,
-            h,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW | keep,
-        )?;
+        // Update the layered bitmap, position and size before revealing a hidden window so DWM never flashes a stale frame.
         self.display()?;
+        if !shown {
+            SetWindowPos(
+                self.window,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE,
+            )?;
+        }
         self.animate();
         Ok(())
     }
@@ -305,4 +319,53 @@ unsafe fn work_area(caret: RECT) -> Result<MONITORINFO> {
         monitor.rcWork.right = monitor.rcWork.left + width.parse::<i32>().unwrap();
     }
     Ok(monitor)
+}
+
+#[cfg(test)]
+mod owner_tests {
+    use super::*;
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+
+    #[test]
+    fn child_owner_window_does_not_recreate_candidate_host() {
+        // SAFETY: All HWNDs are created on this test thread and destroyed before returning.
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            let make = |style, parent, x| {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("STATIC"),
+                    w!(""),
+                    style,
+                    x,
+                    0,
+                    50,
+                    50,
+                    parent,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let top = make(WS_POPUP, None, 0);
+            let child = make(WS_CHILD, Some(top), 0);
+            let sibling = make(WS_CHILD, Some(top), 50);
+            let other = make(WS_POPUP, None, 0);
+
+            let host = Host::start(HWND::default(), Some(child)).unwrap();
+            // Confirm Win32 promotes a child owner to its top-level ancestor.
+            assert_eq!(GetWindow(host.window, GW_OWNER).unwrap(), top);
+            assert_ne!(GetWindow(host.window, GW_OWNER).unwrap(), child);
+            assert!(host.owner_matches(Some(child)));
+            assert!(host.owner_matches(Some(sibling)));
+            assert!(!host.owner_matches(Some(other)));
+            drop(host);
+
+            for w in [other, sibling, child, top] {
+                let _ = DestroyWindow(w);
+            }
+            CoUninitialize();
+        }
+    }
 }

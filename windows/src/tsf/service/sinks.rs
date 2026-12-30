@@ -5,6 +5,12 @@ impl Data {
         if code == TF_LC_DESTROY {
             return self.cancel();
         }
+        self.update_candidates_view(context, false)
+    }
+    pub(in crate::tsf) fn refresh_candidates(self: &Rc<Self>, context: &ITfContext) -> Result<()> {
+        self.update_candidates_view(context, true)
+    }
+    fn update_candidates_view(self: &Rc<Self>, context: &ITfContext, full: bool) -> Result<()> {
         if self.state.borrow().context.as_ref() != Some(context) || {
             let s = self.state.borrow();
             s.snapshot.candidates.is_empty() && s.snapshot.preedit.is_empty()
@@ -31,7 +37,11 @@ impl Data {
                     )
                 };
                 if let Some(c) = c {
-                    c.update(&current, cookie, &range, state)?;
+                    if full {
+                        c.update(&current, cookie, &range, state)?;
+                    } else {
+                        c.reposition(&current, cookie, &range)?;
+                    }
                 }
                 Ok(())
             },
