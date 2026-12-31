@@ -1,7 +1,7 @@
 {
   "example_only": false,
   "format": 2,
-  "generated_at": "2026-12-30T13:04:43.057586+00:00",
+  "generated_at": "2026-12-31T08:20:06.620133+00:00",
   "models": [
     {
       "advisories": [
@@ -152,17 +152,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:01:43.709530+00:00",
+          "checked_at": "2026-12-31T08:16:15.737901+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/5227a23a5613890ebacdb8f848ec49441a506b419730a7681582a70a5b2af733.json",
+          "report": "reports/66144618cbbe43f7701844ac4a416bc3cecb4302322f8cbd191a48631b24b7d4.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:47.426271+00:00",
+          "checked_at": "2026-12-31T08:19:27.727840+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/6fc654d6e264c66f0044758d775ab7f4ee28279e293a5e4a958635aff3eef97a.json",
+          "report": "reports/ee3bfed5b0482c4dfb24647e3c683af3d2db1cf45b32f4390babe27ef99bd009.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -218,17 +218,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:00:50.438103+00:00",
+          "checked_at": "2026-12-31T08:15:25.264567+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/0623fc3bdb706c579ad76e4a116bc9b16a286ef7c234d782806c98e7c30ab8e1.json",
+          "report": "reports/c9e279e272702b208392fb515b59337d9c009259f6330bca9504cde03eeeb5f7.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:09.941979+00:00",
+          "checked_at": "2026-12-31T08:18:42.409289+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/376634e157b3771f3fedd581ed779ead203f98bf8c0e7149cc43cfb51fd55526.json",
+          "report": "reports/6e58e1f4d3c7300e97342ffc846f13b96bdd9a5d0c2cefa3d9344cf97c04563c.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -713,17 +713,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:00:31.154071+00:00",
+          "checked_at": "2026-12-31T08:15:07.078541+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/0e623ccfa835bacee4cb685c22377684941edc4c8c11b570bb89543437b8be96.json",
+          "report": "reports/d7e06bb0a56cede6c1aeee9593fbc4e29faf9667767f8527c88c48122b7c3616.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:00:56.697777+00:00",
+          "checked_at": "2026-12-31T08:18:26.710389+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/0132b96fa1b7fe3fb47f49b139808a5855868e22d63c2b94ed42131e50722ec4.json",
+          "report": "reports/d8ff445334af60cb9ec06906b5c31375694cf46e0c1ec6067fe890e2bb462b95.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -972,17 +972,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:01:25.510224+00:00",
+          "checked_at": "2026-12-31T08:15:58.589233+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/8d9bd91f2fe33ae92e49c1d57073ea54707bc587cc1aa5e04fb0fce66ba1f02a.json",
+          "report": "reports/3f371ebfffb6320975f7ea2c8203eead14573c6ee0c5332ac1b47b4a4b12673a.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:34.713984+00:00",
+          "checked_at": "2026-12-31T08:19:11.818265+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/6ca83f67362a9e35db4d1b0d3603c39e8bc13158180416a9672fb9e521d66704.json",
+          "report": "reports/af30e5144f9396dc4cdadc8878f1556b25d459543f87de4a590a2191a6d34e7c.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -1232,17 +1232,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:01:06.600046+00:00",
+          "checked_at": "2026-12-31T08:15:40.579429+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/28c21764e075def24cf8af4842e18bd6df00412ec2e6712d0fb8f4aa684d616b.json",
+          "report": "reports/a26051f17e1cdf3025b137da802ceb40df67918d790dc1d97ac56db52b081cbb.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:21.231686+00:00",
+          "checked_at": "2026-12-31T08:18:55.770776+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/8c74c1a71c0db791b6bef991be4c85522b648a718bf174c998fd3d8a71c77f54.json",
+          "report": "reports/c6a55ba5cab391748d51953565145523aa3b88fcb997820be19c151fd5ccc794.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -1302,17 +1302,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:01:17.525773+00:00",
+          "checked_at": "2026-12-31T08:15:50.899783+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/24e4764143d60e59d779dbca35137006820229e7da12a276fa9bafbaac5bb30f.json",
+          "report": "reports/535527c8b9a322f2399f8353a7a270a3c648e46b1f0ca45ebc08699d8f63e937.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:29.028581+00:00",
+          "checked_at": "2026-12-31T08:19:05.012094+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/2c78d9c24e73b0fe0b00ddd796bd81fa6ebbc61b66ccbc422af7bd7ad838173a.json",
+          "report": "reports/d914b1215c9d63ed0d0198a0898970776753012e5425ae9cb1e17d7412f39ff1.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -1368,17 +1368,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:00:58.508017+00:00",
+          "checked_at": "2026-12-31T08:15:32.911458+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/419a67a5cafb2ff087635228c1b3172bd970d2087f573c10e524e31ff48d016d.json",
+          "report": "reports/e8e71efaa402279a650b7f9238fdf0579d005f13c9bb80417f2fe7a5985366eb.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:15.578104+00:00",
+          "checked_at": "2026-12-31T08:18:49.107182+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/91ed3afa310082063615ad47e7669cb895b04ef002980b33377b2d3bc016b887.json",
+          "report": "reports/dd4c720990bdc2b032030a5d57d5489e8ec6c1db5e059459655c58abd1868899.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -1519,17 +1519,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:00:39.300219+00:00",
+          "checked_at": "2026-12-31T08:15:14.907254+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/5de496a7b0e261f789a26653c16303751c14854de645b6476f76ea9a886dc6f0.json",
+          "report": "reports/0597030147ace3f6e7eb735df8397eadef01653a512070d74b5b8372be04d095.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:02.388395+00:00",
+          "checked_at": "2026-12-31T08:18:33.394327+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/b4fa2df1143f2d7d5f05a0b5ca68a90af692a5f829ae331b488c5d6222f9886e.json",
+          "report": "reports/0db035c1d5ccd6c7d45bb9283622ba37352827ee6052b8f97ff3116b72753196.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -1655,17 +1655,17 @@
       ],
       "compatibility": [
         {
-          "checked_at": "2026-12-30T13:01:35.572521+00:00",
+          "checked_at": "2026-12-31T08:16:08.100051+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/235e068344aaa2d483bea23db9de0bfafb5e69cc81556435845b711c063e3116.json",
+          "report": "reports/610766778f7693191ea455fe6df11720de992c9a63bdab5e50cad69f312c9126.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x86"
         },
         {
-          "checked_at": "2026-12-30T13:01:41.790665+00:00",
+          "checked_at": "2026-12-31T08:19:20.980684+00:00",
           "profile_id": "windows-bundle-v1",
-          "report": "reports/17aed66671592ac8b75ad49edd93f9ed6ecf9423a4660b8d3bd2347b6cdac22e.json",
+          "report": "reports/e2c337520d38753018c86f9d3b27a51fdbb774a56105570501fb5598ecaf44e7.json",
           "source_commit": "f0999619c4ddc0d57ca4e0dfb54dafce5884c2e3",
           "state": "usable",
           "target": "windows-x64"
@@ -1746,5 +1746,5 @@
       ]
     }
   ],
-  "revision": "1ce0b91674fcf7a598e6c6b3216fe68bac67c63ddfd657436cce021b4fdeb964"
+  "revision": "6b37b1b43f789298172023c216b6b72e46139982f910ea687c04729c030b720b"
 }
