@@ -28,6 +28,7 @@ mod personal_data;
 pub mod progress;
 mod scheduled_task;
 mod staging;
+mod start_menu;
 #[cfg(test)]
 mod tests;
 mod transaction;
@@ -506,6 +507,10 @@ pub fn uninstall(target: &Path, policy: UserData) -> Result<Option<usize>> {
     }
     let _ = fs::remove_dir(&versions);
     let _ = fs::remove_dir(target);
+    let shortcut = start_menu::path()?;
+    safe_tree(&shortcut)?;
+    left.remove(&shortcut)?;
+    start_menu::notify_change(&shortcut);
     let mut empty = vec![versions, target.to_owned()];
     empty.extend(legacy::retire(target, &mut left)?);
     // What open programs still hold goes at the next sign-in or restart, with the folders.
