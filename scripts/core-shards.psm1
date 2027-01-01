@@ -8,10 +8,41 @@ function Test-CoreTestSummary([Text.RegularExpressions.Match]$Summary, [int]$Cas
         ([int]$Summary.Groups['passed'].Value + [int]$Summary.Groups['ignored'].Value) -eq $CaseCount
 }
 
-# Upstream's integration tests that exist on Windows. A file under #![cfg(unix)] compiles to an executable without tests.
+function Test-NonWindowsCfg([string]$Line) {
+    if($Line -notmatch '^#!?\[cfg\(([^]]*)\)\]'){return $false}
+    $expr=$Matches[1]
+    if($expr -match '\bnot\s*\(\s*windows\s*\)'){return $true}
+    if($expr -match '\bwindows\b' -or $expr -match '\bnot\s*\(\s*(?:unix|target_os\b)'){return $false}
+    $expr -match '\bunix\b|target_os\s*=\s*"(?:macos|linux)"'
+}
+
+# Upstream's integration tests that exist on Windows. Files under #![cfg(unix)] or whose #[test]
+# items are all gated to Unix/macOS/Linux compile to an executable without tests on Windows.
+function Test-CoreFileHasWindowsTests([string]$Path) {
+    $attrs=[Collections.Generic.List[string]]::new()
+    $testCount=0
+    foreach($raw in [IO.File]::ReadAllLines($Path)){
+        $line=$raw.Trim()
+        if($line.StartsWith('#![cfg(') -and (Test-NonWindowsCfg $line)){return $false}
+        if(!$line -or $line.StartsWith('//')){continue}
+        if($line.StartsWith('#[')){
+            $attrs.Add($line)
+            continue
+        }
+        if($attrs.Count){
+            if($attrs | Where-Object {$_ -match '^#\[test\]'}){
+                $testCount++
+                if(!($attrs | Where-Object {Test-NonWindowsCfg $_})){return $true}
+            }
+            $attrs.Clear()
+        }
+    }
+    $testCount -eq 0
+}
+
 function Get-CoreIntegrationTests([string]$Directory) {
     @(Get-ChildItem -LiteralPath $Directory -Filter *.rs |
-        Where-Object {!(Select-String -LiteralPath $_.FullName -Pattern '^#!\[cfg\(unix\)\]' -Quiet)} | ForEach-Object BaseName)
+        Where-Object {Test-CoreFileHasWindowsTests $_.FullName} | ForEach-Object BaseName)
 }
 
 function Get-CoreTestNames([string]$ProjectRoot) {
