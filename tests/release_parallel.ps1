@@ -30,7 +30,13 @@ foreach($path in $paths){
 }
 # Upstream's Unix-only tests build to executables without tests here, which a bundle must not expect.
 [IO.File]::WriteAllText((Join-Path $FixtureRoot 'upstream/shanjie/core/tests/unix_only.rs'),"//! A synthetic Unix test.`n#![cfg(unix)]`n")
-if('unix_only' -in (Get-CoreTestNames $FixtureRoot)){throw 'A Unix-only core test was planned for Windows.'}
+[IO.File]::WriteAllText((Join-Path $FixtureRoot 'upstream/shanjie/core/tests/unix_items_only.rs'),"#[cfg(any(target_os = `"macos`", target_os = `"linux`"))]`n#[test]`nfn mac_or_linux() {}`n#[cfg(unix)]`n#[test]`nfn unix_item() {}`n")
+[IO.File]::WriteAllText((Join-Path $FixtureRoot 'upstream/shanjie/core/tests/mixed_os.rs'),"#[cfg(unix)]`n#[test]`nfn unix_only_case() {}`n#[test]`nfn cross_platform_case() {}`n")
+$fixtureNames=@(Get-CoreTestNames $FixtureRoot)
+if('unix_only' -in $fixtureNames -or 'unix_items_only' -in $fixtureNames){throw 'A Unix-only core test was planned for Windows.'}
+if('mixed_os' -notin $fixtureNames){throw 'A cross-platform core test file was wrongly excluded.'}
+Remove-Item -LiteralPath (Join-Path $FixtureRoot 'upstream/shanjie/core/tests/mixed_os.rs') -Force
+if('asset_mode_maps' -in $names){throw 'Unix-only asset_mode_maps was planned for Windows.'}
 # The release plan in Python requires exactly the binaries the bundle here contains.
 $required=@(& python -c "import sys;sys.path.insert(0,sys.argv[1]);import release_ci;print('\n'.join(release_ci.core_suite_names()))" "$project/scripts")
 if($LASTEXITCODE){throw 'Cannot read the core suite the release plan requires.'}
