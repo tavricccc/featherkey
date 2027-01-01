@@ -5,11 +5,41 @@ import copy, hashlib, json, pathlib, re
 SCHEMA = 6
 COSTS = json.loads(pathlib.Path(__file__).with_name('release-costs.json').read_bytes())
 
+def _is_non_windows_cfg(line: str) -> bool:
+    match = re.match(r'^#!?\[cfg\(([^]]*)\)\]', line)
+    if not match:
+        return False
+    expr = match.group(1)
+    if re.search(r'\bnot\s*\(\s*windows\s*\)', expr):
+        return True
+    if re.search(r'\bwindows\b', expr) or re.search(r'\bnot\s*\(\s*(?:unix|target_os\b)', expr):
+        return False
+    return bool(re.search(r'\bunix\b|target_os\s*=\s*"(?:macos|linux)"', expr))
+
+def _has_windows_tests(path: pathlib.Path) -> bool:
+    attrs: list[str] = []
+    test_count = 0
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        line = raw.strip()
+        if line.startswith('#![cfg(') and _is_non_windows_cfg(line):
+            return False
+        if not line or line.startswith('//'):
+            continue
+        if line.startswith('#['):
+            attrs.append(line)
+            continue
+        if attrs:
+            if any(re.match(r'^#\[test\]', attr) for attr in attrs):
+                test_count += 1
+                if not any(_is_non_windows_cfg(attr) for attr in attrs):
+                    return True
+            attrs.clear()
+    return test_count == 0
+
 def core_suite_names():
     tests = pathlib.Path(__file__).resolve().parents[1] / 'upstream' / 'shanjie' / 'core' / 'tests'
     # The rule of Get-CoreIntegrationTests in core-shards.psm1; tests/release_parallel.ps1 compares the two lists.
-    return {path.stem for path in tests.glob('*.rs')
-            if not re.search(r'^#!\[cfg\(unix\)\]', path.read_text(encoding='utf-8'), re.M)} | {'core'}
+    return {path.stem for path in tests.glob('*.rs') if _has_windows_tests(path)} | {'core'}
 TIMING_CORE = frozenset({'engine_fuzzy', 'engine_learn', 'engine_lm', 'engine_mixed',
                          'engine_newword', 'engine_predict', 'engine_replay', 'engine_rerank'})
 LATENCY_ORDER = ('engine_lm', 'engine_replay', 'engine_newword')
