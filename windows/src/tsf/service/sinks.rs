@@ -10,10 +10,25 @@ impl Data {
     pub(in crate::tsf) fn refresh_candidates(self: &Rc<Self>, context: &ITfContext) -> Result<()> {
         self.update_candidates_view(context, true)
     }
+    /// Draws a panel that was left for after the key (`Candidates::update`).
+    pub(in crate::tsf) fn present_panel(self: &Rc<Self>) {
+        let context = self.state.borrow().context.clone();
+        if let Some(Err(error)) =
+            context.map(|context| self.update_candidates_view(&context, false))
+        {
+            crate::tsf::trace(format_args!("candidate panel: {error}"));
+        }
+    }
     fn update_candidates_view(self: &Rc<Self>, context: &ITfContext, full: bool) -> Result<()> {
         if self.state.borrow().context.as_ref() != Some(context) || {
             let s = self.state.borrow();
-            s.snapshot.candidates.is_empty() && s.snapshot.preedit.is_empty()
+            // The row on its way places the panel (`present_candidates`).
+            let held = s.watcher.as_ref().is_some_and(|w| w.row_follows());
+            // A panel still to be drawn may show a notice while nothing is being composed.
+            let empty = s.snapshot.candidates.is_empty()
+                && s.snapshot.preedit.is_empty()
+                && !s.candidates.as_ref().is_some_and(|c| c.data.stale());
+            empty || held
         } {
             return Ok(());
         }

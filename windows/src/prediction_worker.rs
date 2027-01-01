@@ -2,19 +2,21 @@
 use shanjie_core::ffi::{shanjie_pred_free, shanjie_pred_run, ShanjiePredJob};
 use std::sync::{Arc, Condvar, Mutex};
 pub(crate) const READY_MESSAGE: &str = "Shanjie.PredictionReady.v1";
+pub(crate) const RERANK_READY_MESSAGE: &str = "Featherkey.RerankReady.v1";
 
 #[derive(Clone, Copy)]
 pub(crate) struct Notification { window: usize, message: u32 }
 impl Notification {
-    pub fn for_window(window: u64, owner: u32) -> Option<Self> {
+    pub fn for_window(window: u64, owner: u32, message: &str) -> Option<Self> {
         use windows::{core::PCWSTR, Win32::{Foundation::HWND, UI::WindowsAndMessaging::{GetWindowThreadProcessId, RegisterWindowMessageW}}};
         let mut actual = 0;
         unsafe { GetWindowThreadProcessId(HWND(window as usize as *mut _), Some(&mut actual)); }
         if actual == 0 || actual != owner { return None; }
-        let message = unsafe { RegisterWindowMessageW(PCWSTR(crate::wide(READY_MESSAGE).as_ptr())) };
+        // SAFETY: The name is null-terminated and outlives the call.
+        let message = unsafe { RegisterWindowMessageW(PCWSTR(crate::wide(message).as_ptr())) };
         (message != 0).then_some(Self { window: window as usize, message })
     }
-    fn signal(self) -> bool {
+    pub(crate) fn signal(self) -> bool {
         use windows::Win32::{Foundation::{HWND, LPARAM, WPARAM}, UI::WindowsAndMessaging::PostMessageW};
         unsafe { PostMessageW(Some(HWND(self.window as *mut _)), self.message, WPARAM(0), LPARAM(0)).is_ok() }
     }
@@ -93,6 +95,12 @@ impl Runner {
             }
         }
     }
+    /// Waits a moment for the latest job. The row usually takes less than asking again would.
+    pub fn settle(&self, limit: std::time::Duration) {
+        let state = self.0.0.lock().unwrap();
+        let busy = |state: &mut State| state.waiting.is_some() || state.running == Some(state.generation);
+        drop(self.0.1.wait_timeout_while(state, limit, busy).unwrap());
+    }
     pub fn take(&self) -> Option<(Job, i32)> {
         self.0.0.lock().unwrap().finished.take().map(|(_, job, code)| (job, code))
     }
@@ -160,8 +168,8 @@ mod tests {
         let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0,
             Some(HWND_MESSAGE), None, None, None).unwrap();
         let target = window.0 as usize as u64;
-        assert!(Notification::for_window(target, std::process::id()).is_some());
-        assert!(Notification::for_window(target, 0).is_none());
+        assert!(Notification::for_window(target, std::process::id(), READY_MESSAGE).is_some());
+        assert!(Notification::for_window(target, 0, READY_MESSAGE).is_none());
         DestroyWindow(window).unwrap();
     } }
     #[test]

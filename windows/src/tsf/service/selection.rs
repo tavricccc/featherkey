@@ -250,7 +250,13 @@ impl Data {
                 s.snapshot = s.associated.view();
                 s.association_caret = Some(caret.Clone()?);
             }
-            s.candidates.as_ref().map(|c| c.data.clone())
+            // Closing or dimming the panel for the moment until the row arrives would only flicker.
+            let held = s.snapshot.prediction_pending
+                && s.watcher.as_ref().is_some_and(|w| w.row_follows());
+            s.candidates
+                .as_ref()
+                .filter(|_| !held)
+                .map(|c| c.data.clone())
         };
         if let Some(candidates) = candidates {
             candidates.set_root_codes(codes);

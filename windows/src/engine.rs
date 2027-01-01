@@ -533,6 +533,7 @@ impl Engine {
                 .then(Snapshot::default),
             Op::PredictionAsync(on) => self.set_prediction_worker(on),
             Op::PredictionNotify(window) => self.set_prediction_notification(window, std::process::id()),
+            Op::RerankNotify(window) => self.set_rerank_notification(window, std::process::id()),
             Op::PredictionApply if !self.handle.is_null() => self.apply_prediction(),
             Op::PredictionApply => None,
             Op::Rerank if !self.handle.is_null() => self.rerank(),

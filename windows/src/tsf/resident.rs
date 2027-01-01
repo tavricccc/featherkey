@@ -37,9 +37,8 @@ impl Config {
     }
     fn load(&self, source: Option<BuildSource>) -> Option<Engine> {
         let mut engine = Engine::open_reusing(&self.data, &self.engine, source)?;
-        if std::env::var("SHANJIE_TEST_PROFILE").as_deref() == Ok("1")
-            && std::env::var("SHANJIE_TEST_PRED_ASYNC").as_deref() == Ok("1")
-        { engine.perform(Op::PredictionAsync(true))?; }
+        // The key's text does not wait for the prediction row (`tsf/prediction.rs`).
+        engine.perform(Op::PredictionAsync(true))?;
         Some(engine)
     }
 }

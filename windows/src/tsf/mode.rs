@@ -509,7 +509,7 @@ mod tests {
                     let mut s = owner.data.state.borrow_mut();
                     s.thread = Some(thread_manager.clone());
                     s.client = client;
-                    s.prefs = crate::profile::load(&crate::profile::path()).unwrap();
+                    s.prefs = crate::profile::load(&crate::profile::path()).unwrap().into();
                 }
                 owner.data.set_mode(true).unwrap();
                 let button = new(std::rc::Rc::downgrade(&owner.data));

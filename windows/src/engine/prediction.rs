@@ -1,6 +1,9 @@
 //! Live prediction: queueing jobs for the worker and applying their results.
 use super::*;
 
+/// Far longer than a row takes. A later one is asked for again by the shell's poll.
+const ROW_WAIT: std::time::Duration = std::time::Duration::from_millis(20);
+
 impl Engine {
     pub fn prediction_ready(&mut self) -> bool {
         if let Some(remote) = self.remote.as_mut() {
@@ -32,7 +35,11 @@ impl Engine {
         let notification = if window == 0 {
             None
         } else {
-            crate::prediction_worker::Notification::for_window(window, owner)
+            crate::prediction_worker::Notification::for_window(
+                window,
+                owner,
+                crate::prediction_worker::READY_MESSAGE,
+            )
         };
         let accepted = window == 0 || notification.is_some();
         // HWNDs on another desktop cannot be validated from the resident process.
@@ -72,6 +79,10 @@ impl Engine {
         }
     }
     pub(super) fn apply_prediction(&mut self) -> Option<Snapshot> {
+        // Wait before taking the learning lock, which other sessions' keys need.
+        if let Some(runner) = &self.predictions {
+            runner.settle(ROW_WAIT);
+        }
         // Acquire/reload learning before taking the job or mutating the engine.
         if !self.begin(250) {
             return None;

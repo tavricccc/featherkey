@@ -51,6 +51,7 @@ impl State {
         }
         let snapshot = match op {
             Op::PredictionNotify(window) => self.engine.set_prediction_notification(window, client_pid),
+            Op::RerankNotify(window) => self.engine.set_rerank_notification(window, client_pid),
             other => self.engine.perform(other),
         };
         if snapshot.is_none() {
@@ -155,6 +156,12 @@ pub fn run(mut pipe: File, data: PathBuf, sessions: Sessions) {
                         engine.rerank_in_background();
                         if !engine.replay(&replay) {
                             return None;
+                        }
+                        // Replaying ran these for the core's own process.
+                        for op in &replay {
+                            if let Op::RerankNotify(window) = op {
+                                engine.set_rerank_notification(*window, client_pid);
+                            }
                         }
                         let mut initial = reply(Some(&engine), None, true);
                         initial.sequence = sequence;
