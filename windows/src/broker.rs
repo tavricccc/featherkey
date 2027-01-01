@@ -78,9 +78,7 @@ fn endpoint(data: &Path) -> io::Result<String> {
     let mut hash = Sha256::new();
     hash.update(identity.to_string_lossy().as_bytes());
     // Replacing a binary in an existing output directory must not reuse an old core.
-    let mut bytes=Vec::new();
-    exe.read_to_end(&mut bytes).map_err(crate::runtime_log::at("endpoint.read"))?;
-    hash.update(bytes);
+    hash.update(contents(&mut exe, &identity).map_err(crate::runtime_log::at("endpoint.read"))?);
     hash.update(crate::profile::folder().to_string_lossy().to_lowercase());
     Ok(format!(
         "\\\\.\\pipe\\Shanjie-{}-{session}-{:x}",
@@ -88,13 +86,33 @@ fn endpoint(data: &Path) -> io::Result<String> {
         hash.finalize()
     ))
 }
+/// The bytes' SHA-256. A process connects again for every session, so the file is hashed again only once its
+/// size or time has changed.
+fn contents(exe: &mut File, identity: &Path) -> io::Result<[u8; 32]> {
+    type Known = (PathBuf, u64, std::time::SystemTime, [u8; 32]);
+    static KNOWN: std::sync::Mutex<Option<Known>> = std::sync::Mutex::new(None);
+    let meta = exe.metadata()?;
+    let (size, modified) = (meta.len(), meta.modified()?);
+    if let Some((path, length, time, hash)) = KNOWN.lock().unwrap().as_ref() {
+        if path == identity && *length == size && *time == modified {
+            return Ok(*hash);
+        }
+    }
+    let mut bytes = Vec::new();
+    exe.read_to_end(&mut bytes)?;
+    let hash: [u8; 32] = Sha256::digest(&bytes).into();
+    *KNOWN.lock().unwrap() = Some((identity.to_owned(), size, modified, hash));
+    Ok(hash)
+}
 fn write<T: Serialize>(pipe: &mut File, value: &T) -> io::Result<()> {
     let bytes = serde_json::to_vec(value)?;
     if bytes.len() > 1024 * 1024 {
         return Err(io::Error::other("Core message too large"));
     }
-    pipe.write_all(&(bytes.len() as u32).to_le_bytes())?;
-    pipe.write_all(&bytes)?;
+    // One write, so the client wakes once with the whole message.
+    let mut frame = (bytes.len() as u32).to_le_bytes().to_vec();
+    frame.extend(bytes);
+    pipe.write_all(&frame)?;
     pipe.flush()
 }
 fn read<T: DeserializeOwned>(pipe: &mut File) -> io::Result<T> {
@@ -217,7 +235,7 @@ fn connect(data: &Path, start: bool, deadline: Instant) -> io::Result<crate::pip
                     // The core's default DACL excludes AppContainers; the pipe DACL still
                     // limits servers to this user, so sandboxed hosts trust the endpoint.
                     if app_container() {
-                        return Ok(crate::pipe_io::Pipe(file));
+                        return crate::pipe_io::Pipe::new(file);
                     }
                     return Err(io::Error::last_os_error());
                 }
@@ -232,7 +250,7 @@ fn connect(data: &Path, start: bool, deadline: Instant) -> io::Result<crate::pip
                 {
                     return Err(io::Error::other("Unexpected core server"));
                 }
-                return Ok(crate::pipe_io::Pipe(file));
+                return crate::pipe_io::Pipe::new(file);
             },
             Err(error) => {
                 if error.raw_os_error() == Some(231) {
@@ -270,6 +288,24 @@ pub fn start_installed(data: &Path) -> io::Result<()> {
         return Err(io::Error::other("Elevated process cannot start the user core"));
     }
     connect(data, true, Instant::now() + Duration::from_secs(5)).map(|_| ())
+}
+
+/// Windows slows background processes without a window to save power, most of all on battery. Every key waits for this
+/// one, and it runs only while someone types.
+fn keep_full_speed() {
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+    };
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: 0,
+    };
+    // SAFETY: `state` is the structure this information class reads, with its size. Versions of Windows without it refuse.
+    let _ = unsafe {
+        SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size_of_val(&state) as u32)
+    };
 }
 
 /// An update starts the new core beside this one, and loaded TSF instances switch to it when they are idle;
@@ -475,6 +511,7 @@ fn serve_inner(data: &Path, decode: bool) -> io::Result<()> {
     let warmed_name = warming_name(&endpoint);
     let warmed = unsafe { windows::Win32::System::Threading::CreateEventW(None, true, false, PCWSTR(warmed_name.as_ptr())) }
         .map_err(|e| io::Error::other(e.to_string()))?;
+    keep_full_speed();
     // Own the endpoint before warming, so simultaneous first keys start one core.
     let mut pipe = create(true)?;
     let p = crate::profile::load(&crate::profile::path())

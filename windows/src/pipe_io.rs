@@ -1,6 +1,12 @@
 //! Deadline-based pipe I/O. Cancellation completes before buffers are released.
-use std::{ffi::c_void, fs::File, io, os::windows::io::AsRawHandle, time::Instant};
-use windows::Win32::System::IO::OVERLAPPED;
+use std::{
+    ffi::c_void,
+    fs::File,
+    io,
+    os::windows::io::AsRawHandle,
+    time::{Duration, Instant},
+};
+use windows::Win32::{Foundation::STATUS_PENDING, System::IO::OVERLAPPED};
 type Raw = *mut c_void;
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -19,7 +25,14 @@ unsafe extern "system" {
     fn GetOverlappedResult(file: Raw, overlap: *mut OVERLAPPED, count: *mut u32, wait: i32) -> i32;
     fn CancelIoEx(file: Raw, overlap: *mut OVERLAPPED) -> i32;
 }
+/// How long to watch for a reply before blocking. The core answers most keys within this time, and being woken
+/// from a blocking wait costs about as much again.
+const SPIN: Duration = Duration::from_micros(200);
+/// Most replies fit here and arrive with one read.
+const FIRST_READ: usize = 8 * 1024;
 struct Event(Raw);
+// SAFETY: An event handle may be used from any thread; `Pipe` is not `Sync`, so one transfer uses it at a time.
+unsafe impl Send for Event {}
 impl Drop for Event {
     fn drop(&mut self) {
         unsafe {
@@ -27,12 +40,24 @@ impl Drop for Event {
         }
     }
 }
-pub struct Pipe(pub File);
+pub struct Pipe {
+    pub file: File,
+    /// Signalled by the one transfer in progress.
+    event: Event,
+}
 pub struct SendError {
     pub error: io::Error,
     pub possible: bool,
 }
 impl Pipe {
+    pub fn new(file: File) -> io::Result<Self> {
+        // SAFETY: Creates an unnamed event owned by this pipe.
+        let event = Event(unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) });
+        if event.0.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self { file, event })
+    }
     fn transfer(&self, bytes: &mut [u8], writing: bool, deadline: Instant) -> io::Result<usize> {
         if Instant::now() >= deadline {
             return Err(io::Error::new(
@@ -41,13 +66,12 @@ impl Pipe {
             ));
         }
         unsafe {
-            let event = Event(CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()));
-            if event.0.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            let mut overlap = OVERLAPPED::default();
-            overlap.hEvent = windows::Win32::Foundation::HANDLE(event.0);
-            let file = self.0.as_raw_handle();
+            // The transfer resets the event when it starts.
+            let mut overlap = OVERLAPPED {
+                hEvent: windows::Win32::Foundation::HANDLE(self.event.0),
+                ..Default::default()
+            };
+            let file = self.file.as_raw_handle();
             let mut count = 0;
             let ok = if writing {
                 WriteFile(
@@ -73,11 +97,18 @@ impl Pipe {
             if error.raw_os_error() != Some(997) {
                 return Err(error);
             }
+            let spin = Instant::now() + SPIN;
+            // The kernel writes the status of the pending transfer, so it is read afresh each time.
+            while std::ptr::read_volatile(&overlap.Internal) == STATUS_PENDING.0 as usize
+                && Instant::now() < spin
+            {
+                std::hint::spin_loop();
+            }
             let remaining = deadline
                 .saturating_duration_since(Instant::now())
                 .as_millis()
                 .min(u32::MAX as u128 - 1) as u32;
-            let wait = WaitForSingleObject(event.0, remaining);
+            let wait = WaitForSingleObject(self.event.0, remaining);
             if wait != 0 {
                 CancelIoEx(file, &mut overlap);
                 // A pending OVERLAPPED and its buffer must outlive cancellation.
@@ -144,14 +175,27 @@ impl Pipe {
         Ok(())
     }
     pub fn receive<T: serde::de::DeserializeOwned>(&self, deadline: Instant) -> io::Result<T> {
-        let mut size = [0; 4];
-        self.read(&mut size, deadline)?;
-        let size = u32::from_le_bytes(size) as usize;
-        if size > 1024 * 1024 {
-            return Err(io::Error::other("Core message too large"));
+        // The core sends nothing between replies, so reading past the size takes only this reply's body.
+        let mut frame = [0; FIRST_READ];
+        let mut at = 0;
+        while at < 4 {
+            let count = self.transfer(&mut frame[at..], false, deadline)?;
+            if count == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            at += count;
         }
-        let mut bytes = vec![0; size];
-        self.read(&mut bytes, deadline)?;
+        let (size, body) = frame[..at].split_at(4);
+        let size = u32::from_le_bytes(size.try_into().unwrap()) as usize;
+        if size > 1024 * 1024 || body.len() > size {
+            return Err(io::Error::other("Core message has a wrong size"));
+        }
+        if body.len() == size {
+            return Ok(serde_json::from_slice(body)?);
+        }
+        let mut bytes = body.to_vec();
+        bytes.resize(size, 0);
+        self.read(&mut bytes[at - 4..], deadline)?;
         Ok(serde_json::from_slice(&bytes)?)
     }
 }
