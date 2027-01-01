@@ -333,22 +333,42 @@ function Get-ExclusiveTestTimings([object[]]$Events) {
     }
 }
 
-function Get-WindowsCargoReleaseArgs([string]$Architecture) {
-    '--release'
+# The x64 release profile on top of windows/Cargo.toml; x86 keeps the manifest's own.
+function Get-WindowsCargoReleaseSettings([string]$Architecture) {
+    $settings = [ordered]@{}
     if ($Architecture -eq 'x64') {
-        '--config'
-        Join-Path (Split-Path $PSScriptRoot -Parent) '.cargo/windows-release-x64.toml'
+        $settings.CARGO_PROFILE_RELEASE_LTO = 'thin'
+        $settings.CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '8'
+    }
+    return $settings
+}
+
+# Runs Cargo with that profile. It travels as environment variables because mbx leaves `target`
+# unmanaged when Cargo gets `--config`. Leaves $LASTEXITCODE like a direct Cargo call.
+function Invoke-WindowsCargo([string]$Architecture, [string[]]$Arguments, [switch]$Release) {
+    $settings = if ($Release) { Get-WindowsCargoReleaseSettings $Architecture } else { @{} }
+    $saved = @{}
+    try {
+        foreach ($name in $settings.Keys) {
+            $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+            Set-Item "Env:$name" $settings[$name]
+        }
+        $command, $rest = $Arguments
+        & cargo $command @(if ($Release) { '--release' }) @rest
+    } finally {
+        foreach ($name in $saved.Keys) {
+            if ($null -eq $saved[$name]) { Remove-Item "Env:$name" } else { Set-Item "Env:$name" $saved[$name] }
+        }
     }
 }
 
 function Build-WindowsTestLibrary([string]$Architecture, [switch]$Release) {
     $target = if ($Architecture -eq 'x64') { 'x86_64-pc-windows-msvc' } else { 'i686-pc-windows-msvc' }
     $profile = if ($Release) { 'release' } else { 'test' }
-    $cargoProfile = @(if ($Release) { Get-WindowsCargoReleaseArgs $Architecture })
     $project = Split-Path $PSScriptRoot -Parent
     $compile = @{target=$target;profile=$profile;compiled_units=0;fresh_units=0}
     $executables = @(Invoke-Timed -Name "Compile Windows Rust unit tests ($Architecture)" -Category 'rust.unit.windows.compile' -Details $compile -Action {
-        cargo test @cargoProfile --manifest-path "$project/windows/Cargo.toml" --lib --target $target --no-run --message-format=json-render-diagnostics |
+        Invoke-WindowsCargo $Architecture @('test','--manifest-path',"$project/windows/Cargo.toml",'--lib','--target',$target,'--no-run','--message-format=json-render-diagnostics') -Release:$Release |
             ForEach-Object {
                 $message = ConvertFrom-Json -InputObject $_
                 if ($message.reason -eq 'compiler-artifact') {
@@ -364,4 +384,4 @@ function Build-WindowsTestLibrary([string]$Architecture, [switch]$Release) {
     return $executables[0]
 }
 
-Export-ModuleMember -Function Get-CoreTestRunKey,Copy-TestTools,Get-RelativeFileEntries,Get-ContentFingerprint,Test-ContentCache,Save-ContentCache,Initialize-TestTimings,Start-TestStage,Complete-TestStage,Wait-TestCoreReady,Invoke-Timed,Export-TestTimingSummary,Read-CtestResults,Get-ExclusiveTestTimings,Get-WindowsCargoReleaseArgs,Build-WindowsTestLibrary
+Export-ModuleMember -Function Get-CoreTestRunKey,Copy-TestTools,Get-RelativeFileEntries,Get-ContentFingerprint,Test-ContentCache,Save-ContentCache,Initialize-TestTimings,Start-TestStage,Complete-TestStage,Wait-TestCoreReady,Invoke-Timed,Export-TestTimingSummary,Read-CtestResults,Get-ExclusiveTestTimings,Get-WindowsCargoReleaseSettings,Invoke-WindowsCargo,Build-WindowsTestLibrary

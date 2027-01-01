@@ -1,4 +1,4 @@
-﻿#Requires -Version 7
+#Requires -Version 7
 param([ValidateSet('all','x64','x86')][string]$Architecture = 'all', [switch]$UseExistingCore, [switch]$SkipSettings, [switch]$UseCurrentToolchain, [switch]$CargoVerbose, [switch]$PackageTargetsOnly,[switch]$SkipSharedData,[switch]$RefreshContributors,
     [ValidateSet('runtime','broker')][string]$DiagnosticTargets)
 $ErrorActionPreference = 'Stop'
@@ -75,8 +75,7 @@ rc /nologo /I"$root/ui/Assets" /fo "$objects/setup.res.tmp" "$root/windows/setup
     Invoke-Timed -Name 'Rust Windows release build' -Category 'build.rust.release' -Details @{ architecture=$Architecture; target=$target; incremental='Cargo fingerprints' } -Action {
         # Only force --target-dir when CARGO_TARGET_DIR is set, so mbx can manage windows/target
         # via its target view link while keeping DLL/tool copies and CMake staticlib paths intact.
-        $cargoArguments=@('build') + @(Get-WindowsCargoReleaseArgs $Architecture) +
-            @('--manifest-path','windows/Cargo.toml','--target',$target)
+        $cargoArguments=@('build','--manifest-path','windows/Cargo.toml','--target',$target)
         if ($env:CARGO_TARGET_DIR) { $cargoArguments += @('--target-dir',"$root/windows/target") }
         if($DiagnosticTargets -eq 'broker'){
             $cargoArguments+=@('--bin','featherkey-core')
@@ -93,7 +92,7 @@ rc /nologo /I"$root/ui/Assets" /fo "$objects/setup.res.tmp" "$root/windows/setup
             }
         }
         if($CargoVerbose){$cargoArguments+='-vv'}
-        & cargo @cargoArguments
+        Invoke-WindowsCargo $Architecture $cargoArguments -Release
         if ($LASTEXITCODE) { throw 'Rust Windows build failed.' }
     }
     if($DiagnosticTargets -ne 'broker'){Copy-Item "$root/windows/target/$target/release/featherkey_windows.dll" "$output/Featherkey.dll" -Force}
