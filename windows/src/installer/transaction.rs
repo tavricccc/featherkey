@@ -167,7 +167,7 @@ pub fn atomic_file(path: &Path, bytes: &[u8]) -> Result<()> {
     result
 }
 fn save_files(target: &Path) -> Result<Vec<FileState>> {
-    [
+    let mut paths: Vec<PathBuf> = [
         "installed.json",
         crate::installation::TIP_VERSION,
         "ui-path.txt",
@@ -176,17 +176,21 @@ fn save_files(target: &Path) -> Result<Vec<FileState>> {
         "uninstall.cmd",
     ]
     .iter()
-    .map(|name| {
-        let path = target.join(name);
-        safe_tree(&path)?;
-        let bytes = if path.try_exists()? {
-            Some(fs::read(&path)?)
-        } else {
-            None
-        };
-        Ok(FileState { path, bytes })
-    })
-    .collect()
+    .map(|name| target.join(name))
+    .collect();
+    paths.push(start_menu::path()?);
+    paths
+        .into_iter()
+        .map(|path| {
+            safe_tree(&path)?;
+            let bytes = if path.try_exists()? {
+                Some(fs::read(&path)?)
+            } else {
+                None
+            };
+            Ok(FileState { path, bytes })
+        })
+        .collect()
 }
 fn restore_file(state: &FileState) -> Result<()> {
     let actual = if state.path.try_exists()? {
@@ -210,6 +214,9 @@ fn restore_file(state: &FileState) -> Result<()> {
     };
     if actual != state.bytes {
         return Err("安裝檔案回復校驗失敗。".into());
+    }
+    if state.path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("lnk")) {
+        start_menu::notify_change(&state.path);
     }
     Ok(())
 }
@@ -273,6 +280,8 @@ impl Effects for Native<'_> {
                     &self.target.join("installed.json"),
                     &serde_json::to_vec_pretty(&installed)?,
                 )?;
+                let shortcut = start_menu::path()?;
+                start_menu::write(&shortcut, &self.binaries.join("ui/Featherkey.UI.exe"))?;
             }
             Phase::AppEntry => unsafe {
                 app_entry(self.target, self.binaries)?;
@@ -332,6 +341,10 @@ impl Effects for Native<'_> {
                     {
                         return Err("啟動程式路徑校驗失敗。".into());
                     }
+                }
+                let shortcut = start_menu::path()?;
+                if !start_menu::matches(&shortcut, &self.binaries.join("ui/Featherkey.UI.exe"))? {
+                    return Err("開始選單捷徑校驗失敗。".into());
                 }
                 let app =
                     registry_snapshot::capture(Location::tree(false, KEY_WOW64_64KEY, APP_KEY))?;
