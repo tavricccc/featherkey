@@ -62,6 +62,10 @@ pub fn windows_engine_new_shared(
     Engine::new_with_personal_shared(&shared.0, model, Layout::Standard, personal, packs)
         .ok().map(|engine| Box::into_raw(Box::new(ShanjieEngine(engine))))
 }
+/// Loads the main model ahead of `windows_engine_load_lm`, which then uses it if the result is still held.
+pub fn windows_preload_model(model: &Path, profile: u32) -> Option<impl Send + use<>> {
+    crate::engine::windows_preload_lm(model, Profile::from_code(profile)?)
+}
 // Internal Rust bridge. The upstream C entry has no writing style, and loading before choosing one
 // maps the wrong trigram table first.
 pub fn windows_engine_load_lm(engine: &mut ShanjieEngine, model: &Path, profile: u32) -> bool {

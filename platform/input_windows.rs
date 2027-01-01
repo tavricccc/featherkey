@@ -108,6 +108,7 @@ impl Engine {
         shared_tables: Option<(Option<Arc<DigitTable>>, Option<Option<Arc<MixedTable>>>, Option<Arc<EnglishTable>>, Option<Arc<AutoTable>>, Option<Arc<WordBoost>>)>,
     ) -> Result<Engine, EngineError> {
         if packs & !PACK_ALL != 0 { return Err(EngineError::LoadFailed); }
+        check_boosts_early(data);
         let pack_dir = data.join("packs");
         let lex = if let Some(personal) = personal {
             let (personal_rows, personal_keys) = windows_parse_personal(personal)?;
