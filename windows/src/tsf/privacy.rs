@@ -9,6 +9,15 @@ pub(super) fn app_allows_learning(name: Option<&str>) -> bool {
         .iter().any(|excluded| name.eq_ignore_ascii_case(excluded))
 }
 
+/// The process keeps its executable, so it is looked up once rather than twice a key.
+fn host_allows_learning() -> bool {
+    static ALLOWS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let app = std::env::current_exe().ok();
+        app_allows_learning(app.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str()))
+    });
+    *ALLOWS
+}
+
 pub(super) fn app_allows_ascii_spacing(name: Option<&str>) -> bool {
     app_allows_learning(name) && ![
         "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "openconsole.exe",
@@ -34,10 +43,8 @@ pub(super) fn field_allows_learning(context: &ITfContext, cookie: u32) -> bool {
 
 impl Data {
     pub(super) fn update_privacy(&self, context: &ITfContext, cookie: u32) -> Result<()> {
-        let app = std::env::current_exe().ok();
-        let known_app = app.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str());
         let previous = self.state.borrow().engine.privacy_allowed();
-        let allowed = app_allows_learning(known_app) && field_allows_learning(context, cookie);
+        let allowed = host_allows_learning() && field_allows_learning(context, cookie);
         if !allowed { self.close_email(); }
         let mut s = self.state.borrow_mut();
         s.engine.set_privacy_allowed(allowed).ok_or(E_FAIL)?;

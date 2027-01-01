@@ -11,7 +11,7 @@ mod grid;
 mod palette;
 pub(crate) mod raster;
 
-use animation::{animated, progress};
+use animation::{animated, begin, progress};
 use grid::{grid_window, COLUMN_ROWS};
 pub(crate) use palette::Palette;
 use std::collections::HashMap;

@@ -103,6 +103,9 @@ impl Host {
         self.opened = None;
         self.glide = None;
         self.morph = None;
+        if !self.shown() {
+            return;
+        }
         // SAFETY: Both operations target the timer and window owned by this Host.
         unsafe {
             let _ = KillTimer(Some(self.window), TIMER);
@@ -219,17 +222,17 @@ impl Host {
                 self.place(caret, shown, &monitor)?;
                 let motion = animated(self.appearance.animation);
                 if !shown {
-                    self.opened = motion.then(Instant::now);
+                    self.opened = motion.then(begin);
                     self.glide = None;
                     self.morph = None;
                 } else {
                     self.glide = from
                         .filter(|_| motion && self.start == page)
-                        .map(|f| (Instant::now(), f));
+                        .map(|f| (begin(), f));
                     let moved = was != self.panel || at != self.origin;
                     // A new monitor scale changes what the DIP sizes mean, so that jump is not animated.
                     self.morph =
-                        (motion && moved && scale == self.scale).then(|| (Instant::now(), was, at));
+                        (motion && moved && scale == self.scale).then(|| (begin(), was, at));
                 }
                 self.show_frame(shown)
             })();
