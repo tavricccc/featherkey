@@ -233,7 +233,7 @@ jobs:
       snapshot_id: ${{ needs.seal.outputs.snapshot_id }}
       snapshot_sha256: ${{ needs.seal.outputs.snapshot_sha256 }}
     runs-on: windows-2025-vs2026
-    timeout-minutes: ${{ matrix.phase == 'Verify' && 45 || 30 }}
+    timeout-minutes: 45
     strategy:
       fail-fast: ${{ !inputs.diagnose }}
       max-parallel: 12
