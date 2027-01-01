@@ -529,7 +529,7 @@ int wmain(int argc,wchar_t**argv) {
         keyboard(0);for(int key:{'S','U','3'})down(key);auto text=store->text;
         auto before=store->unchangedWrites;down(VK_DOWN);down(VK_ESCAPE);
         require(store->text==text && compositions()==1,1120);
-        require(store->unchangedWrites>before,1121); // reproduce writes, without inferring a user-visible fault
+        require(store->unchangedWrites==before,1121); // skip rewriting unchanged preedit when candidate list opens or closes
         down(VK_RETURN);require(store->text==text && compositions()==0,1122);
         std::printf("range writes=%u unchanged=%u; one composition, one final text\n",store->textWrites,store->unchangedWrites);
     } else if(scenario.starts_with(L"status-")) {
