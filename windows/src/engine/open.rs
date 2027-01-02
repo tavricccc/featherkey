@@ -122,6 +122,11 @@ impl Engine {
                     config.packs(),
                 )?;
             } else {
+                // The model needs nothing from the lexicon, so both are read at once.
+                let (path, ranking) = (model.path.clone(), config.ranking);
+                let ahead = std::thread::Builder::new()
+                    .name("Featherkey model".into())
+                    .spawn(move || windows_preload_model(&path, ranking));
                 let dictionary = match personal.as_deref() {
                     Some(path) => Some(CString::new(path.to_str()?).ok()?),
                     None => None,
@@ -135,6 +140,7 @@ impl Engine {
                 {
                     return None;
                 }
+                let _ahead = ahead.ok().and_then(|loading| loading.join().ok());
                 if !windows_engine_load_lm(&mut *e.handle, &model.path, config.ranking) {
                     return None;
                 }

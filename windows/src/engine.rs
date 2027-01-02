@@ -9,7 +9,7 @@ mod writings;
 use shanjie_core::ffi::*;
 use std::{
     ffi::{CStr, CString},
-    os::windows::fs::MetadataExt,
+    os::windows::{ffi::OsStrExt, fs::MetadataExt},
     path::{Path, PathBuf},
     ptr,
     sync::{Arc, Condvar, Mutex},
@@ -27,6 +27,7 @@ use windows::{
 };
 
 use composition::*;
+use learning::StoreStamp;
 pub(crate) use open::{BuildSource, SharedModel};
 use open::ModelStamp;
 use rerank::*;
@@ -50,7 +51,8 @@ pub struct Engine {
     mutex: Option<HANDLE>,
     folder: PathBuf,
     epoch: String,
-    learning_stamp: [Option<(u64, u64)>; 2],
+    learning_stamp: StoreStamp,
+    learning_watch: Option<learning::Watch>,
     learning_loaded: bool,
     privacy_allowed: bool,
     replaying: bool,
@@ -75,7 +77,8 @@ impl Default for Engine {
             mutex: None,
             folder: PathBuf::new(),
             epoch: String::new(),
-            learning_stamp: [None, None],
+            learning_stamp: StoreStamp::default(),
+            learning_watch: None,
             learning_loaded: false,
             privacy_allowed: true,
             replaying: false,
@@ -530,6 +533,7 @@ impl Engine {
                 .then(Snapshot::default),
             Op::PredictionAsync(on) => self.set_prediction_worker(on),
             Op::PredictionNotify(window) => self.set_prediction_notification(window, std::process::id()),
+            Op::RerankNotify(window) => self.set_rerank_notification(window, std::process::id()),
             Op::PredictionApply if !self.handle.is_null() => self.apply_prediction(),
             Op::PredictionApply => None,
             Op::Rerank if !self.handle.is_null() => self.rerank(),

@@ -200,7 +200,8 @@ pub(super) unsafe extern "C" fn changed(context: *mut c_void, kind: u32) {
             11 => {
                 let _ = data.poll_rebuild();
             }
-            12 => data.poll_prediction(),
+            12 => data.poll_prediction(false),
+            15 => data.poll_prediction(true),
             13 => data.compose_pending(),
             14 => data.toggle_panel(shanjie_shell::panel::Side::Emoji, None),
             _ => {

@@ -83,7 +83,8 @@ pub struct State {
     pub associated: Associated,
     pub association_caret: Option<ITfRange>,
     pub snapshot: Snapshot,
-    pub prefs: Document,
+    /// Shared, because every key reads it while the state is borrowed again.
+    pub prefs: Rc<Document>,
     pub data: PathBuf,
     binary: PathBuf,
     pub full_width: bool,
@@ -124,7 +125,7 @@ impl Default for State {
             associated: Associated::default(),
             association_caret: None,
             snapshot: Snapshot::default(),
-            prefs: Document::default(),
+            prefs: Default::default(),
             data: PathBuf::new(),
             binary: PathBuf::new(),
             full_width: false,
@@ -514,7 +515,7 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 let mut s = self.data.state.borrow_mut();
                 s.thread = Some(thread.clone());
                 s.client = client;
-                s.prefs = preferences.clone();
+                s.prefs = preferences.clone().into();
                 s.binary = binary.clone();
                 s.data = binary.join("data");
                 s.full_width = preferences.flag("input", "full_width", false);

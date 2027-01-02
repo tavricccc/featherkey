@@ -13,16 +13,23 @@ pub(super) struct Waiting {
 }
 
 impl Data {
-    pub(super) fn watch_prediction(&self, pending: bool, selected: bool) {
+    pub(super) fn watch_prediction(&self, pending: bool, selected: bool) { self.watch_row(pending, selected, true); }
+    fn watch_row(&self, pending: bool, selected: bool, fetch: bool) {
         let ticket = self.prediction_ticket.get() + 1;
         let generation = self.generation.get();
         let previous = self.prediction_wait.get();
         let selected = selected || previous.is_some_and(|w| w.generation == generation && w.selected);
         self.prediction_ticket.set(ticket);
         self.prediction_wait.set(pending.then(|| Waiting { ticket, generation, started: Instant::now(), selected }));
-        if let Some(watcher) = self.state.borrow().watcher.as_ref() { watcher.prediction_poll(pending); }
+        if let Some(watcher) = self.state.borrow().watcher.as_ref() { watcher.prediction_poll(pending, fetch); }
     }
-    pub(super) fn poll_prediction(self: &Rc<Self>) {
+    /// The panel stayed as it was for the row that was to follow (`present_candidates`), which is not coming now.
+    fn close_held_panel(&self) {
+        if let Some(candidates) = &self.state.borrow().candidates { candidates.data.close(); }
+    }
+    /// Applies the row once the core has it. Right after a key (`follow`) the core is asked without checking first, and
+    /// waits briefly: the row is then drawn once, complete, instead of after a dimmed older one.
+    pub(super) fn poll_prediction(self: &Rc<Self>, follow: bool) {
         let waiting = self.prediction_wait.get();
         let context = self.state.borrow().context.clone();
         let Some((waiting, context)) = waiting.zip(context) else { return self.watch_prediction(false, false); };
@@ -32,7 +39,14 @@ impl Data {
             if let Some(candidates) = &self.state.borrow().candidates { candidates.data.close(); }
             return;
         }
-        if !self.state.borrow_mut().engine.prediction_ready() { return; }
+        let ask = {
+            let engine = &mut self.state.borrow_mut().engine;
+            (follow && engine.failure().is_none()) || engine.prediction_ready()
+        };
+        if !ask {
+            if follow { self.close_held_panel(); }
+            return;
+        }
         let data = self.clone();
         let target = context.clone();
         let generation = self.generation.get();
@@ -50,7 +64,8 @@ impl Data {
             };
             if text_changed { return data.apply(&context, cookie, snapshot, waiting.selected); }
             let health_changed = data.state.borrow().snapshot.learning_unavailable != snapshot.learning_unavailable;
-            data.watch_prediction(snapshot.prediction_pending && !snapshot.preedit.is_empty(), waiting.selected);
+            // Still unfinished after the core waited for it: leave it to the timer, so the application is not held up again.
+            data.watch_row(snapshot.prediction_pending && !snapshot.preedit.is_empty(), waiting.selected, false);
             let caret = unsafe { range(selection(&context, cookie)?) };
             unsafe { data.present_candidates(&context, cookie, &caret, snapshot, waiting.selected, health_changed) }
         });
@@ -62,6 +77,7 @@ impl Data {
             };
             // Keep the original deadline for a busy lock or a recoverable row-only reply.
             if !retry { self.watch_prediction(false, false); }
+            if follow { self.close_held_panel(); }
         }
     }
 }

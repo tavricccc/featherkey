@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::{
     core::BOOL,
     Win32::UI::WindowsAndMessaging::{
@@ -27,6 +27,13 @@ fn ease(curve: [f32; 4], x: f32) -> f32 {
 pub(crate) fn progress(start: Option<Instant>, ms: f32, curve: [f32; 4]) -> Option<f32> {
     let t = start?.elapsed().as_secs_f32() * 1000.0 / ms;
     (t < 1.0).then(|| ease(curve, t.max(0.0)))
+}
+/// The start of an animation whose first frame is drawn now. That frame stands for one that is already under way:
+/// starting at zero would draw nothing new (an entrance, nothing at all) until the timer's next tick.
+pub(crate) fn begin() -> Instant {
+    const FRAME: Duration = Duration::from_millis(16);
+    let now = Instant::now();
+    now.checked_sub(FRAME).unwrap_or(now)
 }
 /// Whether Windows' animation effects are on (and this is not a capture run, which needs the final frame).
 pub(crate) fn animated(policy: shanjie_shell::appearance::Animation) -> bool {

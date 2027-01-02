@@ -117,6 +117,48 @@ static LM_CACHE: OnceLock<Mutex<LmCache>> = OnceLock::new();
 static CAPPED_CORE_CACHE: OnceLock<Mutex<CappedCoreCache>> = OnceLock::new();
 static SESSION_MODEL_CACHE: OnceLock<Mutex<SessionModelCache>> = OnceLock::new();
 
+/// The main model of `path`: the copy another engine holds, else loaded from its files.
+fn resident_lm(
+    path: &Path, stamp: &FileStamp, profile: Profile, mode: AssetMode, usable: impl Fn(&Lm) -> bool,
+) -> Result<Arc<Lm>, crate::lm::LmError> {
+    let cache = || LM_CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let held = |(key, lm): &(FileStamp, Weak<Lm>)| if key == stamp { lm.upgrade().filter(|lm| usable(lm)) } else { None };
+    if let Some(lm) = cache().iter().find_map(held) {
+        return Ok(lm);
+    }
+    // A model without a class table beside it loads without the class term, as before (fixtures, user packages).
+    // Upstream S2k: a model without its classes.sjc is a failed load, never a class-less model.
+    let forced = LMIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let idx = forced.as_deref().map_or(crate::lm::LmIdxFrom::Beside, crate::lm::LmIdxFrom::File);
+    let loaded = Arc::new(Lm::load_indexed_for_profile_mode(path, idx, profile, mode)?);
+    count_windows_load(true);
+    let mut cache = cache();
+    cache.retain(|entry| entry.1.strong_count() > 0 && held(entry).is_none());
+    cache.push((stamp.clone(), Arc::downgrade(&loaded)));
+    Ok(loaded)
+}
+/// Loads the main model while the lexicon is still being read; `load_lm` finds it as long as the result is held.
+/// A failure is left for that load to report.
+pub fn windows_preload_lm(path: &Path, profile: Profile) -> Option<Arc<Lm>> {
+    let stamp = model_stamp(path).ok()?;
+    resident_lm(path, &stamp, profile, WINDOWS_ASSET_MODE, |_| true).ok()
+}
+/// The reading table, built beside the prediction index, which takes as long.
+struct ReadingAhead(Option<std::thread::JoinHandle<Result<crate::reading::ReadingDecode, LoadError>>>);
+impl ReadingAhead {
+    fn start(lex: &Arc<Lexicon>, data: Option<&Path>) -> Self {
+        let (lex, data) = (lex.clone(), data.map(Path::to_owned));
+        let build = move || load_reading_decode(&lex, &data.unwrap_or_default());
+        Self(std::thread::Builder::new().name("Featherkey reading table".into()).spawn(build).ok())
+    }
+    fn finish(self, lex: &Lexicon, data: &Path) -> Result<crate::reading::ReadingDecode, LoadError> {
+        match self.0.map(|building| building.join()) {
+            Some(Ok(table)) => table,
+            _ => load_reading_decode(lex, data),
+        }
+    }
+}
+
 /// Whether `path` is the main model `shared` was built from: the session cache knows the file under its current stamp,
 /// otherwise its SHA-256 is compared once.
 fn model_matches_shared(path: &Path, lm: &Arc<Lm>) -> bool {
@@ -347,35 +389,10 @@ impl Engine {
         let lm = if let Some(shared) = shared {
             shared.lm.clone()
         } else {
-            let cached_lm = {
-                let mut cache = LM_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-                cache.retain(|(_, lm)| lm.strong_count() > 0);
-                cache.iter().position(|(key, lm)| key == &lm_stamp && lm.upgrade().is_some_and(|l| usable(&l))).and_then(|index| {
-                    let entry = cache.remove(index);
-                    let upgraded = entry.1.upgrade();
-                    if upgraded.is_some() {
-                        cache.push(entry);
-                    }
-                    upgraded
-                })
-            };
-            if let Some(lm) = cached_lm {
-                lm
-            } else {
-                // A model without a class table beside it loads without the class term, as before (fixtures, user packages).
-                // Upstream S2k: a model without its classes.sjc is a failed load, never a class-less model.
-                let forced = LMIDX_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let idx = forced.as_deref().map_or(crate::lm::LmIdxFrom::Beside, crate::lm::LmIdxFrom::File);
-                let loaded = Arc::new(Lm::load_indexed_for_profile_mode(path, idx, self.profile, self.asset_mode).map_err(|e| {
-                    if let crate::lm::LmError::Index(kind) = e { self.lmidx_error = Some(kind); }
-                    EngineError::LoadFailed
-                })?);
-                count_windows_load(true);
-                let mut cache = LM_CACHE.get_or_init(Default::default).lock().map_err(|_| EngineError::LoadFailed)?;
-                cache.retain(|(key, lm)| lm.strong_count() > 0 && !(key == &lm_stamp && lm.upgrade().is_some_and(|l| usable(&l))));
-                cache.push((lm_stamp.clone(), Arc::downgrade(&loaded)));
-                loaded
-            }
+            resident_lm(path, &lm_stamp, self.profile, self.asset_mode, usable).map_err(|e| {
+                if let crate::lm::LmError::Index(kind) = e { self.lmidx_error = Some(kind); }
+                EngineError::LoadFailed
+            })?
         };
         // Only pass `shared` into `install_lm` when both engines share the same lexicon core,
         // so a personal dictionary with single-syllable rows never reuses a non-personal reading table.

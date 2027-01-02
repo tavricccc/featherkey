@@ -8,6 +8,8 @@ use windows::{
 };
 pub(crate) const WORD_CLOSED_MESSAGE:u32=WM_APP+94;
 const COMPOSE_MESSAGE:u32=WM_APP+95;
+/// Background work was started for the last output: fetch the prediction row and start the fallback polls.
+const FOLLOW_MESSAGE:u32=WM_APP+97;
 pub(crate) const CHANNEL_CLASS:PCWSTR=w!("ShanjieRustProfileControlChannel.v2");
 /// Set on the channel window while this thread's text service opens the emoji panel on `EMOJI_MESSAGE`.
 pub(crate) const EMOJI_OFFER:PCWSTR=w!("Featherkey.EmojiPanel.v1");
@@ -23,7 +25,16 @@ pub struct ControlChannel {
     word_closed:std::cell::Cell<usize>,
     prediction_message: u32,
     prediction_notified: std::cell::Cell<bool>,
+    rerank_message: u32,
+    /// The polls wanted, and those whose timers run. Setting a timer costs more than posting one message, so a key
+    /// posts `FOLLOW_MESSAGE` and that sets them.
+    wanted: std::cell::Cell<Polls>,
+    /// `FOLLOW_MESSAGE` is on its way.
+    following: std::cell::Cell<bool>,
+    running: std::cell::Cell<Polls>,
 }
+#[derive(Clone, Copy, Default)]
+struct Polls { rerank: bool, prediction: bool, /* Ask for the row at once, not only on the timer. */ fetch: bool }
 impl ControlChannel {
     pub unsafe fn new(
         callback: unsafe extern "C" fn(*mut std::ffi::c_void, u32),
@@ -36,6 +47,10 @@ impl ControlChannel {
             word_closed:std::cell::Cell::new(0),
             prediction_message: RegisterWindowMessageW(PCWSTR(crate::wide(crate::prediction_worker::READY_MESSAGE).as_ptr())),
             prediction_notified: std::cell::Cell::new(false),
+            rerank_message: RegisterWindowMessageW(PCWSTR(crate::wide(crate::prediction_worker::RERANK_READY_MESSAGE).as_ptr())),
+            wanted: Default::default(),
+            following: Default::default(),
+            running: Default::default(),
             message: RegisterWindowMessageW(PCWSTR(crate::wide(crate::profile::CHANGED_MESSAGE).as_ptr())),
             restart: RegisterWindowMessageW(PCWSTR(crate::wide(crate::profile::RESTART_MESSAGE).as_ptr())),
             legacy_message: RegisterWindowMessageW(w!("Shanjie.ProfileChanged.v1")),
@@ -90,15 +105,38 @@ impl ControlChannel {
         if pending { SetTimer(Some(self.window),44,40,None); }
         else { let _=KillTimer(Some(self.window),44); }
     } }
-    pub fn rerank_poll(&self, pending:bool) { unsafe {
-        if pending { SetTimer(Some(self.window),45,15,None); }
-        else { let _=KillTimer(Some(self.window),45); }
-    } }
+    pub fn rerank_poll(&self, pending:bool) { self.poll(Polls { rerank: pending, ..self.wanted.get() }, pending); }
+    fn poll(&self, wanted: Polls, started: bool) {
+        self.wanted.set(wanted);
+        if started && self.following.get() { return; }
+        // SAFETY: The message belongs to this object's own window.
+        if started && unsafe { PostMessageW(Some(self.window),FOLLOW_MESSAGE,WPARAM(0),LPARAM(0)) }.is_ok() { self.following.set(true); }
+        else { self.set_polls(); }
+    }
+    /// The row is asked for by a message already on its way.
+    pub fn row_follows(&self) -> bool { self.following.get() && self.wanted.get().fetch }
+    /// Runs the timers wanted now. Returns whether the row should be asked for at once.
+    fn follow(&self) -> bool {
+        self.following.set(false);
+        self.set_polls();
+        let wanted = self.wanted.get();
+        self.wanted.set(Polls { fetch: false, ..wanted });
+        wanted.prediction && wanted.fetch
+    }
+    fn set_polls(&self) {
+        let (wanted, running) = (self.wanted.get(), self.running.replace(self.wanted.get()));
+        let prediction = if self.prediction_notified.get() {50} else {10};
+        // SAFETY: The timers belong to this object's own window.
+        unsafe {
+            for (id, wanted, running, every) in [(45,wanted.rerank,running.rerank,15),(47,wanted.prediction,running.prediction,prediction)] {
+                if wanted { SetTimer(Some(self.window),id,every,None); }
+                else if running { let _=KillTimer(Some(self.window),id); }
+            }
+        }
+    }
     pub fn prediction_notification(&self, accepted:bool) { self.prediction_notified.set(accepted); }
-    pub fn prediction_poll(&self, pending:bool) { unsafe {
-        if pending { SetTimer(Some(self.window),47,if self.prediction_notified.get() {50}else{10},None); }
-        else { let _=KillTimer(Some(self.window),47); }
-    } }
+    /// `fetch`: the row was just started, so it is ready by the time the next message arrives.
+    pub fn prediction_poll(&self, pending:bool, fetch:bool) { self.poll(Polls { prediction: pending, fetch, ..self.wanted.get() }, pending); }
     pub fn rebuild_poll(&self, pending:bool) { unsafe {
         if pending { SetTimer(Some(self.window),46,25,None); }
         else { let _=KillTimer(Some(self.window),46); }
@@ -158,6 +196,7 @@ unsafe extern "system" fn watcher_proc(
     }
     if !p.is_null() && message == WM_APP+92 { ((*p).callback)((*p).context,6); return LRESULT(0); }
     if !p.is_null() && message == WM_APP+93 { ((*p).callback)((*p).context,7); return LRESULT(0); }
+    if !p.is_null() && message == FOLLOW_MESSAGE { if (*p).follow() { ((*p).callback)((*p).context,15); } return LRESULT(0); }
     if !p.is_null() && message == COMPOSE_MESSAGE { ((*p).callback)((*p).context,13); return LRESULT(0); }
     if !p.is_null() && message == EMOJI_MESSAGE { ((*p).callback)((*p).context,14); return LRESULT(0); }
     if !p.is_null() && message == WORD_CLOSED_MESSAGE { (*p).word_closed.set(wp.0); ((*p).callback)((*p).context,9); return LRESULT(0); }
@@ -165,6 +204,7 @@ unsafe extern "system" fn watcher_proc(
     if !p.is_null() && message == WM_TIMER && wp.0 == 45 { ((*p).callback)((*p).context,10); return LRESULT(0); }
     if !p.is_null() && message == WM_TIMER && wp.0 == 46 { ((*p).callback)((*p).context,11); return LRESULT(0); }
     if !p.is_null() && message == WM_TIMER && wp.0 == 47 { ((*p).callback)((*p).context,12); return LRESULT(0); }
+    if !p.is_null() && message == (*p).rerank_message { ((*p).callback)((*p).context,10); return LRESULT(0); }
     if !p.is_null() && message == (*p).prediction_message { ((*p).callback)((*p).context,12); return LRESULT(0); }
     DefWindowProcW(window, message, wp, lp)
 }
@@ -206,8 +246,9 @@ impl Default for Indicator {
     }
 }
 impl Indicator {
+    /// Called for every key, mostly with nothing to hide.
     pub unsafe fn hide(&mut self) {
-        if !self.window.is_invalid() {
+        if !self.window.is_invalid() && IsWindowVisible(self.window).as_bool() {
             let _ = KillTimer(Some(self.window), 1);
             let _ = ShowWindow(self.window, SW_HIDE);
         }

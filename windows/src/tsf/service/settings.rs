@@ -63,7 +63,7 @@ impl Data {
         let mut retired = None;
         {
             let mut s = self.state.borrow_mut();
-            s.prefs = current.clone();
+            s.prefs = current.clone().into();
             if let Some(engine) = built {
                 retired = Some(std::mem::replace(&mut s.engine, engine));
                 s.snapshot = Snapshot::default();
@@ -90,7 +90,7 @@ impl Data {
             resident::retire(engine);
         }
         if adopted {
-            configure_prediction_notification(&mut self.state.borrow_mut())?;
+            configure_notifications(&mut self.state.borrow_mut())?;
         }
         if let Some(popup) = self.word_popup.borrow().as_ref() {
             let _ = popup.set_appearance(
@@ -163,7 +163,7 @@ impl Data {
         }
         self.state
             .try_borrow()
-            .map(|s| s.prefs.clone())
+            .map(|s| (*s.prefs).clone())
             .unwrap_or_default()
     }
     pub(in crate::tsf) fn apply_menu_profile_cmd(
@@ -213,12 +213,20 @@ impl Data {
             configure_options(&mut s)?;
             let demote = s.prefs.flag("engine", "demote", true);
             output(s.engine.perform(crate::broker::Op::Demote(demote)))?;
-            configure_prediction_notification(&mut s)?;
+            configure_notifications(&mut s)?;
         }
         Ok(())
     }
 }
-fn configure_prediction_notification(s: &mut State) -> Result<()> {
+/// Tells the core which window to post to when background work is done.
+fn configure_notifications(s: &mut State) -> Result<()> {
+    if let Some(target) = s
+        .watcher
+        .as_ref()
+        .map(|w| w.word_target().0 as usize as u64)
+    {
+        output(s.engine.perform(crate::broker::Op::RerankNotify(target)))?;
+    }
     if std::env::var("SHANJIE_TEST_PROFILE").as_deref() == Ok("1")
         && std::env::var("SHANJIE_TEST_PRED_ASYNC").as_deref() == Ok("1")
     {

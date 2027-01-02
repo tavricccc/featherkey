@@ -25,6 +25,8 @@ pub(super) struct Reranks {
     pub(super) running: Option<u64>,
     pub(super) finished: Option<(u64, Arc<Job>, i32)>,
     pub(super) stop: bool,
+    /// The client window told that the latest output's job is done.
+    pub(super) notification: Option<crate::prediction_worker::Notification>,
     #[cfg(feature = "rerank-timing")]
     pub(super) latest_tid: Option<u64>,
     #[cfg(feature = "rerank-timing")]
@@ -175,6 +177,12 @@ pub(super) fn rerank_worker(runner: Runner) {
             }
         }
         signal.notify_all();
+        if let Some(target) = r.notification.filter(|_| r.finished.is_some()) {
+            drop(r);
+            // A window that cannot be reached keeps polling.
+            target.signal();
+            r = slot.lock().unwrap();
+        }
     }
 }
 
@@ -190,6 +198,15 @@ impl Engine {
         {
             self.reranks = Some(runner);
         }
+    }
+    /// Posts to `window` of process `owner` when a job finishes. A window that is not its own is not told.
+    pub(crate) fn set_rerank_notification(&mut self, window: u64, owner: u32) -> Option<Snapshot> {
+        if let Some(runner) = &self.reranks {
+            use crate::prediction_worker::{Notification, RERANK_READY_MESSAGE};
+            runner.0.lock().unwrap().notification =
+                Notification::for_window(window, owner, RERANK_READY_MESSAGE);
+        }
+        Some(Snapshot::default())
     }
     /// Whether `Op::Rerank` would answer at once: no job of the last output is waiting or running.
     pub fn rerank_ready(&mut self) -> bool {

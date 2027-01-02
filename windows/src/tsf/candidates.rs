@@ -1,3 +1,4 @@
+mod placement;
 use super::{service::Data, Count};
 use crate::{
     candidate::{Host, PICK_MESSAGE, PICK_ROOT_MESSAGE, SCROLL_MESSAGE},
@@ -18,6 +19,7 @@ use windows::{
 };
 const TF_INVALID_UIELEMENTID: u32 = u32::MAX;
 const ROOT_NOTICE_TIMER: usize = 1;
+const PRESENT_MESSAGE: u32 = WM_APP + 45;
 
 #[derive(Clone, Copy)]
 pub(super) enum CandidateAction {
@@ -46,6 +48,8 @@ pub struct Candidates {
     id: Cell<u32>,
     native: Cell<bool>,
     pub revision: Cell<u64>,
+    /// The panel still shows an older state; `PRESENT_MESSAGE` draws the current one.
+    stale: Cell<bool>,
     caret: Cell<RECT>,
     word_offset: Cell<Option<i32>>,
     pub theme: Cell<u32>,
@@ -87,6 +91,7 @@ pub unsafe fn new(
         id: Cell::new(TF_INVALID_UIELEMENTID),
         native: Cell::new(true),
         revision: Cell::new(0),
+        stale: Cell::new(false),
         caret: Cell::new(RECT::default()),
         word_offset: Cell::new(None),
         theme: Cell::new(theme),
@@ -135,6 +140,7 @@ pub unsafe fn new(
 impl Candidates {
     pub fn close(&self) {
         self.revision.set(self.revision.get() + 1);
+        self.stale.set(false);
         if let Some(host) = self.host.borrow_mut().as_mut() {
             host.hide();
         }
@@ -256,6 +262,7 @@ impl Candidates {
             return Ok(());
         }
         let listed = !state.candidates.is_empty();
+        let passive = state.selected.is_none();
         self.revision.set(self.revision.get() + 1);
         if state.preedit != self.snapshot.borrow().preedit || state.selected.is_some()
             || root_preview.as_ref() != self.root_preview.borrow().as_ref()
@@ -289,100 +296,12 @@ impl Candidates {
             self.show(false)?;
             return Ok(());
         }
-        let Some((owner, rect)) = self.resolve_caret(context, cookie, range, word_offset)? else {
-            self.show(false)?;
-            return Ok(());
-        };
-        self.view.set(owner);
-        self.caret.set(rect);
-        let shown = self.show(true);
-        if let Err(e) = &shown {
-            super::trace(format_args!("show: {e}"));
-        }
-        shown
-    }
-    /// Repositions an already-open candidate window after `OnLayoutChange` without
-    /// re-notifying TSF UI elements or redrawing when the caret and view are unchanged.
-    pub unsafe fn reposition(
-        &self,
-        context: &ITfContext,
-        cookie: u32,
-        range: &ITfRange,
-    ) -> Result<()> {
-        let empty = {
-            let state = self.snapshot.borrow();
-            state.candidates.is_empty()
-                && state.preedit.is_empty()
-                && state.english_run_utf16_len == 0
-                && self.root_codes.borrow().is_none()
-        };
-        if empty || !self.native.get() {
+        // The key goes back to the application first. Nothing the user chose waits on a passive panel, and the
+        // posted message still comes before the next key.
+        if passive && self.present_later() {
             return Ok(());
         }
-        let Some((owner, rect)) = self.resolve_caret(context, cookie, range, self.word_offset.get())? else {
-            self.show(false)?;
-            return Ok(());
-        };
-        let shown = self.host.borrow().as_ref().is_some_and(|h| h.shown());
-        if shown && owner == self.view.get() && rect == self.caret.get() {
-            return Ok(());
-        }
-        self.view.set(owner);
-        self.caret.set(rect);
-        let shown = self.show(true);
-        if let Err(e) = &shown {
-            super::trace(format_args!("reposition: {e}"));
-        }
-        shown
-    }
-    unsafe fn resolve_caret(
-        &self,
-        context: &ITfContext,
-        cookie: u32,
-        range: &ITfRange,
-        word_offset: Option<i32>,
-    ) -> Result<Option<(HWND, RECT)>> {
-        let view = context.GetActiveView()?;
-        let word_rect = word_offset.and_then(|offset| {
-            let anchor = range.Clone().ok()?;
-            let mut moved = 0;
-            anchor.ShiftStart(cookie, offset, &mut moved, std::ptr::null()).ok()?;
-            if moved != offset {
-                return None;
-            }
-            anchor.Collapse(cookie, TF_ANCHOR_START).ok()?;
-            let mut bounds = RECT::default();
-            let mut clipped = BOOL::default();
-            view.GetTextExt(cookie, &anchor, &mut bounds, &mut clipped).ok()?;
-            (bounds.bottom > bounds.top && !clipped.as_bool()).then_some(bounds)
-        });
-        let (extent, mut rect) = match word_rect {
-            Some(bounds) => (Ok(()), bounds),
-            None => {
-                let mut bounds = RECT::default();
-                let mut clipped = BOOL::default();
-                let extent = view.GetTextExt(cookie, range, &mut bounds, &mut clipped);
-                (extent, bounds)
-            }
-        };
-        if let Err(e) = &extent {
-            super::trace(format_args!("GetTextExt: {:?}", e.code()));
-        }
-        let owner = view.GetWnd().unwrap_or_default();
-        if extent.is_err() || rect == RECT::default() {
-            // WinUI/XAML hosts often report no layout; reuse the last physical caret without converting it again.
-            if self.caret.get() != RECT::default() {
-                return Ok(Some((owner, self.caret.get())));
-            }
-            let screen = view.GetScreenExt().unwrap_or_default();
-            if screen != RECT::default() {
-                rect = RECT { left: screen.left, top: screen.top, right: screen.left, bottom: screen.top };
-            } else {
-                return Ok(None);
-            }
-        }
-        let _ = super::service::physical(owner, &mut rect);
-        Ok(Some((owner, rect)))
+        self.present(context, cookie, range)
     }
     fn show(&self, visible: bool) -> Result<()> {
         let mut host = self.host.borrow_mut();
@@ -451,6 +370,14 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wp: WPARAM, lp: 
     if message == WM_NCCREATE {
         p = (*(lp.0 as *const CREATESTRUCTW)).lpCreateParams.cast();
         SetWindowLongPtrW(window, GWLP_USERDATA, p as _);
+    }
+    if !p.is_null() && message == PRESENT_MESSAGE {
+        let candidates = &*p;
+        // An earlier message or a layout change may have drawn it already.
+        if let Some(owner) = candidates.owner.upgrade().filter(|_| candidates.stale()) {
+            owner.present_panel();
+        }
+        return LRESULT(0);
     }
     if !p.is_null() && message == WM_TIMER && wp.0 == ROOT_NOTICE_TIMER {
         let candidates = &*p;

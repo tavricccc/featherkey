@@ -44,7 +44,9 @@ foreach ($part in $parts.GetEnumerator()) {
 $prefix = "cargo-$Profile-v2-$env:RUNNER_OS-$($digests.toolchain)-$($digests.native)-$($digests.config)"
 "prefix=$prefix" >> $env:GITHUB_OUTPUT
 if ($Profile -eq 'release') {
-    $x64Config = (Get-FileHash -LiteralPath "$root/.cargo/windows-release-x64.toml").Hash.ToLowerInvariant()
+    Import-Module "$PSScriptRoot/test-support.psm1" -ErrorAction Stop
+    $x64Settings = (Get-WindowsCargoReleaseSettings x64).GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }
+    $x64Config = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($x64Settings -join "`n"))).ToLowerInvariant()
     "x64_prefix=$prefix-$x64Config" >> $env:GITHUB_OUTPUT
 }
 "inputs=$env:SHANJIE_CARGO_CACHE_INPUTS" >> $env:GITHUB_OUTPUT

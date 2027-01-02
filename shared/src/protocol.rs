@@ -183,6 +183,8 @@ pub enum Op {
     PredictionAsync(bool),
     /// Window in the requesting process, for a registered prediction-completion message.
     PredictionNotify(u64),
+    /// The same for a finished rerank. The shell keeps polling as well, for hosts a message cannot reach.
+    RerankNotify(u64),
     Demote(bool),
     Punctuation(String),
     /// Page Up／Page Down in an open candidate window: whole pages, cycling at the ends (upstream's `shanjie_engine_page`).

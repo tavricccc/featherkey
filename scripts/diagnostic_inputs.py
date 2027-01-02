@@ -29,7 +29,7 @@ MODELS = (*PIN, "MODEL-SOURCES.json", "scripts/prepare-models.ps1", "scripts/dow
 DATA = (*MODELS, "MODEL-CATALOG.json", "data/", "LICENSES/", "profiles/", "scripts/prepare-data.ps1",
         "scripts/export-upstream.ps1")
 SHARED = (*CARGO, "shared/")
-WINDOWS = (*OVERLAY, *SHARED, ".cargo/windows-release-x64.toml", "windows/",
+WINDOWS = (*OVERLAY, *SHARED, "windows/",
            "assets/mode/chinese.ico", "assets/mode/english.ico", "assets/mode/featherkey.ico",
            "assets/mode/chinese.png", "assets/mode/english.png", "profiles/", "MODEL-CATALOG.json",
            "ui/Assets/", "ui/Themes/Sj.xaml", "scripts/build.ps1", "scripts/msvc-command.ps1")

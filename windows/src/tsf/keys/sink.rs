@@ -10,8 +10,9 @@ impl Data {
         down: bool,
     ) -> Result<()> {
         // The ready coordinator is the single gesture owner. Without it the
-        // existing TSF route remains available for editable fields.
-        if crate::word_helper::running() {
+        // existing TSF route remains available for editable fields. Any other key only ends
+        // a gesture, without looking up that window or the keyboard on every stroke.
+        if ![0x11, 0xa2, 0xa3].contains(&key.0) || crate::word_helper::running() {
             self.ctrl_gesture.borrow_mut().reset();
             return Ok(());
         }
@@ -43,7 +44,7 @@ impl Data {
                 .clamp(200, 1000),
         );
         #[cfg(feature = "input-diagnostics")]
-        if crate::input_diagnostics::enabled() && [17, 0xa2, 0xa3].contains(&key.0) {
+        if crate::input_diagnostics::enabled() {
             crate::input_diagnostics::emit(
                 "ctrl.gesture",
                 serde_json::json!({
@@ -63,13 +64,12 @@ impl Data {
         Ok(())
     }
     pub(super) fn add_word_shortcut(&self, vk: WPARAM) -> bool {
-        if crate::word_helper::running() {
+        if vk.0 != VK_F12.0 as usize || crate::word_helper::running() {
             return false;
         }
         let s = self.state.borrow();
         s.prefs.flag("shortcuts", "add_word", true)
             && s.prefs.number("shortcuts", "add_word_shortcut", 0) == 1
-            && vk.0 == 0x7b
             && held(VK_CONTROL)
             && held(VK_SHIFT)
             && !held(VK_MENU)

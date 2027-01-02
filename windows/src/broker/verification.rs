@@ -108,7 +108,7 @@ pub fn pipe_deadlines() {
         unsafe {
             ConnectNamedPipe(raw, std::ptr::null_mut());
         }
-        let pipe = Pipe(file);
+        let pipe = Pipe::new(file).unwrap();
         let start = Instant::now();
         let deadline = start + Duration::from_millis(50);
         let result = if writing {
